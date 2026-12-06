@@ -154,6 +154,7 @@ def create_invoice(session: Session, data: NewInvoice) -> Invoice:
         net = data.price_without_vat
 
     row = db.Invoice(
+        name=data.name,
         category=data.category,
         note=data.note,
         price_without_vat=net,
@@ -214,6 +215,8 @@ def update_invoice(session: Session, invoice_id: int, data: InvoiceUpdate) -> In
         if data.price_without_vat is not None:
             row.price_without_vat = data.price_without_vat
 
+    if "name" in fields_set and data.name is not None:
+        row.name = data.name
     if "category" in fields_set and data.category is not None:
         row.category = data.category
     if "note" in fields_set:

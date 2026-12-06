@@ -14,6 +14,7 @@ class Base(DeclarativeBase):
 class Invoice(Base):
     __tablename__ = "invoices"
     __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="ck_invoices_name_not_blank"),
         CheckConstraint("length(trim(category)) > 0", name="ck_invoices_category_not_blank"),
         CheckConstraint("price_without_vat >= 0", name="ck_invoices_net_non_negative"),
         CheckConstraint("vat_rate_percent >= 0", name="ck_invoices_vat_non_negative"),
@@ -21,6 +22,7 @@ class Invoice(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
     category: Mapped[str] = mapped_column(String(200))
     note: Mapped[str | None] = mapped_column(String(2000))
     price_without_vat: Mapped[Decimal] = mapped_column(Numeric(12, 2))

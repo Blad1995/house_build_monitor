@@ -120,6 +120,7 @@ def session_scope() -> Generator[Session]:
 
 @invoice_app.command("add")
 def invoice_add(
+    name: Annotated[str, typer.Option("--name", help="Invoice name or title.")],
     category: Annotated[str, typer.Option("--category", help="Expense category.")],
     vat_rate: Annotated[str, typer.Option("--vat-rate", help="VAT rate percent, e.g. 21.")],
     price: Annotated[
@@ -147,6 +148,7 @@ def invoice_add(
         raise typer.BadParameter("omit --price when you pass --line options")
 
     payload: dict[str, object] = {
+        "name": name,
         "category": category,
         "note": note,
         "vat_rate_percent": parse_decimal(vat_rate, "vat-rate"),
@@ -185,7 +187,7 @@ def invoice_list() -> None:
         gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
         paid_on = invoice.payment_date.isoformat() if invoice.payment_date else ""
         typer.echo(
-            f"{invoice.id}\t{invoice.category}\t{invoice.price_without_vat}\t"
+            f"{invoice.id}\t{invoice.name}\t{invoice.category}\t{invoice.price_without_vat}\t"
             f"{gross}\t{invoice.paid_amount}\t{paid_on}"
         )
 
@@ -204,6 +206,7 @@ def invoice_show(
 
     gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
     typer.echo(f"Invoice {invoice.id}")
+    typer.echo(f"  name: {invoice.name}")
     typer.echo(f"  category: {invoice.category}")
     if invoice.note:
         typer.echo(f"  note: {invoice.note}")
@@ -225,6 +228,7 @@ def invoice_show(
 @invoice_app.command("update")
 def invoice_update(
     invoice_id: Annotated[int, typer.Argument(help="Invoice id.")],
+    name: Annotated[str | None, typer.Option("--name")] = None,
     category: Annotated[str | None, typer.Option("--category")] = None,
     note: Annotated[str | None, typer.Option("--note")] = None,
     price: Annotated[
@@ -244,6 +248,8 @@ def invoice_update(
 ) -> None:
     """Change header fields on an existing expense invoice."""
     fields: dict[str, object] = {}
+    if name is not None:
+        fields["name"] = name
     if category is not None:
         fields["category"] = category
     if note is not None:

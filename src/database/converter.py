@@ -14,6 +14,7 @@ def invoice_line_to_domain(row: db.InvoiceLine) -> InvoiceLine:
 def invoice_to_domain(row: db.Invoice) -> Invoice:
     return Invoice(
         id=row.id,
+        name=row.name,
         category=row.category,
         note=row.note,
         price_without_vat=row.price_without_vat,

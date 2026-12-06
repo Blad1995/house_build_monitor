@@ -25,6 +25,7 @@ class InvoiceLine(BaseModel):
 
 class Invoice(BaseModel):
     id: int
+    name: str = Field(max_length=200)
     category: str = Field(max_length=200)
     note: str | None = Field(default=None, max_length=2000)
     price_without_vat: Decimal
@@ -46,6 +47,7 @@ class NewInvoiceLine(BaseModel):
 
 
 class NewInvoice(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
     category: str = Field(min_length=1, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
     vat_rate_percent: Decimal = Field(ge=0)
@@ -82,6 +84,7 @@ class NewInvoice(BaseModel):
 
 
 class InvoiceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
     category: str | None = Field(default=None, min_length=1, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
     price_without_vat: Decimal | None = Field(default=None, ge=0)
