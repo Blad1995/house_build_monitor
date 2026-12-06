@@ -3,8 +3,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from house_build_monitor.db.base import Base
-from house_build_monitor.db.session import database_url
+from database.connection import database_url
+from database.models import Base
 
 config = context.config
 if config.config_file_name is not None:

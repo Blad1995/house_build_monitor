@@ -13,6 +13,7 @@ SQLite file: `data/house.db` (gitignored). Override URL with `HOUSE_BUILD_MONITO
 ## Commands
 
 - `uv run house-build-monitor --help`
-- `uv run house-build-monitor version`
 - `uv run alembic upgrade head`
 - `uv run alembic revision --autogenerate -m "message"`
+
+See [AGENTS.md](AGENTS.md) for layer layout and database rules.

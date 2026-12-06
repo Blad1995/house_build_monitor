@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    """Declarative base for all mapped tables."""
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    __table_args__ = (
+        CheckConstraint("length(trim(category)) > 0", name="ck_invoices_category_not_blank"),
+        CheckConstraint("price_without_vat >= 0", name="ck_invoices_net_non_negative"),
+        CheckConstraint("vat_rate_percent >= 0", name="ck_invoices_vat_non_negative"),
+        CheckConstraint("paid_amount >= 0", name="ck_invoices_paid_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category: Mapped[str] = mapped_column(String(200))
+    note: Mapped[str | None] = mapped_column(String(2000))
+    price_without_vat: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    vat_rate_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    paid_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    mortgage_can_cover: Mapped[bool] = mapped_column(default=False)
+    payment_date: Mapped[date | None]
+    lines: Mapped[list[InvoiceLine]] = relationship(
+        back_populates="invoice",
+        cascade="all, delete-orphan",
+    )
+
+
+class InvoiceLine(Base):
+    __tablename__ = "invoice_lines"
+    __table_args__ = (
+        CheckConstraint("length(trim(label)) > 0", name="ck_invoice_lines_label_not_blank"),
+        CheckConstraint("price_without_vat >= 0", name="ck_invoice_lines_net_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"))
+    label: Mapped[str] = mapped_column(String(200))
+    price_without_vat: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    invoice: Mapped[Invoice] = relationship(back_populates="lines")

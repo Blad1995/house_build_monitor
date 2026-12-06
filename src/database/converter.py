@@ -1,0 +1,25 @@
+from database import models as db
+from models import Invoice, InvoiceLine
+
+
+def invoice_line_to_domain(row: db.InvoiceLine) -> InvoiceLine:
+    return InvoiceLine(
+        id=row.id,
+        invoice_id=row.invoice_id,
+        label=row.label,
+        price_without_vat=row.price_without_vat,
+    )
+
+
+def invoice_to_domain(row: db.Invoice) -> Invoice:
+    return Invoice(
+        id=row.id,
+        category=row.category,
+        note=row.note,
+        price_without_vat=row.price_without_vat,
+        vat_rate_percent=row.vat_rate_percent,
+        paid_amount=row.paid_amount,
+        mortgage_can_cover=row.mortgage_can_cover,
+        payment_date=row.payment_date,
+        lines=[invoice_line_to_domain(line) for line in row.lines],
+    )
