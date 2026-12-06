@@ -9,3 +9,4 @@ data/
 *.db-journal
 .ruff_cache/
 .ty_cache/
+/.cursor/plans
