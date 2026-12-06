@@ -1,0 +1,367 @@
+from __future__ import annotations
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from database import models as db
+from database.converter import invoice_to_domain
+from models import (
+    Invoice,
+    InvoiceLineUpdate,
+    InvoiceUpdate,
+    NewInvoice,
+    NewInvoiceLine,
+)
+
+
+class InvoiceNotFoundError(Exception):
+    """The requested expense invoice id does not exist in the database."""
+
+
+class InvoiceLineNotFoundError(Exception):
+    """The requested invoice line id does not exist in the database."""
+
+
+class InvoiceNetDerivedError(Exception):
+    """Caller set invoice net while line items still define the total."""
+
+
+def price_with_vat(price_without_vat: Decimal, vat_rate_percent: Decimal) -> Decimal:
+    """Compute gross price from net price and VAT rate for display or reports.
+
+    The database stores net and rate only. Amounts round half up to two decimal places.
+
+    Parameters
+    ----------
+    price_without_vat
+        Invoice net in CZK.
+    vat_rate_percent
+        VAT rate as a percent, for example 21.
+
+    Returns
+    -------
+    Decimal
+        Gross price in CZK.
+
+    """
+    gross = price_without_vat * (1 + vat_rate_percent / Decimal(100))
+    return gross.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _quantize_money(value: Decimal) -> Decimal:
+    """Round a money amount to two decimal places, half up."""
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _sync_net(invoice: db.Invoice) -> None:
+    """Set invoice net from line nets when at least one line exists.
+
+    When the invoice has no lines, the stored net is left unchanged. That keeps the
+    total after the last line is removed.
+
+    """
+    if invoice.lines:
+        total = sum((line.price_without_vat for line in invoice.lines), Decimal(0))
+        invoice.price_without_vat = _quantize_money(total)
+
+
+def _invoice_query(invoice_id: int):
+    """Build a select for one invoice row with lines loaded."""
+    return (
+        select(db.Invoice)
+        .where(db.Invoice.id == invoice_id)
+        .options(selectinload(db.Invoice.lines))
+    )
+
+
+def _get_invoice_row(session: Session, invoice_id: int) -> db.Invoice:
+    """Load one invoice row or raise when the id is missing."""
+    row = session.scalars(_invoice_query(invoice_id)).first()
+    if row is None:
+        raise InvoiceNotFoundError(f"invoice {invoice_id} not found")
+    return row
+
+
+def list_invoices(session: Session) -> list[Invoice]:
+    """Return all expense invoices ordered by id.
+
+    Parameters
+    ----------
+    session
+        Open SQLAlchemy session. The caller commits or rolls back.
+
+    Returns
+    -------
+    list[Invoice]
+        Domain invoices with line items loaded.
+
+    """
+    stmt = select(db.Invoice).options(selectinload(db.Invoice.lines)).order_by(db.Invoice.id)
+    rows = session.scalars(stmt).all()
+    return [invoice_to_domain(row) for row in rows]
+
+
+def get_invoice(session: Session, invoice_id: int) -> Invoice:
+    """Return one expense invoice by id.
+
+    Parameters
+    ----------
+    session
+        Open SQLAlchemy session. The caller commits or rolls back.
+    invoice_id
+        Primary key of the invoice.
+
+    Returns
+    -------
+    Invoice
+        Domain invoice with line items.
+
+    Raises
+    ------
+    InvoiceNotFoundError
+        If no row exists for the id.
+
+    """
+    row = _get_invoice_row(session, invoice_id)
+    return invoice_to_domain(row)
+
+
+def create_invoice(session: Session, data: NewInvoice) -> Invoice:
+    """Insert a new expense invoice and optional line items.
+
+    When line items are present, the stored net is their sum. Otherwise the net
+    comes from the payload.
+
+    Parameters
+    ----------
+    session
+        Open SQLAlchemy session. The caller commits or rolls back.
+    data
+        Validated new invoice fields and lines.
+
+    Returns
+    -------
+    Invoice
+        Persisted invoice with assigned ids.
+
+    """
+    if data.lines:
+        net = _quantize_money(sum((line.price_without_vat for line in data.lines), Decimal(0)))
+    else:
+        assert data.price_without_vat is not None
+        net = data.price_without_vat
+
+    row = db.Invoice(
+        category=data.category,
+        note=data.note,
+        price_without_vat=net,
+        vat_rate_percent=data.vat_rate_percent,
+        paid_amount=data.paid_amount,
+        mortgage_can_cover=data.mortgage_can_cover,
+        payment_date=data.payment_date,
+    )
+    for line in data.lines:
+        row.lines.append(
+            db.InvoiceLine(
+                label=line.label,
+                price_without_vat=line.price_without_vat,
+            )
+        )
+    session.add(row)
+    session.flush()
+    session.refresh(row, attribute_names=["lines"])
+    return invoice_to_domain(row)
+
+
+def update_invoice(session: Session, invoice_id: int, data: InvoiceUpdate) -> Invoice:
+    """Apply header changes to an existing expense invoice.
+
+    Only fields present in the update payload change. Net cannot be set while lines
+    still exist.
+
+    Parameters
+    ----------
+    session
+        Open SQLAlchemy session. The caller commits or rolls back.
+    invoice_id
+        Primary key of the invoice.
+    data
+        Partial header update.
+
+    Returns
+    -------
+    Invoice
+        Invoice after the change.
+
+    Raises
+    ------
+    InvoiceNotFoundError
+        If no row exists for the id.
+    InvoiceNetDerivedError
+        If the update sets net while lines exist.
+
+    """
+    row = _get_invoice_row(session, invoice_id)
+    fields_set = data.model_fields_set
+
+    if "price_without_vat" in fields_set:
+        if row.lines:
+            raise InvoiceNetDerivedError(
+                "cannot set price_without_vat while lines exist; change line prices instead"
+            )
+        if data.price_without_vat is not None:
+            row.price_without_vat = data.price_without_vat
+
+    if "category" in fields_set and data.category is not None:
+        row.category = data.category
+    if "note" in fields_set:
+        row.note = data.note
+    if "vat_rate_percent" in fields_set and data.vat_rate_percent is not None:
+        row.vat_rate_percent = data.vat_rate_percent
+    if "paid_amount" in fields_set and data.paid_amount is not None:
+        row.paid_amount = data.paid_amount
+    if "mortgage_can_cover" in fields_set and data.mortgage_can_cover is not None:
+        row.mortgage_can_cover = data.mortgage_can_cover
+    if "payment_date" in fields_set:
+        row.payment_date = data.payment_date
+
+    session.flush()
+    session.refresh(row, attribute_names=["lines"])
+    return invoice_to_domain(row)
+
+
+def delete_invoice(session: Session, invoice_id: int) -> None:
+    """Delete an expense invoice and its line items.
+
+    Parameters
+    ----------
+    session
+        Open SQLAlchemy session. The caller commits or rolls back.
+    invoice_id
+        Primary key of the invoice.
+
+    Raises
+    ------
+    InvoiceNotFoundError
+        If no row exists for the id.
+
+    """
+    row = _get_invoice_row(session, invoice_id)
+    session.delete(row)
+    session.flush()
+
+
+def add_line(session: Session, invoice_id: int, data: NewInvoiceLine) -> Invoice:
+    """Append a line item and set the parent invoice net from all lines.
+
+    Parameters
+    ----------
+    session
+        Open SQLAlchemy session. The caller commits or rolls back.
+    invoice_id
+        Primary key of the parent invoice.
+    data
+        New line label and net price.
+
+    Returns
+    -------
+    Invoice
+        Parent invoice after the line is added.
+
+    Raises
+    ------
+    InvoiceNotFoundError
+        If no invoice exists for the id.
+
+    """
+    row = _get_invoice_row(session, invoice_id)
+    row.lines.append(
+        db.InvoiceLine(
+            label=data.label,
+            price_without_vat=data.price_without_vat,
+        )
+    )
+    _sync_net(row)
+    session.flush()
+    session.refresh(row, attribute_names=["lines"])
+    return invoice_to_domain(row)
+
+
+def update_line(session: Session, line_id: int, data: InvoiceLineUpdate) -> Invoice:
+    """Change a line item and refresh the parent invoice net.
+
+    Parameters
+    ----------
+    session
+        Open SQLAlchemy session. The caller commits or rolls back.
+    line_id
+        Primary key of the line.
+    data
+        Partial line update.
+
+    Returns
+    -------
+    Invoice
+        Parent invoice after the line changes.
+
+    Raises
+    ------
+    InvoiceLineNotFoundError
+        If no line exists for the id.
+
+    """
+    line = session.get(db.InvoiceLine, line_id)
+    if line is None:
+        raise InvoiceLineNotFoundError(f"invoice line {line_id} not found")
+
+    fields_set = data.model_fields_set
+    if "label" in fields_set and data.label is not None:
+        line.label = data.label
+    if "price_without_vat" in fields_set and data.price_without_vat is not None:
+        line.price_without_vat = data.price_without_vat
+
+    invoice = _get_invoice_row(session, line.invoice_id)
+    _sync_net(invoice)
+    session.flush()
+    session.refresh(invoice, attribute_names=["lines"])
+    return invoice_to_domain(invoice)
+
+
+def delete_line(session: Session, line_id: int) -> Invoice:
+    """Remove a line item and refresh net when lines remain.
+
+    When no lines remain, the invoice net stays at its last value.
+
+    Parameters
+    ----------
+    session
+        Open SQLAlchemy session. The caller commits or rolls back.
+    line_id
+        Primary key of the line.
+
+    Returns
+    -------
+    Invoice
+        Parent invoice after the line is removed.
+
+    Raises
+    ------
+    InvoiceLineNotFoundError
+        If no line exists for the id.
+
+    """
+    line = session.get(db.InvoiceLine, line_id)
+    if line is None:
+        raise InvoiceLineNotFoundError(f"invoice line {line_id} not found")
+
+    invoice_id = line.invoice_id
+    session.delete(line)
+    session.flush()
+
+    invoice = _get_invoice_row(session, invoice_id)
+    _sync_net(invoice)
+    session.flush()
+    session.refresh(invoice, attribute_names=["lines"])
+    return invoice_to_domain(invoice)
