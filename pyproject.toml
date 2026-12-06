@@ -1,0 +1,38 @@
+[project]
+name = "house-build-monitor"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.165.2",
+    "pydantic>=2.14.4",
+    "sqlalchemy>=2.1.10",
+    "typer>=0.29.3",
+]
+
+[project.scripts]
+house-build-monitor = "house_build_monitor.cli:run"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.0.0",
+    "ruff>=0.14.0",
+    "ty>=0.0.5",
+]
+
+[tool.ruff]
+target-version = "py315"
+src = ["src"]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ty.src]
+include = ["src"]
