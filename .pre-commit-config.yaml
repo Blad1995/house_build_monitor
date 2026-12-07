@@ -10,7 +10,11 @@ repos:
     hooks:
       - id: ty-check
         additional_dependencies:
-          - sqlalchemy>=2.1.10
-          - typer>=0.29.3
+          - aiosqlite>=0.21.0
           - alembic>=1.20.1
+          - fastapi>=0.165.2
+          - pydantic>=2.14.4
+          - sqlalchemy[asyncio]>=2.1.10
+          - typer>=0.29.3
+          - uvicorn>=0.38.0
         files: ^src/

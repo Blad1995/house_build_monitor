@@ -5,7 +5,12 @@
 - `src/models` — Pydantic domain types for invoices and line items.
 - `src/database` — SQLAlchemy tables, SQLite connection, and DB-to-domain conversion.
 - `src/services` — Domain logic; invoice CRUD and net/VAT rules live in `src/services/invoices.py`.
+- `src/api` — FastAPI HTTP layer; routes call `src/services/invoices.py`, map responses in `src/api/schemas.py`, and do not build domain invoices from ORM rows.
 - `src/cli.py` — Typer entrypoint for expense commands.
+
+The runtime uses SQLAlchemy asyncio (`sqlalchemy[asyncio]`, `aiosqlite`). `database.connection.async_engine` and `AsyncSessionLocal` serve the API and CLI. Alembic keeps the sync URL from `database_url()`.
+
+`GET` routes depend on `get_db_connection` in `src/api/deps.py`. That dependency does not commit. `POST`, `PATCH`, and `DELETE` routes depend on `get_db_transaction`. That dependency commits the whole request once. Routes and invoice services are `async def` and use `AsyncSession`. `price_with_vat` is computed in response mapping. It is not stored.
 
 Map SQLAlchemy rows to domain models only in `src/database/converter.py`. Other code must not build Pydantic invoices from ORM rows directly.
 
@@ -27,6 +32,6 @@ Alembic prepends `src` on `sys.path`, so imports use `database` and `models`.
 - Do not add single-statement wrapper functions (for example a helper that only prints one message). Inline that code at the call site. Keep user-facing text specific to the command or workflow step.
 - Docstrings use NumPy convention: state the business outcome on the first line. Add Parameters, Returns, and Raises only when they clarify the contract beyond the signature.
 
-## Prototype
+## Tests
 
-This project is a prototype. Automated tests are not required for now.
+Integration tests live under `tests/integration`. They use an in-memory SQLite database and refuse `data/house.db`.

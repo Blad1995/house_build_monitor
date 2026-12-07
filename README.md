@@ -1,6 +1,6 @@
 # house-build-monitor
 
-Local CLI for house build tracking and expense invoices.
+HTTP API and CLI for house build tracking and expense invoices. The HTTP API is the main entrypoint. The CLI remains for local use.
 
 ## Setup
 
@@ -8,11 +8,33 @@ Local CLI for house build tracking and expense invoices.
 2. `uv run pre-commit install`
 3. `uv run alembic upgrade head`
 
-After you change `src/cli.py`, reinstall the package so the entrypoint picks up changes: `uv sync --reinstall-package house-build-monitor`.
+After you change `src/cli.py` or `src/api`, reinstall the package so entrypoints pick up changes: `uv sync --reinstall-package house-build-monitor`.
 
-SQLite file: `data/house.db` (gitignored). Override URL with `HOUSE_BUILD_MONITOR_DATABASE_URL`.
+SQLite file: `data/house.db` (gitignored). Override URL with `HOUSE_BUILD_MONITOR_DATABASE_URL` (sync form for Alembic; the app uses `sqlite+aiosqlite` at runtime).
 
-## Commands
+## HTTP API
+
+Start the server:
+
+- `uv run house-build-monitor-api`
+
+Open interactive docs at `http://127.0.0.1:8000/docs`.
+
+Money amounts in JSON are decimal strings (for example `"100.00"`).
+
+### Routes
+
+- `GET /health`
+- `POST /invoices`
+- `GET /invoices`
+- `GET /invoices/{invoice_id}`
+- `PATCH /invoices/{invoice_id}`
+- `DELETE /invoices/{invoice_id}`
+- `POST /invoices/{invoice_id}/lines`
+- `PATCH /lines/{line_id}`
+- `DELETE /lines/{line_id}`
+
+## CLI
 
 - `uv run house-build-monitor --help`
 - `uv run house-build-monitor invoice add --category ... --vat-rate ... [--price ... | --line LABEL:PRICE ...]`
@@ -23,6 +45,9 @@ SQLite file: `data/house.db` (gitignored). Override URL with `HOUSE_BUILD_MONITO
 - `uv run house-build-monitor line add INVOICE_ID --label ... --price ...`
 - `uv run house-build-monitor line update LINE_ID [--label ...] [--price ...]`
 - `uv run house-build-monitor line delete LINE_ID`
+
+## Database
+
 - `uv run alembic upgrade head`
 - `uv run alembic revision --autogenerate -m "message"`
 

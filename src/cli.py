@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Generator
-from contextlib import contextmanager
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
 import typer
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from database.connection import SessionLocal
+from database.connection import AsyncSessionLocal
 from models import InvoiceLineUpdate, InvoiceUpdate, NewInvoice, NewInvoiceLine
 from services.invoices import (
     InvoiceLineNotFoundError,
@@ -97,25 +98,25 @@ def parse_line_spec(spec: str) -> NewInvoiceLine:
     return NewInvoiceLine(label=label, price_without_vat=price)
 
 
-@contextmanager
-def session_scope() -> Generator[Session]:
+@asynccontextmanager
+async def session_scope() -> AsyncGenerator[AsyncSession]:
     """Open a database session, commit on success, and roll back on error.
 
     Yields
     ------
-    Session
-        Active SQLAlchemy session for invoice commands.
+    AsyncSession
+        Active async SQLAlchemy session for invoice commands.
 
     """
-    session = SessionLocal()
+    session = AsyncSessionLocal()
     try:
         yield session
-        session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()
 
 
 @invoice_app.command("add")
@@ -166,30 +167,37 @@ def invoice_add(
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
 
-    with session_scope() as session:
-        try:
-            saved = create_invoice(session, data)
-        except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
-            typer.echo(str(exc), err=True)
-            raise typer.Exit(1) from None
-        typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+    async def run() -> None:
+        async with session_scope() as session:
+            try:
+                saved = await create_invoice(session, data)
+            except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(1) from None
+            typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    asyncio.run(run())
 
 
 @invoice_app.command("list")
 def invoice_list() -> None:
     """Print all expense invoices as a tab-separated summary."""
-    with session_scope() as session:
-        rows = list_invoices(session)
-    if not rows:
-        typer.echo("No invoices.")
-        return
-    for invoice in rows:
-        gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
-        paid_on = invoice.payment_date.isoformat() if invoice.payment_date else ""
-        typer.echo(
-            f"{invoice.id}\t{invoice.name}\t{invoice.category}\t{invoice.price_without_vat}\t"
-            f"{gross}\t{invoice.paid_amount}\t{paid_on}"
-        )
+
+    async def run() -> None:
+        async with session_scope() as session:
+            rows = await list_invoices(session)
+        if not rows:
+            typer.echo("No invoices.")
+            return
+        for invoice in rows:
+            gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
+            paid_on = invoice.payment_date.isoformat() if invoice.payment_date else ""
+            typer.echo(
+                f"{invoice.id}\t{invoice.name}\t{invoice.category}\t"
+                f"{invoice.price_without_vat}\t{gross}\t{invoice.paid_amount}\t{paid_on}"
+            )
+
+    asyncio.run(run())
 
 
 @invoice_app.command("show")
@@ -197,32 +205,36 @@ def invoice_show(
     invoice_id: Annotated[int, typer.Argument(help="Invoice id.")],
 ) -> None:
     """Print one expense invoice and its line items."""
-    with session_scope() as session:
-        try:
-            invoice = get_invoice(session, invoice_id)
-        except InvoiceNotFoundError as exc:
-            typer.echo(str(exc), err=True)
-            raise typer.Exit(1) from None
 
-    gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
-    typer.echo(f"Invoice {invoice.id}")
-    typer.echo(f"  name: {invoice.name}")
-    typer.echo(f"  category: {invoice.category}")
-    if invoice.note:
-        typer.echo(f"  note: {invoice.note}")
-    typer.echo(f"  net: {invoice.price_without_vat} CZK")
-    typer.echo(f"  VAT rate: {invoice.vat_rate_percent}%")
-    typer.echo(f"  gross: {gross} CZK")
-    typer.echo(f"  paid: {invoice.paid_amount} CZK")
-    typer.echo(f"  mortgage can cover: {invoice.mortgage_can_cover}")
-    if invoice.payment_date:
-        typer.echo(f"  payment date: {invoice.payment_date.isoformat()}")
-    if invoice.lines:
-        typer.echo("  lines:")
-        for item in invoice.lines:
-            typer.echo(f"    {item.id}\t{item.label}\t{item.price_without_vat}")
-    else:
-        typer.echo("  lines: (none)")
+    async def run() -> None:
+        async with session_scope() as session:
+            try:
+                invoice = await get_invoice(session, invoice_id)
+            except InvoiceNotFoundError as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(1) from None
+
+        gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
+        typer.echo(f"Invoice {invoice.id}")
+        typer.echo(f"  name: {invoice.name}")
+        typer.echo(f"  category: {invoice.category}")
+        if invoice.note:
+            typer.echo(f"  note: {invoice.note}")
+        typer.echo(f"  net: {invoice.price_without_vat} CZK")
+        typer.echo(f"  VAT rate: {invoice.vat_rate_percent}%")
+        typer.echo(f"  gross: {gross} CZK")
+        typer.echo(f"  paid: {invoice.paid_amount} CZK")
+        typer.echo(f"  mortgage can cover: {invoice.mortgage_can_cover}")
+        if invoice.payment_date:
+            typer.echo(f"  payment date: {invoice.payment_date.isoformat()}")
+        if invoice.lines:
+            typer.echo("  lines:")
+            for item in invoice.lines:
+                typer.echo(f"    {item.id}\t{item.label}\t{item.price_without_vat}")
+        else:
+            typer.echo("  lines: (none)")
+
+    asyncio.run(run())
 
 
 @invoice_app.command("update")
@@ -270,13 +282,16 @@ def invoice_update(
 
     data = InvoiceUpdate.model_validate(fields)
 
-    with session_scope() as session:
-        try:
-            saved = update_invoice(session, invoice_id, data)
-        except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
-            typer.echo(str(exc), err=True)
-            raise typer.Exit(1) from None
-        typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+    async def run() -> None:
+        async with session_scope() as session:
+            try:
+                saved = await update_invoice(session, invoice_id, data)
+            except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(1) from None
+            typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    asyncio.run(run())
 
 
 @invoice_app.command("delete")
@@ -284,13 +299,17 @@ def invoice_delete(
     invoice_id: Annotated[int, typer.Argument(help="Invoice id.")],
 ) -> None:
     """Remove an expense invoice and its line items from the database."""
-    with session_scope() as session:
-        try:
-            delete_invoice(session, invoice_id)
-        except InvoiceNotFoundError as exc:
-            typer.echo(str(exc), err=True)
-            raise typer.Exit(1) from None
-    typer.echo(f"Deleted invoice {invoice_id}")
+
+    async def run() -> None:
+        async with session_scope() as session:
+            try:
+                await delete_invoice(session, invoice_id)
+            except InvoiceNotFoundError as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(1) from None
+        typer.echo(f"Deleted invoice {invoice_id}")
+
+    asyncio.run(run())
 
 
 @line_app.command("add")
@@ -301,13 +320,17 @@ def line_add(
 ) -> None:
     """Add a line item and refresh the parent invoice net price."""
     data = NewInvoiceLine(label=label, price_without_vat=parse_decimal(price, "price"))
-    with session_scope() as session:
-        try:
-            saved = add_line(session, invoice_id, data)
-        except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
-            typer.echo(str(exc), err=True)
-            raise typer.Exit(1) from None
-        typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    async def run() -> None:
+        async with session_scope() as session:
+            try:
+                saved = await add_line(session, invoice_id, data)
+            except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(1) from None
+            typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    asyncio.run(run())
 
 
 @line_app.command("update")
@@ -326,13 +349,17 @@ def line_update(
         raise typer.BadParameter("pass --label and/or --price")
 
     data = InvoiceLineUpdate.model_validate(fields)
-    with session_scope() as session:
-        try:
-            saved = update_line(session, line_id, data)
-        except (InvoiceLineNotFoundError, InvoiceNetDerivedError) as exc:
-            typer.echo(str(exc), err=True)
-            raise typer.Exit(1) from None
-        typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    async def run() -> None:
+        async with session_scope() as session:
+            try:
+                saved = await update_line(session, line_id, data)
+            except (InvoiceLineNotFoundError, InvoiceNetDerivedError) as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(1) from None
+            typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    asyncio.run(run())
 
 
 @line_app.command("delete")
@@ -340,13 +367,17 @@ def line_delete(
     line_id: Annotated[int, typer.Argument(help="Line id.")],
 ) -> None:
     """Remove a line item and leave the invoice net unchanged when no lines remain."""
-    with session_scope() as session:
-        try:
-            saved = delete_line(session, line_id)
-        except InvoiceLineNotFoundError as exc:
-            typer.echo(str(exc), err=True)
-            raise typer.Exit(1) from None
-        typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    async def run() -> None:
+        async with session_scope() as session:
+            try:
+                saved = await delete_line(session, line_id)
+            except InvoiceLineNotFoundError as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(1) from None
+            typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    asyncio.run(run())
 
 
 def run() -> None:

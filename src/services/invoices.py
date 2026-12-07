@@ -3,7 +3,8 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from database import models as db
 from database.converter import invoice_to_domain
@@ -76,21 +77,21 @@ def _invoice_query(invoice_id: int):
     )
 
 
-def _get_invoice_row(session: Session, invoice_id: int) -> db.Invoice:
+async def _get_invoice_row(session: AsyncSession, invoice_id: int) -> db.Invoice:
     """Load one invoice row or raise when the id is missing."""
-    row = session.scalars(_invoice_query(invoice_id)).first()
+    row = (await session.scalars(_invoice_query(invoice_id))).unique().first()
     if row is None:
         raise InvoiceNotFoundError(f"invoice {invoice_id} not found")
     return row
 
 
-def list_invoices(session: Session) -> list[Invoice]:
+async def list_invoices(session: AsyncSession) -> list[Invoice]:
     """Return all expense invoices ordered by id.
 
     Parameters
     ----------
     session
-        Open SQLAlchemy session. The caller commits or rolls back.
+        Open async SQLAlchemy session. The caller commits or rolls back.
 
     Returns
     -------
@@ -99,17 +100,17 @@ def list_invoices(session: Session) -> list[Invoice]:
 
     """
     stmt = select(db.Invoice).options(selectinload(db.Invoice.lines)).order_by(db.Invoice.id)
-    rows = session.scalars(stmt).all()
+    rows = (await session.scalars(stmt)).unique().all()
     return [invoice_to_domain(row) for row in rows]
 
 
-def get_invoice(session: Session, invoice_id: int) -> Invoice:
+async def get_invoice(session: AsyncSession, invoice_id: int) -> Invoice:
     """Return one expense invoice by id.
 
     Parameters
     ----------
     session
-        Open SQLAlchemy session. The caller commits or rolls back.
+        Open async SQLAlchemy session. The caller commits or rolls back.
     invoice_id
         Primary key of the invoice.
 
@@ -124,11 +125,11 @@ def get_invoice(session: Session, invoice_id: int) -> Invoice:
         If no row exists for the id.
 
     """
-    row = _get_invoice_row(session, invoice_id)
+    row = await _get_invoice_row(session, invoice_id)
     return invoice_to_domain(row)
 
 
-def create_invoice(session: Session, data: NewInvoice) -> Invoice:
+async def create_invoice(session: AsyncSession, data: NewInvoice) -> Invoice:
     """Insert a new expense invoice and optional line items.
 
     When line items are present, the stored net is their sum. Otherwise the net
@@ -137,7 +138,7 @@ def create_invoice(session: Session, data: NewInvoice) -> Invoice:
     Parameters
     ----------
     session
-        Open SQLAlchemy session. The caller commits or rolls back.
+        Open async SQLAlchemy session. The caller commits or rolls back.
     data
         Validated new invoice fields and lines.
 
@@ -171,12 +172,12 @@ def create_invoice(session: Session, data: NewInvoice) -> Invoice:
             )
         )
     session.add(row)
-    session.flush()
-    session.refresh(row, attribute_names=["lines"])
+    await session.flush()
+    await session.refresh(row, attribute_names=["lines"])
     return invoice_to_domain(row)
 
 
-def update_invoice(session: Session, invoice_id: int, data: InvoiceUpdate) -> Invoice:
+async def update_invoice(session: AsyncSession, invoice_id: int, data: InvoiceUpdate) -> Invoice:
     """Apply header changes to an existing expense invoice.
 
     Only fields present in the update payload change. Net cannot be set while lines
@@ -185,7 +186,7 @@ def update_invoice(session: Session, invoice_id: int, data: InvoiceUpdate) -> In
     Parameters
     ----------
     session
-        Open SQLAlchemy session. The caller commits or rolls back.
+        Open async SQLAlchemy session. The caller commits or rolls back.
     invoice_id
         Primary key of the invoice.
     data
@@ -204,7 +205,7 @@ def update_invoice(session: Session, invoice_id: int, data: InvoiceUpdate) -> In
         If the update sets net while lines exist.
 
     """
-    row = _get_invoice_row(session, invoice_id)
+    row = await _get_invoice_row(session, invoice_id)
     fields_set = data.model_fields_set
 
     if "price_without_vat" in fields_set:
@@ -230,18 +231,18 @@ def update_invoice(session: Session, invoice_id: int, data: InvoiceUpdate) -> In
     if "payment_date" in fields_set:
         row.payment_date = data.payment_date
 
-    session.flush()
-    session.refresh(row, attribute_names=["lines"])
+    await session.flush()
+    await session.refresh(row, attribute_names=["lines"])
     return invoice_to_domain(row)
 
 
-def delete_invoice(session: Session, invoice_id: int) -> None:
+async def delete_invoice(session: AsyncSession, invoice_id: int) -> None:
     """Delete an expense invoice and its line items.
 
     Parameters
     ----------
     session
-        Open SQLAlchemy session. The caller commits or rolls back.
+        Open async SQLAlchemy session. The caller commits or rolls back.
     invoice_id
         Primary key of the invoice.
 
@@ -251,18 +252,18 @@ def delete_invoice(session: Session, invoice_id: int) -> None:
         If no row exists for the id.
 
     """
-    row = _get_invoice_row(session, invoice_id)
-    session.delete(row)
-    session.flush()
+    row = await _get_invoice_row(session, invoice_id)
+    await session.delete(row)
+    await session.flush()
 
 
-def add_line(session: Session, invoice_id: int, data: NewInvoiceLine) -> Invoice:
+async def add_line(session: AsyncSession, invoice_id: int, data: NewInvoiceLine) -> Invoice:
     """Append a line item and set the parent invoice net from all lines.
 
     Parameters
     ----------
     session
-        Open SQLAlchemy session. The caller commits or rolls back.
+        Open async SQLAlchemy session. The caller commits or rolls back.
     invoice_id
         Primary key of the parent invoice.
     data
@@ -279,7 +280,7 @@ def add_line(session: Session, invoice_id: int, data: NewInvoiceLine) -> Invoice
         If no invoice exists for the id.
 
     """
-    row = _get_invoice_row(session, invoice_id)
+    row = await _get_invoice_row(session, invoice_id)
     row.lines.append(
         db.InvoiceLine(
             label=data.label,
@@ -287,18 +288,18 @@ def add_line(session: Session, invoice_id: int, data: NewInvoiceLine) -> Invoice
         )
     )
     _sync_net(row)
-    session.flush()
-    session.refresh(row, attribute_names=["lines"])
+    await session.flush()
+    await session.refresh(row, attribute_names=["lines"])
     return invoice_to_domain(row)
 
 
-def update_line(session: Session, line_id: int, data: InvoiceLineUpdate) -> Invoice:
+async def update_line(session: AsyncSession, line_id: int, data: InvoiceLineUpdate) -> Invoice:
     """Change a line item and refresh the parent invoice net.
 
     Parameters
     ----------
     session
-        Open SQLAlchemy session. The caller commits or rolls back.
+        Open async SQLAlchemy session. The caller commits or rolls back.
     line_id
         Primary key of the line.
     data
@@ -315,7 +316,7 @@ def update_line(session: Session, line_id: int, data: InvoiceLineUpdate) -> Invo
         If no line exists for the id.
 
     """
-    line = session.get(db.InvoiceLine, line_id)
+    line = await session.get(db.InvoiceLine, line_id)
     if line is None:
         raise InvoiceLineNotFoundError(f"invoice line {line_id} not found")
 
@@ -325,14 +326,14 @@ def update_line(session: Session, line_id: int, data: InvoiceLineUpdate) -> Invo
     if "price_without_vat" in fields_set and data.price_without_vat is not None:
         line.price_without_vat = data.price_without_vat
 
-    invoice = _get_invoice_row(session, line.invoice_id)
+    invoice = await _get_invoice_row(session, line.invoice_id)
     _sync_net(invoice)
-    session.flush()
-    session.refresh(invoice, attribute_names=["lines"])
+    await session.flush()
+    await session.refresh(invoice, attribute_names=["lines"])
     return invoice_to_domain(invoice)
 
 
-def delete_line(session: Session, line_id: int) -> Invoice:
+async def delete_line(session: AsyncSession, line_id: int) -> Invoice:
     """Remove a line item and refresh net when lines remain.
 
     When no lines remain, the invoice net stays at its last value.
@@ -340,7 +341,7 @@ def delete_line(session: Session, line_id: int) -> Invoice:
     Parameters
     ----------
     session
-        Open SQLAlchemy session. The caller commits or rolls back.
+        Open async SQLAlchemy session. The caller commits or rolls back.
     line_id
         Primary key of the line.
 
@@ -355,16 +356,16 @@ def delete_line(session: Session, line_id: int) -> Invoice:
         If no line exists for the id.
 
     """
-    line = session.get(db.InvoiceLine, line_id)
+    line = await session.get(db.InvoiceLine, line_id)
     if line is None:
         raise InvoiceLineNotFoundError(f"invoice line {line_id} not found")
 
     invoice_id = line.invoice_id
-    session.delete(line)
-    session.flush()
+    await session.delete(line)
+    await session.flush()
 
-    invoice = _get_invoice_row(session, invoice_id)
+    invoice = await _get_invoice_row(session, invoice_id)
     _sync_net(invoice)
-    session.flush()
-    session.refresh(invoice, attribute_names=["lines"])
+    await session.flush()
+    await session.refresh(invoice, attribute_names=["lines"])
     return invoice_to_domain(invoice)
