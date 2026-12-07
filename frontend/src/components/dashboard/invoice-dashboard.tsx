@@ -171,9 +171,15 @@ function buildSearchParams(filters: InvoiceFilters): string {
   return params.toString();
 }
 
-function hasActiveFilter(filters: InvoiceFilters): boolean {
+const NAME_FILTER_DEBOUNCE_MS = 300;
+
+function hasActiveFilter(
+  filters: InvoiceFilters,
+  nameOverride?: string,
+): boolean {
+  const name = (nameOverride ?? filters.name).trim();
   return (
-    filters.name.trim() !== "" ||
+    name !== "" ||
     filters.selectedCategories.length > 0 ||
     filters.mortgage !== "all" ||
     filters.paidStatus !== "all" ||
@@ -304,6 +310,7 @@ function toggleGroupValue<T extends string>(current: T, values: T[]): T {
 
 export function InvoiceDashboard() {
   const [filters, setFilters] = React.useState<InvoiceFilters>(EMPTY_FILTERS);
+  const [nameDraft, setNameDraft] = React.useState("");
   const [sort, setSort] = React.useState<InvoiceSort>(DEFAULT_SORT);
   const [categoryOptions, setCategoryOptions] = React.useState<string[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
@@ -312,6 +319,15 @@ export function InvoiceDashboard() {
   const [dataError, setDataError] = React.useState<string | null>(null);
 
   const queryString = React.useMemo(() => buildSearchParams(filters), [filters]);
+
+  React.useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setFilters((prev) =>
+        prev.name === nameDraft ? prev : { ...prev, name: nameDraft },
+      );
+    }, NAME_FILTER_DEBOUNCE_MS);
+    return () => window.clearTimeout(handle);
+  }, [nameDraft]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -396,7 +412,7 @@ export function InvoiceDashboard() {
   const categoryChartHeight = Math.max(200, categoryChartData.length * 40);
 
   const dateRange = parseDateRange(filters);
-  const filterActive = hasActiveFilter(filters);
+  const filterActive = hasActiveFilter(filters, nameDraft);
 
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
@@ -412,10 +428,8 @@ export function InvoiceDashboard() {
         <Input
           className="w-full min-w-40 sm:max-w-xs"
           placeholder="Search by name…"
-          value={filters.name}
-          onChange={(event) =>
-            setFilters((prev) => ({ ...prev, name: event.target.value }))
-          }
+          value={nameDraft}
+          onChange={(event) => setNameDraft(event.target.value)}
           aria-label="Filter by invoice name"
         />
 
