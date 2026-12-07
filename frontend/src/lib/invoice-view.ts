@@ -1,5 +1,10 @@
-import type { Invoice } from "@/lib/invoices";
-import { centsToAmount, compareAmounts, toCents } from "@/lib/money";
+import type { Invoice, PaidStatus } from "@/lib/invoices";
+import {
+  centsToAmount,
+  compareAmounts,
+  subtractAmounts,
+  toCents,
+} from "@/lib/money";
 
 export type CategoryGross = {
   category: string;
@@ -83,22 +88,88 @@ export function summarizeInvoices(invoices: Invoice[]): DashboardSummary {
   };
 }
 
-export function sortInvoices(invoices: Invoice[]): Invoice[] {
-  return [...invoices].sort((a, b) => {
-    const aDate = a.payment_date;
-    const bDate = b.payment_date;
+export type InvoiceSortKey =
+  | "name"
+  | "category"
+  | "payment_date"
+  | "gross"
+  | "paid"
+  | "remaining"
+  | "paid_status"
+  | "mortgage";
 
-    if (aDate === null && bDate === null) {
-      return b.id - a.id;
-    }
-    if (aDate === null) {
-      return 1;
-    }
-    if (bDate === null) {
-      return -1;
-    }
-    if (aDate !== bDate) {
-      return bDate.localeCompare(aDate);
+export type InvoiceSortDirection = "asc" | "desc";
+
+export type InvoiceSort = {
+  key: InvoiceSortKey;
+  direction: InvoiceSortDirection;
+};
+
+const PAID_STATUS_RANK: Record<PaidStatus, number> = {
+  unpaid: 0,
+  partial: 1,
+  paid: 2,
+};
+
+function compareText(a: string, b: string): number {
+  return a.localeCompare(b, "cs");
+}
+
+function comparePaymentDates(
+  a: string | null,
+  b: string | null,
+  direction: InvoiceSortDirection,
+): number {
+  if (a === null && b === null) {
+    return 0;
+  }
+  if (a === null) {
+    return 1;
+  }
+  if (b === null) {
+    return -1;
+  }
+  const factor = direction === "asc" ? 1 : -1;
+  return a.localeCompare(b) * factor;
+}
+
+function compareInvoices(a: Invoice, b: Invoice, sort: InvoiceSort): number {
+  if (sort.key === "payment_date") {
+    return comparePaymentDates(a.payment_date, b.payment_date, sort.direction);
+  }
+
+  const factor = sort.direction === "asc" ? 1 : -1;
+  switch (sort.key) {
+    case "name":
+      return compareText(a.name, b.name) * factor;
+    case "category":
+      return compareText(a.category, b.category) * factor;
+    case "gross":
+      return compareAmounts(a.price_with_vat, b.price_with_vat) * factor;
+    case "paid":
+      return compareAmounts(a.paid_amount, b.paid_amount) * factor;
+    case "remaining":
+      return (
+        compareAmounts(
+          subtractAmounts(a.price_with_vat, a.paid_amount),
+          subtractAmounts(b.price_with_vat, b.paid_amount),
+        ) * factor
+      );
+    case "paid_status":
+      return (PAID_STATUS_RANK[a.paid_status] - PAID_STATUS_RANK[b.paid_status]) * factor;
+    case "mortgage":
+      return (Number(a.mortgage_can_cover) - Number(b.mortgage_can_cover)) * factor;
+  }
+}
+
+export function sortInvoices(
+  invoices: Invoice[],
+  sort: InvoiceSort = { key: "payment_date", direction: "desc" },
+): Invoice[] {
+  return [...invoices].sort((a, b) => {
+    const result = compareInvoices(a, b, sort);
+    if (result !== 0) {
+      return result;
     }
     return b.id - a.id;
   });

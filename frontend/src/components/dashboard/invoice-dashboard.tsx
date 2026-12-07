@@ -11,7 +11,15 @@ import {
   YAxis,
 } from "recharts";
 import type { DateRange } from "react-day-picker";
-import { CalendarIcon, ChevronDownIcon, FileTextIcon, FilterXIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CalendarIcon,
+  ChevronDownIcon,
+  ChevronsUpDownIcon,
+  FileTextIcon,
+  FilterXIcon,
+} from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +58,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -61,7 +70,13 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { apiGet, ApiError } from "@/lib/api";
-import { summarizeInvoices, sortInvoices } from "@/lib/invoice-view";
+import {
+  summarizeInvoices,
+  sortInvoices,
+  type InvoiceSort,
+  type InvoiceSortKey,
+} from "@/lib/invoice-view";
+import { cn } from "@/lib/utils";
 import type { Invoice, PaidStatus } from "@/lib/invoices";
 import {
   centsToAmount,
@@ -236,6 +251,50 @@ function distinctCategories(invoices: Invoice[]): string[] {
   );
 }
 
+const DEFAULT_SORT: InvoiceSort = { key: "payment_date", direction: "desc" };
+
+const SORT_LABEL: Record<InvoiceSortKey, string> = {
+  name: "name",
+  category: "category",
+  payment_date: "payment date",
+  gross: "gross",
+  paid: "paid amount",
+  remaining: "remaining",
+  paid_status: "paid status",
+  mortgage: "mortgage",
+};
+
+function defaultSortDirection(key: InvoiceSortKey): InvoiceSort["direction"] {
+  if (key === "name" || key === "category" || key === "paid_status" || key === "mortgage") {
+    return "asc";
+  }
+  return "desc";
+}
+
+function nextSort(current: InvoiceSort, key: InvoiceSortKey): InvoiceSort {
+  if (current.key !== key) {
+    return { key, direction: defaultSortDirection(key) };
+  }
+  return { key, direction: current.direction === "asc" ? "desc" : "asc" };
+}
+
+function sortDescription(sort: InvoiceSort): string {
+  const label = SORT_LABEL[sort.key];
+  if (sort.key === "payment_date") {
+    return `Sorted by ${label}, ${sort.direction === "desc" ? "newest first" : "oldest first"}`;
+  }
+  if (sort.key === "gross" || sort.key === "paid" || sort.key === "remaining") {
+    return `Sorted by ${label}, ${sort.direction === "desc" ? "highest first" : "lowest first"}`;
+  }
+  if (sort.key === "paid_status") {
+    return `Sorted by ${label}, ${sort.direction === "asc" ? "unpaid first" : "paid first"}`;
+  }
+  if (sort.key === "mortgage") {
+    return `Sorted by ${label}, ${sort.direction === "asc" ? "no then yes" : "yes then no"}`;
+  }
+  return `Sorted by ${label}, ${sort.direction === "asc" ? "A to Z" : "Z to A"}`;
+}
+
 function toggleGroupValue<T extends string>(current: T, values: T[]): T {
   if (values.length === 0) {
     return current;
@@ -245,6 +304,7 @@ function toggleGroupValue<T extends string>(current: T, values: T[]): T {
 
 export function InvoiceDashboard() {
   const [filters, setFilters] = React.useState<InvoiceFilters>(EMPTY_FILTERS);
+  const [sort, setSort] = React.useState<InvoiceSort>(DEFAULT_SORT);
   const [categoryOptions, setCategoryOptions] = React.useState<string[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -308,8 +368,8 @@ export function InvoiceDashboard() {
     [invoices],
   );
   const sortedInvoices = React.useMemo(
-    () => sortInvoices(invoices),
-    [invoices],
+    () => sortInvoices(invoices, sort),
+    [invoices, sort],
   );
 
   const categoryChartData = React.useMemo(
@@ -348,7 +408,7 @@ export function InvoiceDashboard() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Input
           className="w-full min-w-40 sm:max-w-xs"
           placeholder="Search by name…"
@@ -403,46 +463,58 @@ export function InvoiceDashboard() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          value={[filters.paidStatus]}
-          onValueChange={(values) =>
-            setFilters((prev) => ({
-              ...prev,
-              paidStatus: toggleGroupValue(
-                prev.paidStatus,
-                values as PaidStatusFilter[],
-              ),
-            }))
-          }
-          aria-label="Paid status filter"
-        >
-          <ToggleGroupItem value="all">All</ToggleGroupItem>
-          <ToggleGroupItem value="unpaid">Unpaid</ToggleGroupItem>
-          <ToggleGroupItem value="partial">Partial</ToggleGroupItem>
-          <ToggleGroupItem value="paid">Paid</ToggleGroupItem>
-        </ToggleGroup>
+        <Separator orientation="vertical" className="hidden h-6 sm:block" />
 
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          value={[filters.mortgage]}
-          onValueChange={(values) =>
-            setFilters((prev) => ({
-              ...prev,
-              mortgage: toggleGroupValue(
-                prev.mortgage,
-                values as MortgageFilter[],
-              ),
-            }))
-          }
-          aria-label="Mortgage filter"
-        >
-          <ToggleGroupItem value="all">All</ToggleGroupItem>
-          <ToggleGroupItem value="yes">Yes</ToggleGroupItem>
-          <ToggleGroupItem value="no">No</ToggleGroupItem>
-        </ToggleGroup>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">Paid status</span>
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            value={[filters.paidStatus]}
+            onValueChange={(values) =>
+              setFilters((prev) => ({
+                ...prev,
+                paidStatus: toggleGroupValue(
+                  prev.paidStatus,
+                  values as PaidStatusFilter[],
+                ),
+              }))
+            }
+            aria-label="Paid status filter"
+          >
+            <ToggleGroupItem value="all">All</ToggleGroupItem>
+            <ToggleGroupItem value="unpaid">Unpaid</ToggleGroupItem>
+            <ToggleGroupItem value="partial">Partial</ToggleGroupItem>
+            <ToggleGroupItem value="paid">Paid</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
+        <Separator orientation="vertical" className="hidden h-6 sm:block" />
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">Mortgage</span>
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            value={[filters.mortgage]}
+            onValueChange={(values) =>
+              setFilters((prev) => ({
+                ...prev,
+                mortgage: toggleGroupValue(
+                  prev.mortgage,
+                  values as MortgageFilter[],
+                ),
+              }))
+            }
+            aria-label="Mortgage filter"
+          >
+            <ToggleGroupItem value="all">All</ToggleGroupItem>
+            <ToggleGroupItem value="yes">Yes</ToggleGroupItem>
+            <ToggleGroupItem value="no">No</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
+        <Separator orientation="vertical" className="hidden h-6 sm:block" />
 
         <Popover>
           <PopoverTrigger
@@ -710,22 +782,63 @@ export function InvoiceDashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Invoices</CardTitle>
-                <CardDescription>
-                  Sorted by payment date, newest first
-                </CardDescription>
+                <CardDescription>{sortDescription(sort)}</CardDescription>
               </CardHeader>
               <CardContent className="px-0">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Payment date</TableHead>
-                      <TableHead className="text-right">Gross</TableHead>
-                      <TableHead className="text-right">Paid</TableHead>
-                      <TableHead className="text-right">Remaining</TableHead>
-                      <TableHead>Paid status</TableHead>
-                      <TableHead>Mortgage</TableHead>
+                      <SortableHead
+                        label="Name"
+                        sortKey="name"
+                        sort={sort}
+                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                      />
+                      <SortableHead
+                        label="Category"
+                        sortKey="category"
+                        sort={sort}
+                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                      />
+                      <SortableHead
+                        label="Payment date"
+                        sortKey="payment_date"
+                        sort={sort}
+                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                      />
+                      <SortableHead
+                        label="Gross"
+                        sortKey="gross"
+                        align="right"
+                        sort={sort}
+                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                      />
+                      <SortableHead
+                        label="Paid"
+                        sortKey="paid"
+                        align="right"
+                        sort={sort}
+                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                      />
+                      <SortableHead
+                        label="Remaining"
+                        sortKey="remaining"
+                        align="right"
+                        sort={sort}
+                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                      />
+                      <SortableHead
+                        label="Paid status"
+                        sortKey="paid_status"
+                        sort={sort}
+                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                      />
+                      <SortableHead
+                        label="Mortgage"
+                        sortKey="mortgage"
+                        sort={sort}
+                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                      />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -775,6 +888,48 @@ export function InvoiceDashboard() {
         </>
       ) : null}
     </div>
+  );
+}
+
+function SortableHead({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  align = "left",
+}: {
+  label: string;
+  sortKey: InvoiceSortKey;
+  sort: InvoiceSort;
+  onSort: (key: InvoiceSortKey) => void;
+  align?: "left" | "right";
+}) {
+  const active = sort.key === sortKey;
+  const Icon = !active
+    ? ChevronsUpDownIcon
+    : sort.direction === "asc"
+      ? ArrowUpIcon
+      : ArrowDownIcon;
+  const directionLabel = active
+    ? sort.direction === "asc"
+      ? "ascending"
+      : "descending"
+    : "not sorted";
+
+  return (
+    <TableHead>
+      <div className={cn("flex", align === "right" && "justify-end")}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Sort by ${label}, ${directionLabel}`}
+          onClick={() => onSort(sortKey)}
+        >
+          {label}
+          <Icon data-icon="inline-end" />
+        </Button>
+      </div>
+    </TableHead>
   );
 }
 
