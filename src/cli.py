@@ -11,6 +11,7 @@ import typer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.connection import session_manager
+from logging_setup import configure_logging
 from models import InvoiceLineUpdate, InvoiceUpdate, NewInvoice, NewInvoiceLine
 from services.invoices import (
     InvoiceLineNotFoundError,
@@ -26,6 +27,7 @@ from services.invoices import (
     update_invoice,
     update_line,
 )
+from settings import get_settings
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -40,6 +42,7 @@ app.add_typer(line_app, name="line")
 @app.callback()
 def main() -> None:
     """Track house build progress and expenses."""
+    configure_logging(get_settings())
 
 
 def parse_decimal(value: str, field_name: str) -> Decimal:

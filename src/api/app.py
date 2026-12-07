@@ -4,6 +4,10 @@ from fastapi import FastAPI
 
 from api.invoices import router as invoices_router
 from api.lines import router as lines_router
+from logging_setup import configure_logging
+from settings import get_settings
+
+configure_logging(get_settings())
 
 app = FastAPI(title="House build monitor", docs_url="/ui", redoc_url=None)
 app.include_router(invoices_router)
@@ -20,7 +24,10 @@ def run() -> None:
     """Serve the HTTP API using host and port from settings."""
     import uvicorn
 
-    from settings import get_settings
-
     cfg = get_settings()
-    uvicorn.run("api.app:app", host=cfg.api_host, port=cfg.api_port)
+    uvicorn.run(
+        "api.app:app",
+        host=cfg.api_host,
+        port=cfg.api_port,
+        log_config=None,
+    )

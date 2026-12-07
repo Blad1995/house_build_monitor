@@ -23,6 +23,16 @@ The database layer does not compute price with VAT. It does not check that subit
 
 - `src/settings.py` — Pydantic Settings (`pydantic-settings`); env prefix `HOUSE_BUILD_MONITOR_`.
 - Database URL, API host, and API port load from environment or `.env`; SQLite URLs are validated at load time.
+- `HOUSE_BUILD_MONITOR_LOG_LEVEL` (default `INFO`) and `HOUSE_BUILD_MONITOR_ENVIRONMENT` (`local`, `sandbox`, or `production`; default `local`). `local` uses human/color stderr logs; other values use JSON.
+
+## Logging
+
+- Configure logging only in `src/logging_setup.py` via `configure_logging()`. API (`api.app`) and CLI (`cli` callback) call it at startup.
+- Application code uses `from loguru import logger`. Do not use `print` in `src/`.
+- Stdlib and uvicorn logs are intercepted into Loguru. Uvicorn runs with `log_config=None`.
+- Use structured event names in log messages (for example `get_invoice.not_found`, `create_invoice.created`). Bind ids at the start of each API handler with `log = logger.bind(invoice_id=...)`.
+- Log ids and error types at boundaries. Do not log money amounts, notes, or request bodies.
+- Alembic keeps stdlib logging from `alembic.ini`; do not route migrations through Loguru unless you change that on purpose.
 
 ## Database
 

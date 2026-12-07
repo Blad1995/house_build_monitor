@@ -17,5 +17,6 @@ repos:
           - pydantic-settings>=2.16.4
           - sqlalchemy[asyncio]>=2.1.10
           - typer>=0.29.3
+          - loguru>=0.7.3
           - uvicorn>=0.38.0
         files: ^src/

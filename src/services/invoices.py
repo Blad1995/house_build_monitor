@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
+from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -191,6 +192,7 @@ async def create_invoice(session: AsyncSession, data: NewInvoice) -> Invoice:
         Persisted invoice with assigned ids.
 
     """
+    log = logger.bind()
     if data.lines:
         net = _quantize_money(sum((line.price_without_vat for line in data.lines), Decimal(0)))
     else:
@@ -217,7 +219,9 @@ async def create_invoice(session: AsyncSession, data: NewInvoice) -> Invoice:
     session.add(row)
     await session.flush()
     await session.refresh(row, attribute_names=["lines"])
-    return invoice_to_domain(row)
+    saved = invoice_to_domain(row)
+    log.bind(invoice_id=saved.id).info("create_invoice.created")
+    return saved
 
 
 async def update_invoice(session: AsyncSession, invoice_id: int, data: InvoiceUpdate) -> Invoice:
@@ -248,6 +252,7 @@ async def update_invoice(session: AsyncSession, invoice_id: int, data: InvoiceUp
         If the update sets net while lines exist.
 
     """
+    log = logger.bind(invoice_id=invoice_id)
     row = await _get_invoice_row(session, invoice_id)
     fields_set = data.model_fields_set
 
@@ -276,7 +281,9 @@ async def update_invoice(session: AsyncSession, invoice_id: int, data: InvoiceUp
 
     await session.flush()
     await session.refresh(row, attribute_names=["lines"])
-    return invoice_to_domain(row)
+    saved = invoice_to_domain(row)
+    log.info("update_invoice.updated")
+    return saved
 
 
 async def delete_invoice(session: AsyncSession, invoice_id: int) -> None:
@@ -295,9 +302,11 @@ async def delete_invoice(session: AsyncSession, invoice_id: int) -> None:
         If no row exists for the id.
 
     """
+    log = logger.bind(invoice_id=invoice_id)
     row = await _get_invoice_row(session, invoice_id)
     await session.delete(row)
     await session.flush()
+    log.info("delete_invoice.deleted")
 
 
 async def add_line(session: AsyncSession, invoice_id: int, data: NewInvoiceLine) -> Invoice:
@@ -323,6 +332,7 @@ async def add_line(session: AsyncSession, invoice_id: int, data: NewInvoiceLine)
         If no invoice exists for the id.
 
     """
+    log = logger.bind(invoice_id=invoice_id)
     row = await _get_invoice_row(session, invoice_id)
     row.lines.append(
         db.InvoiceLine(
@@ -333,7 +343,9 @@ async def add_line(session: AsyncSession, invoice_id: int, data: NewInvoiceLine)
     _sync_net(row)
     await session.flush()
     await session.refresh(row, attribute_names=["lines"])
-    return invoice_to_domain(row)
+    saved = invoice_to_domain(row)
+    log.info("add_line.added")
+    return saved
 
 
 async def update_line(session: AsyncSession, line_id: int, data: InvoiceLineUpdate) -> Invoice:
@@ -359,6 +371,7 @@ async def update_line(session: AsyncSession, line_id: int, data: InvoiceLineUpda
         If no line exists for the id.
 
     """
+    log = logger.bind(line_id=line_id)
     line = await session.get(db.InvoiceLine, line_id)
     if line is None:
         raise InvoiceLineNotFoundError(f"invoice line {line_id} not found")
@@ -373,7 +386,9 @@ async def update_line(session: AsyncSession, line_id: int, data: InvoiceLineUpda
     _sync_net(invoice)
     await session.flush()
     await session.refresh(invoice, attribute_names=["lines"])
-    return invoice_to_domain(invoice)
+    saved = invoice_to_domain(invoice)
+    log.bind(invoice_id=saved.id).info("update_line.updated")
+    return saved
 
 
 async def delete_line(session: AsyncSession, line_id: int) -> Invoice:
@@ -399,11 +414,13 @@ async def delete_line(session: AsyncSession, line_id: int) -> Invoice:
         If no line exists for the id.
 
     """
+    log = logger.bind(line_id=line_id)
     line = await session.get(db.InvoiceLine, line_id)
     if line is None:
         raise InvoiceLineNotFoundError(f"invoice line {line_id} not found")
 
     invoice_id = line.invoice_id
+    log = log.bind(invoice_id=invoice_id)
     await session.delete(line)
     await session.flush()
 
@@ -411,4 +428,6 @@ async def delete_line(session: AsyncSession, line_id: int) -> Invoice:
     _sync_net(invoice)
     await session.flush()
     await session.refresh(invoice, attribute_names=["lines"])
-    return invoice_to_domain(invoice)
+    saved = invoice_to_domain(invoice)
+    log.info("delete_line.deleted")
+    return saved

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from enum import StrEnum
 from functools import lru_cache
 
 from pydantic import Field, field_validator
@@ -7,6 +8,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_SQLITE_URL = "sqlite:///data/house.db"
 _ASYNC_DRIVER_PREFIX = "sqlite+aiosqlite://"
+
+
+class Environment(StrEnum):
+    LOCAL = "local"
+    SANDBOX = "sandbox"
+    PRODUCTION = "production"
+
+
+class LogLevel(StrEnum):
+    TRACE = "TRACE"
+    DEBUG = "DEBUG"
+    INFO = "INFO"
+    SUCCESS = "SUCCESS"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+    CRITICAL = "CRITICAL"
 
 
 class Settings(BaseSettings):
@@ -22,6 +39,8 @@ class Settings(BaseSettings):
     database_url: str = Field(default=DEFAULT_SQLITE_URL)
     api_host: str = Field(default="127.0.0.1")
     api_port: int = Field(default=8000, ge=1, le=65535)
+    log_level: LogLevel = Field(default=LogLevel.INFO)
+    environment: Environment = Field(default=Environment.LOCAL)
 
     @field_validator("database_url")
     @classmethod

@@ -28,6 +28,7 @@ services:
       HOUSE_BUILD_MONITOR_API_HOST: "0.0.0.0"
       HOUSE_BUILD_MONITOR_API_PORT: "8000"
       HOUSE_BUILD_MONITOR_DATABASE_URL: "sqlite:///data/house.db"
+      HOUSE_BUILD_MONITOR_ENVIRONMENT: "sandbox"
     volumes:
       - house-data:/app/data
 

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_db_connection, get_db_transaction
@@ -22,10 +23,12 @@ from services.invoices import (
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
 
-def _raise_invoice_service_error(exc: Exception) -> None:
+def _raise_invoice_service_error(exc: Exception, log: Any, *, event_prefix: str) -> None:
     if isinstance(exc, InvoiceNotFoundError):
+        log.warning(f"{event_prefix}.not_found")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if isinstance(exc, InvoiceNetDerivedError):
+        log.warning(f"{event_prefix}.net_derived_from_lines")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     raise exc
 
@@ -36,10 +39,11 @@ async def post_invoice(
     session: Annotated[AsyncSession, Depends(get_db_transaction)],
 ) -> InvoiceResponse:
     """Create an expense invoice with optional line items."""
+    log = logger.bind()
     try:
         saved = await create_invoice(session, data)
     except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
-        _raise_invoice_service_error(exc)
+        _raise_invoice_service_error(exc, log, event_prefix="create_invoice")
     return InvoiceResponse.from_invoice(saved)
 
 
@@ -54,6 +58,7 @@ async def get_invoices(
     payment_date_to: date | None = None,
 ) -> list[InvoiceResponse]:
     """List expense invoices, optionally filtered by query parameters."""
+    log = logger.bind()
     filters = InvoiceListFilters(
         name=name,
         categories=category or [],
@@ -63,6 +68,7 @@ async def get_invoices(
         payment_date_to=payment_date_to,
     )
     rows = await list_invoices(session, filters)
+    log.bind(result_count=len(rows)).debug("list_invoices.completed")
     return [InvoiceResponse.from_invoice(row) for row in rows]
 
 
@@ -72,10 +78,11 @@ async def get_invoice_by_id(
     session: Annotated[AsyncSession, Depends(get_db_connection)],
 ) -> InvoiceResponse:
     """Return one expense invoice by id."""
+    log = logger.bind(invoice_id=invoice_id)
     try:
         invoice = await get_invoice(session, invoice_id)
     except InvoiceNotFoundError as exc:
-        _raise_invoice_service_error(exc)
+        _raise_invoice_service_error(exc, log, event_prefix="get_invoice")
     return InvoiceResponse.from_invoice(invoice)
 
 
@@ -86,6 +93,7 @@ async def patch_invoice(
     session: Annotated[AsyncSession, Depends(get_db_transaction)],
 ) -> InvoiceResponse:
     """Update header fields on an existing expense invoice."""
+    log = logger.bind(invoice_id=invoice_id)
     if not data.model_fields_set:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -94,7 +102,7 @@ async def patch_invoice(
     try:
         saved = await update_invoice(session, invoice_id, data)
     except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
-        _raise_invoice_service_error(exc)
+        _raise_invoice_service_error(exc, log, event_prefix="update_invoice")
     return InvoiceResponse.from_invoice(saved)
 
 
@@ -104,8 +112,9 @@ async def delete_invoice_by_id(
     session: Annotated[AsyncSession, Depends(get_db_transaction)],
 ) -> Response:
     """Delete an expense invoice and its line items."""
+    log = logger.bind(invoice_id=invoice_id)
     try:
         await delete_invoice(session, invoice_id)
     except InvoiceNotFoundError as exc:
-        _raise_invoice_service_error(exc)
+        _raise_invoice_service_error(exc, log, event_prefix="delete_invoice")
     return Response(status_code=status.HTTP_204_NO_CONTENT)

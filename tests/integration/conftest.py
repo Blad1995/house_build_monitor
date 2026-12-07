@@ -17,7 +17,10 @@ from api.app import app
 from api.deps import get_db_connection, get_db_transaction
 from database.connection import session_manager
 from database.models import Base
-from settings import DEFAULT_SQLITE_URL
+from logging_setup import configure_logging
+from settings import DEFAULT_SQLITE_URL, LogLevel, Settings
+
+configure_logging(Settings(log_level=LogLevel.WARNING))
 
 _TEST_DATABASE_URL = "sqlite+aiosqlite://"
 
