@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -11,6 +12,7 @@ from database.converter import invoice_to_domain
 from models import (
     Invoice,
     InvoiceLineUpdate,
+    InvoiceListFilters,
     InvoiceUpdate,
     NewInvoice,
     NewInvoiceLine,
@@ -27,6 +29,15 @@ class InvoiceLineNotFoundError(Exception):
 
 class InvoiceNetDerivedError(Exception):
     """Caller set invoice net while line items still define the total."""
+
+
+def invoice_paid_status(invoice: Invoice) -> Literal["unpaid", "partial", "paid"]:
+    gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
+    if invoice.paid_amount >= gross:
+        return "paid"
+    if invoice.paid_amount == 0:
+        return "unpaid"
+    return "partial"
 
 
 def price_with_vat(price_without_vat: Decimal, vat_rate_percent: Decimal) -> Decimal:
@@ -85,13 +96,18 @@ async def _get_invoice_row(session: AsyncSession, invoice_id: int) -> db.Invoice
     return row
 
 
-async def list_invoices(session: AsyncSession) -> list[Invoice]:
-    """Return all expense invoices ordered by id.
+async def list_invoices(
+    session: AsyncSession,
+    filters: InvoiceListFilters | None = None,
+) -> list[Invoice]:
+    """Return expense invoices ordered by id, optionally filtered.
 
     Parameters
     ----------
     session
         Open async SQLAlchemy session. The caller commits or rolls back.
+    filters
+        Optional list filters. Omitted or empty fields do not restrict results.
 
     Returns
     -------
@@ -99,9 +115,36 @@ async def list_invoices(session: AsyncSession) -> list[Invoice]:
         Domain invoices with line items loaded.
 
     """
+    if filters is None:
+        filters = InvoiceListFilters()
+
     stmt = select(db.Invoice).options(selectinload(db.Invoice.lines)).order_by(db.Invoice.id)
+
+    name = (filters.name or "").strip()
+    if name:
+        stmt = stmt.where(func.lower(db.Invoice.name).contains(name.lower()))
+
+    if filters.categories:
+        stmt = stmt.where(db.Invoice.category.in_(filters.categories))
+
+    if filters.mortgage_can_cover is not None:
+        stmt = stmt.where(db.Invoice.mortgage_can_cover == filters.mortgage_can_cover)
+
+    if filters.payment_date_from is not None:
+        stmt = stmt.where(db.Invoice.payment_date >= filters.payment_date_from)
+
+    if filters.payment_date_to is not None:
+        stmt = stmt.where(db.Invoice.payment_date <= filters.payment_date_to)
+
     rows = (await session.scalars(stmt)).unique().all()
-    return [invoice_to_domain(row) for row in rows]
+    invoices = [invoice_to_domain(row) for row in rows]
+
+    if filters.paid_status is not None:
+        invoices = [
+            invoice for invoice in invoices if invoice_paid_status(invoice) == filters.paid_status
+        ]
+
+    return invoices
 
 
 async def get_invoice(session: AsyncSession, invoice_id: int) -> Invoice:

@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -111,3 +112,12 @@ class InvoiceLineUpdate(BaseModel):
         if value is None:
             return None
         return _quantize_money(Decimal(str(value)))
+
+
+class InvoiceListFilters(BaseModel):
+    name: str | None = None
+    categories: list[str] = Field(default_factory=list)
+    mortgage_can_cover: bool | None = None
+    paid_status: Literal["unpaid", "partial", "paid"] | None = None
+    payment_date_from: date | None = None
+    payment_date_to: date | None = None
