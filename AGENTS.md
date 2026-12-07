@@ -7,6 +7,7 @@
 - `src/services` — Domain logic; invoice CRUD and net/VAT rules live in `src/services/invoices.py`.
 - `src/api` — FastAPI HTTP layer; routes call `src/services/invoices.py`, map responses in `src/api/schemas.py`, and do not build domain invoices from ORM rows.
 - `src/cli.py` — Typer entrypoint for expense commands.
+- `frontend/` — Next.js (Bun, TypeScript, Tailwind) dashboard UI. Browser entry is Caddy on port 8080; `/api/*` proxies to FastAPI. The UI must not encode domain invoice/VAT rules—only call the HTTP API and map DTOs from `src/api/schemas.py`.
 
 The runtime uses SQLAlchemy asyncio (`sqlalchemy[asyncio]`, `aiosqlite`). `database.connection.session_manager` owns the async engine and session factory for the API and CLI. Alembic keeps the sync URL from `database_url()`.
 

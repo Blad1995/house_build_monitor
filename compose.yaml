@@ -1,4 +1,23 @@
 services:
+  web:
+    build:
+      context: ./frontend
+    expose:
+      - "3000"
+    environment:
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "8080:80"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api
+      - web
+
   api:
     build:
       context: .

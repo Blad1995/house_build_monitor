@@ -1,6 +1,34 @@
 # house-build-monitor
 
-HTTP API and CLI for house build tracking and expense invoices. The HTTP API is the main entrypoint. The CLI remains for local use.
+HTTP API, web UI, and CLI for house build tracking and expense invoices. The HTTP API is the source of business rules. The CLI remains for local use.
+
+## Frontend and Docker (recommended local entry)
+
+Prerequisites: [Docker](https://www.docker.com/) with Compose, and optionally [Bun](https://bun.com) for frontend-only development.
+
+From the repository root:
+
+```bash
+docker compose up --build
+```
+
+Open in the browser:
+
+- App (via Caddy): `http://localhost:8080`
+- API health through the proxy: `http://localhost:8080/api/health`
+- Swagger UI: `http://localhost:8080/docs`
+
+Caddy listens on **8080** and routes `/` to the Next.js container and `/api/*` to FastAPI (prefix stripped). The `api` service may still expose port 8000 on the host for debugging; prefer the proxy URL when testing the UI.
+
+### Hybrid local dev (hot reload)
+
+1. API: `uv run house-build-monitor-api` (listens on `127.0.0.1:8000`)
+2. UI: `cd frontend && bun install && bun run dev` (port 3000)
+3. Caddy on the host: `caddy run --config deploy/Caddyfile.local` (listens on `8080`)
+
+Then open `http://localhost:8080` as above.
+
+See [frontend/README.md](frontend/README.md) for Bun scripts.
 
 ## Setup
 

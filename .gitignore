@@ -11,3 +11,6 @@ data/
 .ruff_cache/
 .ty_cache/
 /.cursor/plans
+/.cursor/rules/
+frontend/node_modules/
+frontend/.next/
