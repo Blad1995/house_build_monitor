@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from api.invoices import router as invoices_router
 from api.lines import router as lines_router
 
-app = FastAPI(title="House build monitor")
+app = FastAPI(title="House build monitor", docs_url="/ui", redoc_url=None)
 app.include_router(invoices_router)
 app.include_router(lines_router)
 

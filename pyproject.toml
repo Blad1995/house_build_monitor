@@ -32,6 +32,7 @@ packages = ["src/models", "src/database", "src/services", "src/api"]
 
 [dependency-groups]
 dev = [
+    "debugpy>=1.8.16",
     "httpx>=0.28.0",
     "polyfactory>=2.22.0",
     "pre-commit>=4.0.0",

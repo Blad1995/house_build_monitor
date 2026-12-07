@@ -10,7 +10,10 @@ data/
 *.db-journal
 .ruff_cache/
 .ty_cache/
+.vscode/launch.json
 /.cursor/plans
 /.cursor/rules/
 frontend/node_modules/
 frontend/.next/
+.agents/skills/*
+skills-lock.json
