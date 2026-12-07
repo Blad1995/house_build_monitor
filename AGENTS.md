@@ -8,7 +8,7 @@
 - `src/api` — FastAPI HTTP layer; routes call `src/services/invoices.py`, map responses in `src/api/schemas.py`, and do not build domain invoices from ORM rows.
 - `src/cli.py` — Typer entrypoint for expense commands.
 
-The runtime uses SQLAlchemy asyncio (`sqlalchemy[asyncio]`, `aiosqlite`). `database.connection.async_engine` and `AsyncSessionLocal` serve the API and CLI. Alembic keeps the sync URL from `database_url()`.
+The runtime uses SQLAlchemy asyncio (`sqlalchemy[asyncio]`, `aiosqlite`). `database.connection.session_manager` owns the async engine and session factory for the API and CLI. Alembic keeps the sync URL from `database_url()`.
 
 `GET` routes depend on `get_db_connection` in `src/api/deps.py`. That dependency does not commit. `POST`, `PATCH`, and `DELETE` routes depend on `get_db_transaction`. That dependency commits the whole request once. Routes and invoice services are `async def` and use `AsyncSession`. `price_with_vat` is computed in response mapping. It is not stored.
 

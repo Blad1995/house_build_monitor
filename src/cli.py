@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database.connection import AsyncSessionLocal
+from database.connection import session_manager
 from models import InvoiceLineUpdate, InvoiceUpdate, NewInvoice, NewInvoiceLine
 from services.invoices import (
     InvoiceLineNotFoundError,
@@ -108,15 +108,15 @@ async def session_scope() -> AsyncGenerator[AsyncSession]:
         Active async SQLAlchemy session for invoice commands.
 
     """
-    session = AsyncSessionLocal()
-    try:
-        yield session
-        await session.commit()
-    except Exception:
-        await session.rollback()
-        raise
-    finally:
-        await session.close()
+    if session_manager.session_factory is None:
+        raise RuntimeError("Database session factory is not initialized.")
+    async with session_manager.session_factory() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
 
 
 @invoice_app.command("add")

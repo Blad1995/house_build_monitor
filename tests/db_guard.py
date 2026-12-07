@@ -5,8 +5,8 @@ from pathlib import Path
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from database.connection import async_engine as app_async_engine
 from database.connection import engine as app_engine
+from database.connection import session_manager
 from settings import DEFAULT_SQLITE_URL
 
 _GUARD_MESSAGE = "refusing to use the production database in tests"
@@ -38,5 +38,7 @@ def assert_safe_test_database(url: str, engine: Engine | AsyncEngine) -> None:
     """Refuse URLs or engines that target the production SQLite file."""
     if _is_production_url(url):
         raise RuntimeError(_GUARD_MESSAGE)
-    if engine is app_engine or engine is app_async_engine:
+    if engine is app_engine:
+        raise RuntimeError(_GUARD_MESSAGE)
+    if session_manager.engine is not None and engine is session_manager.engine:
         raise RuntimeError(_GUARD_MESSAGE)

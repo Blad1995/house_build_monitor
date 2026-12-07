@@ -15,9 +15,25 @@ from sqlalchemy.pool import StaticPool
 
 from api.app import app
 from api.deps import get_db_connection, get_db_transaction
+from database.connection import session_manager
 from database.models import Base
+from settings import DEFAULT_SQLITE_URL
 
 _TEST_DATABASE_URL = "sqlite+aiosqlite://"
+
+
+def test_guard_refuses_production_database() -> None:
+    """Refuse production URLs and the application async engine in this suite."""
+    with pytest.raises(RuntimeError, match="refusing to use the production database in tests"):
+        assert_safe_test_database(DEFAULT_SQLITE_URL, session_manager.engine)
+    with pytest.raises(RuntimeError, match="refusing to use the production database in tests"):
+        assert_safe_test_database("sqlite+aiosqlite://", session_manager.engine)
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Run database safety checks before any integration test executes."""
+    _ = session
+    test_guard_refuses_production_database()
 
 
 @pytest.fixture()
@@ -49,23 +65,20 @@ async def client(db_engine) -> AsyncGenerator[AsyncClient]:
     )
 
     async def override_connection() -> AsyncGenerator[AsyncSession]:
-        session = session_factory()
-        try:
-            yield session
-        finally:
-            await session.rollback()
-            await session.close()
+        async with session_factory() as session:
+            try:
+                yield session
+            finally:
+                await session.rollback()
 
     async def override_transaction() -> AsyncGenerator[AsyncSession]:
-        session = session_factory()
-        try:
-            yield session
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
-        finally:
-            await session.close()
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
 
     app.dependency_overrides[get_db_connection] = override_connection
     app.dependency_overrides[get_db_transaction] = override_transaction
@@ -84,10 +97,9 @@ async def seed_session(db_engine) -> AsyncGenerator[AsyncSession]:
         expire_on_commit=False,
         class_=AsyncSession,
     )
-    session = session_factory()
-    InvoiceFactory.__async_session__ = session
-    InvoiceLineFactory.__async_session__ = session
-    yield session
-    await session.close()
+    async with session_factory() as session:
+        InvoiceFactory.__async_session__ = session
+        InvoiceLineFactory.__async_session__ = session
+        yield session
     InvoiceFactory.__async_session__ = None
     InvoiceLineFactory.__async_session__ = None

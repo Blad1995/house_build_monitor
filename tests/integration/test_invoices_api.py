@@ -1,20 +1,8 @@
 from __future__ import annotations
 
-import pytest
-from db_guard import assert_safe_test_database
 from factories import InvoiceFactory, InvoiceLineFactory
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from database.connection import async_engine as app_async_engine
-from settings import DEFAULT_SQLITE_URL
-
-
-def test_guard_refuses_production_database() -> None:
-    with pytest.raises(RuntimeError, match="refusing to use the production database in tests"):
-        assert_safe_test_database(DEFAULT_SQLITE_URL, app_async_engine)
-    with pytest.raises(RuntimeError, match="refusing to use the production database in tests"):
-        assert_safe_test_database("sqlite+aiosqlite://", app_async_engine)
 
 
 async def test_health(client: AsyncClient) -> None:

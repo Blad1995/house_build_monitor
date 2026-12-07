@@ -50,20 +50,53 @@ def create_async_db_engine(url: str | None = None) -> AsyncEngine:
     return create_async_engine(resolved)
 
 
+class SessionManager:
+    """Own the async engine and session factory for the application runtime."""
+
+    def __init__(self) -> None:
+        self.engine: AsyncEngine | None = None
+        self.session_factory: async_sessionmaker[AsyncSession] | None = None
+
+    def init_db(self, url: str | None = None) -> None:
+        """Create the async engine and session factory from the configured URL."""
+        self.engine = create_async_db_engine(url)
+        self.session_factory = async_sessionmaker(
+            bind=self.engine,
+            autoflush=False,
+            expire_on_commit=False,
+            class_=AsyncSession,
+        )
+
+    async def close(self) -> None:
+        """Dispose of the async engine and clear factory references."""
+        if self.engine is not None:
+            await self.engine.dispose()
+        self.engine = None
+        self.session_factory = None
+
+    async def get_session(self) -> AsyncGenerator[AsyncSession]:
+        """Yield a session inside the factory context manager.
+
+        Rolls back on exception before re-raising. Callers commit when they
+        own the transaction boundary.
+        """
+        if self.session_factory is None:
+            raise RuntimeError("Database session factory is not initialized.")
+        async with self.session_factory() as session:
+            try:
+                yield session
+            except Exception:
+                await session.rollback()
+                raise
+
+
+session_manager = SessionManager()
+session_manager.init_db()
+
 engine = create_db_engine()
-async_engine = create_async_db_engine()
-AsyncSessionLocal = async_sessionmaker(
-    bind=async_engine,
-    autoflush=False,
-    expire_on_commit=False,
-    class_=AsyncSession,
-)
 
 
 async def get_async_session() -> AsyncGenerator[AsyncSession]:
-    """Yield an async session and close it when the caller is done."""
-    session = AsyncSessionLocal()
-    try:
+    """Yield an async session using the shared session manager."""
+    async for session in session_manager.get_session():
         yield session
-    finally:
-        await session.close()
