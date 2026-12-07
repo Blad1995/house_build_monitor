@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import date
+from decimal import Decimal
+
 from factories import InvoiceFactory, InvoiceLineFactory
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -168,3 +171,190 @@ async def test_delete_invoice_returns_204(client: AsyncClient, seed_session: Asy
 
     missing = await client.get(f"/invoices/{invoice.id}")
     assert missing.status_code == 404
+
+
+async def test_list_invoices_name_filter_case_insensitive_substring(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Roof tiles")
+    await InvoiceFactory.create_async(name="Windows")
+    await seed_session.commit()
+
+    response = await client.get("/invoices", params={"name": "roof"})
+    assert response.status_code == 200
+    names = [row["name"] for row in response.json()]
+    assert names == ["Roof tiles"]
+
+
+async def test_list_invoices_single_category_filter(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Tiles", category="materials")
+    await InvoiceFactory.create_async(name="Crew", category="labour")
+    await seed_session.commit()
+
+    response = await client.get("/invoices", params={"category": "materials"})
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["category"] == "materials"
+
+
+async def test_list_invoices_multiple_category_filters(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Tiles", category="materials")
+    await InvoiceFactory.create_async(name="Crew", category="labour")
+    await InvoiceFactory.create_async(name="Permit", category="fees")
+    await seed_session.commit()
+
+    response = await client.get(
+        "/invoices",
+        params=[("category", "materials"), ("category", "labour")],
+    )
+    assert response.status_code == 200
+    categories = {row["category"] for row in response.json()}
+    assert categories == {"materials", "labour"}
+
+
+async def test_list_invoices_mortgage_can_cover_filter(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Eligible", mortgage_can_cover=True)
+    await InvoiceFactory.create_async(name="Not eligible", mortgage_can_cover=False)
+    await seed_session.commit()
+
+    response = await client.get("/invoices", params={"mortgage_can_cover": "true"})
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["name"] == "Eligible"
+
+
+async def test_list_invoices_payment_date_range_excludes_out_of_range_and_null(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="In range", payment_date=date(2026, 1, 15))
+    await InvoiceFactory.create_async(name="After range", payment_date=date(2026, 2, 1))
+    await InvoiceFactory.create_async(name="No date", payment_date=None)
+    await seed_session.commit()
+
+    response = await client.get(
+        "/invoices",
+        params={
+            "payment_date_from": "2026-01-01",
+            "payment_date_to": "2026-01-31",
+        },
+    )
+    assert response.status_code == 200
+    names = [row["name"] for row in response.json()]
+    assert names == ["In range"]
+
+
+async def test_list_invoices_without_date_params_includes_null_payment_date(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Dated", payment_date=date(2026, 1, 15))
+    await InvoiceFactory.create_async(name="No date", payment_date=None)
+    await seed_session.commit()
+
+    response = await client.get("/invoices")
+    assert response.status_code == 200
+    names = {row["name"] for row in response.json()}
+    assert names == {"Dated", "No date"}
+
+
+async def test_list_invoices_paid_status_unpaid(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Unpaid", paid_amount=Decimal("0.00"))
+    await InvoiceFactory.create_async(name="Partial", paid_amount=Decimal("10.00"))
+    await seed_session.commit()
+
+    response = await client.get("/invoices", params={"paid_status": "unpaid"})
+    assert response.status_code == 200
+    rows = response.json()
+    assert len(rows) == 1
+    assert rows[0]["paid_amount"] == "0.00"
+    assert rows[0]["paid_status"] == "unpaid"
+
+
+async def test_list_invoices_paid_status_partial(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Partial", paid_amount=Decimal("10.00"))
+    await InvoiceFactory.create_async(name="Unpaid", paid_amount=Decimal("0.00"))
+    await seed_session.commit()
+
+    response = await client.get("/invoices", params={"paid_status": "partial"})
+    assert response.status_code == 200
+    rows = response.json()
+    assert len(rows) == 1
+    assert rows[0]["paid_amount"] == "10.00"
+    assert rows[0]["paid_status"] == "partial"
+
+
+async def test_list_invoices_paid_status_paid(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Fully paid", paid_amount=Decimal("121.00"))
+    await InvoiceFactory.create_async(name="Overpaid", paid_amount=Decimal("200.00"))
+    await InvoiceFactory.create_async(name="Unpaid", paid_amount=Decimal("0.00"))
+    await seed_session.commit()
+
+    response = await client.get("/invoices", params={"paid_status": "paid"})
+    assert response.status_code == 200
+    paid_amounts = {row["paid_amount"] for row in response.json()}
+    assert paid_amounts == {"121.00", "200.00"}
+    assert all(row["paid_status"] == "paid" for row in response.json())
+
+
+async def test_list_invoices_zero_gross_invoice_has_paid_status_paid(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(
+        name="Zero gross",
+        price_without_vat=Decimal("0.00"),
+        vat_rate_percent=Decimal("0.00"),
+        paid_amount=Decimal("0.00"),
+    )
+    await seed_session.commit()
+
+    response = await client.get("/invoices", params={"paid_status": "paid"})
+    assert response.status_code == 200
+    rows = response.json()
+    assert len(rows) == 1
+    assert rows[0]["name"] == "Zero gross"
+    assert rows[0]["paid_status"] == "paid"
+
+
+async def test_list_invoices_name_and_category_filters_combine(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Roof tiles", category="materials")
+    await InvoiceFactory.create_async(name="Roof labour", category="labour")
+    await InvoiceFactory.create_async(name="Windows", category="materials")
+    await seed_session.commit()
+
+    response = await client.get(
+        "/invoices",
+        params={"name": "roof", "category": "materials"},
+    )
+    assert response.status_code == 200
+    rows = response.json()
+    assert len(rows) == 1
+    assert rows[0]["name"] == "Roof tiles"
+
+
+async def test_list_invoices_invalid_paid_status_returns_422(client: AsyncClient) -> None:
+    response = await client.get("/invoices", params={"paid_status": "foo"})
+    assert response.status_code == 422

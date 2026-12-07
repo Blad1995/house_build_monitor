@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_db_connection, get_db_transaction
 from api.schemas import InvoiceResponse
-from models import InvoiceUpdate, NewInvoice
+from models import InvoiceListFilters, InvoiceUpdate, NewInvoice
 from services.invoices import (
     InvoiceNetDerivedError,
     InvoiceNotFoundError,
@@ -45,9 +46,23 @@ async def post_invoice(
 @router.get("", response_model=list[InvoiceResponse])
 async def get_invoices(
     session: Annotated[AsyncSession, Depends(get_db_connection)],
+    name: str | None = None,
+    category: Annotated[list[str] | None, Query()] = None,
+    mortgage_can_cover: bool | None = None,
+    paid_status: Literal["unpaid", "partial", "paid"] | None = None,
+    payment_date_from: date | None = None,
+    payment_date_to: date | None = None,
 ) -> list[InvoiceResponse]:
-    """List all expense invoices."""
-    rows = await list_invoices(session)
+    """List expense invoices, optionally filtered by query parameters."""
+    filters = InvoiceListFilters(
+        name=name,
+        categories=category or [],
+        mortgage_can_cover=mortgage_can_cover,
+        paid_status=paid_status,
+        payment_date_from=payment_date_from,
+        payment_date_to=payment_date_to,
+    )
+    rows = await list_invoices(session, filters)
     return [InvoiceResponse.from_invoice(row) for row in rows]
 
 

@@ -40,19 +40,19 @@ export function ApiHealthStatus() {
   }, []);
 
   if (status === "loading") {
-    return <p className="text-sm text-[var(--muted)]">Checking API…</p>;
+    return <p className="px-2 text-xs leading-snug break-words text-muted-foreground">Checking API…</p>;
   }
 
   if (status === "ok") {
     return (
-      <p className="text-sm font-medium" style={{ color: "var(--ok)" }}>
+      <p className="px-2 text-xs leading-snug font-medium break-words text-foreground">
         Connected — {detail}
       </p>
     );
   }
 
   return (
-    <p className="text-sm font-medium" style={{ color: "var(--error)" }}>
+    <p className="px-2 text-xs leading-snug font-medium break-words text-destructive">
       Not reachable — {detail}
     </p>
   );
