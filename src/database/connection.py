@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from collections.abc import AsyncGenerator
 from pathlib import Path
 
@@ -13,33 +12,17 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-DEFAULT_SQLITE_URL = "sqlite:///data/house.db"
-ENV_DATABASE_URL = "HOUSE_BUILD_MONITOR_DATABASE_URL"
-
-_ASYNC_DRIVER_PREFIX = "sqlite+aiosqlite://"
+from settings import get_settings
 
 
 def database_url() -> str:
     """Return the configured database URL for sync tools such as Alembic."""
-    return os.environ.get(ENV_DATABASE_URL, DEFAULT_SQLITE_URL)
+    return get_settings().sync_database_url()
 
 
 def async_database_url() -> str:
     """Return the async SQLAlchemy URL for the application runtime."""
-    return _to_async_url(database_url())
-
-
-def _to_async_url(url: str) -> str:
-    if url.startswith(_ASYNC_DRIVER_PREFIX):
-        return url
-    if url == "sqlite://":
-        return f"{_ASYNC_DRIVER_PREFIX}/:memory:"
-    if url.startswith("sqlite:///"):
-        return f"{_ASYNC_DRIVER_PREFIX}/{url.removeprefix('sqlite:///')}"
-    if url.startswith("sqlite://"):
-        return f"{_ASYNC_DRIVER_PREFIX}{url.removeprefix('sqlite:')}"
-    msg = f"unsupported database URL for async engine: {url!r}"
-    raise ValueError(msg)
+    return get_settings().async_database_url()
 
 
 def _ensure_sqlite_parent(url: str) -> None:

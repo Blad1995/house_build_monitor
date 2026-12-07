@@ -18,10 +18,16 @@ The database layer does not compute price with VAT. It does not check that subit
 
 `src/services/invoices.py` sets invoice `price_without_vat` from line prices when any line exists, calculates price with VAT for callers (`price_with_vat`), and does not store gross amounts in the database.
 
+## Configuration
+
+- `src/settings.py` — Pydantic Settings (`pydantic-settings`); env prefix `HOUSE_BUILD_MONITOR_`.
+- Database URL, API host, and API port load from environment or `.env`; SQLite URLs are validated at load time.
+
 ## Database
 
-- Engine URL defaults to `sqlite:///data/house.db`.
+- Engine URL defaults to `sqlite:///data/house.db` (`settings.DEFAULT_SQLITE_URL`).
 - Override with `HOUSE_BUILD_MONITOR_DATABASE_URL`.
+- Sync tooling uses `get_settings().sync_database_url()`; the runtime uses `async_database_url()`.
 - Apply migrations: `uv run alembic upgrade head`
 - New revision (when models change): `uv run alembic revision --autogenerate -m "message"`
 

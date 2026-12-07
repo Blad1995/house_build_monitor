@@ -6,8 +6,8 @@ from factories import InvoiceFactory, InvoiceLineFactory
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database.connection import DEFAULT_SQLITE_URL
 from database.connection import async_engine as app_async_engine
+from settings import DEFAULT_SQLITE_URL
 
 
 def test_guard_refuses_production_database() -> None:

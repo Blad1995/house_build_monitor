@@ -5,9 +5,9 @@ from pathlib import Path
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from database.connection import DEFAULT_SQLITE_URL
 from database.connection import async_engine as app_async_engine
 from database.connection import engine as app_engine
+from settings import DEFAULT_SQLITE_URL
 
 _GUARD_MESSAGE = "refusing to use the production database in tests"
 _PRODUCTION_FILE = Path("data/house.db").resolve()

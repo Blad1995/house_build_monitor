@@ -5,12 +5,13 @@ HTTP API and CLI for house build tracking and expense invoices. The HTTP API is 
 ## Setup
 
 1. `uv sync --group dev`
-2. `uv run pre-commit install`
-3. `uv run alembic upgrade head`
+2. Copy `.env.example` to `.env` (or use the defaults in `src/settings.py`)
+3. `uv run pre-commit install`
+4. `uv run alembic upgrade head`
 
 After you change `src/cli.py` or `src/api`, reinstall the package so entrypoints pick up changes: `uv sync --reinstall-package house-build-monitor`.
 
-SQLite file: `data/house.db` (gitignored). Override URL with `HOUSE_BUILD_MONITOR_DATABASE_URL` (sync form for Alembic; the app uses `sqlite+aiosqlite` at runtime).
+SQLite file: `data/house.db` (gitignored). Set `HOUSE_BUILD_MONITOR_DATABASE_URL` in `.env` (sync form for Alembic; the app uses `sqlite+aiosqlite` at runtime).
 
 ## HTTP API
 

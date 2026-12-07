@@ -17,7 +17,10 @@ async def health() -> dict[str, str]:
 
 
 def run() -> None:
-    """Serve the HTTP API on localhost port 8000."""
+    """Serve the HTTP API using host and port from settings."""
     import uvicorn
 
-    uvicorn.run("api.app:app", host="127.0.0.1", port=8000)
+    from settings import get_settings
+
+    cfg = get_settings()
+    uvicorn.run("api.app:app", host=cfg.api_host, port=cfg.api_port)

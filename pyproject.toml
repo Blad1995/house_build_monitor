@@ -12,6 +12,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.10",
     "typer>=0.29.3",
     "uvicorn>=0.38.0",
+    "pydantic-settings>=2.16.4",
 ]
 
 [project.scripts]
@@ -27,6 +28,7 @@ packages = ["src/models", "src/database", "src/services", "src/api"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "src/cli.py" = "cli.py"
+"src/settings.py" = "settings.py"
 
 [dependency-groups]
 dev = [
