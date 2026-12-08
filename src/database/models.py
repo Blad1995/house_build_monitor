@@ -11,6 +11,24 @@ class Base(DeclarativeBase):
     """Declarative base for all mapped tables."""
 
 
+class Supplier(Base):
+    __tablename__ = "suppliers"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="ck_suppliers_name_not_blank"),
+        CheckConstraint(
+            "length(trim(bank_account_number)) > 0",
+            name="ck_suppliers_bank_account_not_blank",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str] = mapped_column(String(254))
+    telephone: Mapped[str | None] = mapped_column(String(50))
+    bank_account_number: Mapped[str] = mapped_column(String(50))
+    invoices: Mapped[list[Invoice]] = relationship(back_populates="supplier")
+
+
 class Invoice(Base):
     __tablename__ = "invoices"
     __table_args__ = (
@@ -30,6 +48,10 @@ class Invoice(Base):
     paid_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     mortgage_can_cover: Mapped[bool] = mapped_column(default=False)
     payment_date: Mapped[date | None]
+    supplier_id: Mapped[int | None] = mapped_column(
+        ForeignKey("suppliers.id", ondelete="RESTRICT"),
+    )
+    supplier: Mapped[Supplier | None] = relationship(back_populates="invoices")
     lines: Mapped[list[InvoiceLine]] = relationship(
         back_populates="invoice",
         cascade="all, delete-orphan",

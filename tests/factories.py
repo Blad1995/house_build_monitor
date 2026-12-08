@@ -7,7 +7,17 @@ from polyfactory.factories.sqlalchemy_factory import (
     SQLAlchemyPersistenceMethod,
 )
 
-from database.models import Invoice, InvoiceLine
+from database.models import Invoice, InvoiceLine, Supplier
+
+
+class SupplierFactory(SQLAlchemyFactory[Supplier]):
+    __set_relationships__ = False
+    __persistence_method__ = SQLAlchemyPersistenceMethod.FLUSH
+
+    name = "Acme Builders s.r.o."
+    email = "pay@acme.example"
+    telephone = None
+    bank_account_number = "123456789/0100"
 
 
 class InvoiceFactory(SQLAlchemyFactory[Invoice]):

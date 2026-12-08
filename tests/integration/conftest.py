@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 
 import pytest
 from db_guard import assert_safe_test_database
-from factories import InvoiceFactory, InvoiceLineFactory
+from factories import InvoiceFactory, InvoiceLineFactory, SupplierFactory
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -103,6 +103,8 @@ async def seed_session(db_engine) -> AsyncGenerator[AsyncSession]:
     async with session_factory() as session:
         InvoiceFactory.__async_session__ = session
         InvoiceLineFactory.__async_session__ = session
+        SupplierFactory.__async_session__ = session
         yield session
     InvoiceFactory.__async_session__ = None
     InvoiceLineFactory.__async_session__ = None
+    SupplierFactory.__async_session__ = None

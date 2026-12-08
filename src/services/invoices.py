@@ -18,6 +18,7 @@ from models import (
     NewInvoice,
     NewInvoiceLine,
 )
+from services.suppliers import require_supplier_id
 
 
 class InvoiceNotFoundError(Exception):
@@ -85,7 +86,10 @@ def _invoice_query(invoice_id: int):
     return (
         select(db.Invoice)
         .where(db.Invoice.id == invoice_id)
-        .options(selectinload(db.Invoice.lines))
+        .options(
+            selectinload(db.Invoice.lines),
+            selectinload(db.Invoice.supplier),
+        )
     )
 
 
@@ -119,7 +123,14 @@ async def list_invoices(
     if filters is None:
         filters = InvoiceListFilters()
 
-    stmt = select(db.Invoice).options(selectinload(db.Invoice.lines)).order_by(db.Invoice.id)
+    stmt = (
+        select(db.Invoice)
+        .options(
+            selectinload(db.Invoice.lines),
+            selectinload(db.Invoice.supplier),
+        )
+        .order_by(db.Invoice.id)
+    )
 
     name = (filters.name or "").strip()
     if name:
@@ -199,6 +210,11 @@ async def create_invoice(session: AsyncSession, data: NewInvoice) -> Invoice:
         assert data.price_without_vat is not None
         net = data.price_without_vat
 
+    supplier_id: int | None = None
+    if data.supplier_id is not None:
+        await require_supplier_id(session, data.supplier_id)
+        supplier_id = data.supplier_id
+
     row = db.Invoice(
         name=data.name,
         category=data.category,
@@ -208,6 +224,7 @@ async def create_invoice(session: AsyncSession, data: NewInvoice) -> Invoice:
         paid_amount=data.paid_amount,
         mortgage_can_cover=data.mortgage_can_cover,
         payment_date=data.payment_date,
+        supplier_id=supplier_id,
     )
     for line in data.lines:
         row.lines.append(
@@ -218,7 +235,7 @@ async def create_invoice(session: AsyncSession, data: NewInvoice) -> Invoice:
         )
     session.add(row)
     await session.flush()
-    await session.refresh(row, attribute_names=["lines"])
+    await session.refresh(row, attribute_names=["lines", "supplier"])
     saved = invoice_to_domain(row)
     log.bind(invoice_id=saved.id).info("create_invoice.created")
     return saved
@@ -278,9 +295,13 @@ async def update_invoice(session: AsyncSession, invoice_id: int, data: InvoiceUp
         row.mortgage_can_cover = data.mortgage_can_cover
     if "payment_date" in fields_set:
         row.payment_date = data.payment_date
+    if "supplier_id" in fields_set:
+        if data.supplier_id is not None:
+            await require_supplier_id(session, data.supplier_id)
+        row.supplier_id = data.supplier_id
 
     await session.flush()
-    await session.refresh(row, attribute_names=["lines"])
+    await session.refresh(row, attribute_names=["lines", "supplier"])
     saved = invoice_to_domain(row)
     log.info("update_invoice.updated")
     return saved
@@ -342,7 +363,7 @@ async def add_line(session: AsyncSession, invoice_id: int, data: NewInvoiceLine)
     )
     _sync_net(row)
     await session.flush()
-    await session.refresh(row, attribute_names=["lines"])
+    await session.refresh(row, attribute_names=["lines", "supplier"])
     saved = invoice_to_domain(row)
     log.info("add_line.added")
     return saved
@@ -385,7 +406,7 @@ async def update_line(session: AsyncSession, line_id: int, data: InvoiceLineUpda
     invoice = await _get_invoice_row(session, line.invoice_id)
     _sync_net(invoice)
     await session.flush()
-    await session.refresh(invoice, attribute_names=["lines"])
+    await session.refresh(invoice, attribute_names=["lines", "supplier"])
     saved = invoice_to_domain(invoice)
     log.bind(invoice_id=saved.id).info("update_line.updated")
     return saved
@@ -427,7 +448,7 @@ async def delete_line(session: AsyncSession, line_id: int) -> Invoice:
     invoice = await _get_invoice_row(session, invoice_id)
     _sync_net(invoice)
     await session.flush()
-    await session.refresh(invoice, attribute_names=["lines"])
+    await session.refresh(invoice, attribute_names=["lines", "supplier"])
     saved = invoice_to_domain(invoice)
     log.info("delete_line.deleted")
     return saved
