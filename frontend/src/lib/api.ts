@@ -8,10 +8,66 @@ export class ApiError extends Error {
   }
 }
 
+async function readError(res: Response): Promise<ApiError> {
+  const text = await res.text();
+  try {
+    const body = JSON.parse(text) as { detail?: unknown };
+    if (typeof body.detail === "string") {
+      return new ApiError(res.status, body.detail);
+    }
+    if (Array.isArray(body.detail)) {
+      const message = body.detail
+        .map((item) =>
+          typeof item === "object" && item !== null && "msg" in item
+            ? String((item as { msg: unknown }).msg)
+            : "",
+        )
+        .filter((part) => part !== "")
+        .join(" ");
+      if (message !== "") {
+        return new ApiError(res.status, message);
+      }
+    }
+  } catch {
+    // The body is not JSON.
+  }
+  return new ApiError(res.status, text || `Request failed (${res.status})`);
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(`/api${path}`, { cache: "no-store" });
   if (!res.ok) {
-    throw new ApiError(res.status, await res.text());
+    throw await readError(res);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function apiSend<T>(
+  method: "POST" | "PATCH",
+  path: string,
+  body: unknown,
+): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method,
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw await readError(res);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function apiDelete<T = undefined>(
+  path: string,
+): Promise<T | undefined> {
+  const res = await fetch(`/api${path}`, { method: "DELETE", cache: "no-store" });
+  if (!res.ok) {
+    throw await readError(res);
+  }
+  if (res.status === 204) {
+    return undefined;
   }
   return res.json() as Promise<T>;
 }
