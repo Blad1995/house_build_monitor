@@ -6,6 +6,7 @@ __pycache__/
 dist/
 build/
 data/
+local/
 *.db
 *.db-journal
 .ruff_cache/
