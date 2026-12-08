@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Literal
 
 from loguru import logger
@@ -18,6 +18,7 @@ from models import (
     NewInvoice,
     NewInvoiceLine,
 )
+from models.price import quantize_price
 from services.suppliers import require_supplier_id
 
 
@@ -61,12 +62,7 @@ def price_with_vat(price_without_vat: Decimal, vat_rate_percent: Decimal) -> Dec
 
     """
     gross = price_without_vat * (1 + vat_rate_percent / Decimal(100))
-    return gross.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-
-def _quantize_money(value: Decimal) -> Decimal:
-    """Round a money amount to two decimal places, half up."""
-    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return quantize_price(gross)
 
 
 def _sync_net(invoice: db.Invoice) -> None:
@@ -78,7 +74,7 @@ def _sync_net(invoice: db.Invoice) -> None:
     """
     if invoice.lines:
         total = sum((line.price_without_vat for line in invoice.lines), Decimal(0))
-        invoice.price_without_vat = _quantize_money(total)
+        invoice.price_without_vat = quantize_price(total)
 
 
 def _invoice_query(invoice_id: int):
@@ -207,7 +203,7 @@ async def create_invoice(session: AsyncSession, data: NewInvoice) -> Invoice:
     """
     log = logger.bind()
     if data.lines:
-        net = _quantize_money(sum((line.price_without_vat for line in data.lines), Decimal(0)))
+        net = quantize_price(sum((line.price_without_vat for line in data.lines), Decimal(0)))
     else:
         assert data.price_without_vat is not None
         net = data.price_without_vat

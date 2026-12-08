@@ -1,22 +1,15 @@
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from models.price import quantize_price
 from models.supplier import Supplier
 
 
-def _quantize_money(value: Decimal) -> Decimal:
-    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-
-def _quantize_rate(value: Decimal) -> Decimal:
-    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-
 def _lines_net_sum(lines: list[NewInvoiceLine]) -> Decimal:
-    return _quantize_money(sum((line.price_without_vat for line in lines), Decimal(0)))
+    return quantize_price(sum((line.price_without_vat for line in lines), Decimal(0)))
 
 
 class InvoiceLine(BaseModel):
@@ -46,8 +39,8 @@ class NewInvoiceLine(BaseModel):
 
     @field_validator("price_without_vat", mode="before")
     @classmethod
-    def quantize_price(cls, value: object) -> Decimal:
-        return _quantize_money(Decimal(str(value)))
+    def round_line_price(cls, value: object) -> Decimal:
+        return quantize_price(Decimal(str(value)))
 
 
 class NewInvoice(BaseModel):
@@ -65,14 +58,14 @@ class NewInvoice(BaseModel):
     @field_validator("vat_rate_percent", "paid_amount", mode="before")
     @classmethod
     def quantize_header_money(cls, value: object) -> Decimal:
-        return _quantize_money(Decimal(str(value)))
+        return quantize_price(Decimal(str(value)))
 
     @field_validator("price_without_vat", mode="before")
     @classmethod
     def quantize_optional_net(cls, value: object | None) -> Decimal | None:
         if value is None:
             return None
-        return _quantize_money(Decimal(str(value)))
+        return quantize_price(Decimal(str(value)))
 
     @model_validator(mode="after")
     def require_or_match_net(self) -> NewInvoice:
@@ -104,7 +97,7 @@ class InvoiceUpdate(BaseModel):
     def quantize_optional_money(cls, value: object | None) -> Decimal | None:
         if value is None:
             return None
-        return _quantize_money(Decimal(str(value)))
+        return quantize_price(Decimal(str(value)))
 
 
 class InvoiceLineUpdate(BaseModel):
@@ -116,7 +109,7 @@ class InvoiceLineUpdate(BaseModel):
     def quantize_optional_price(cls, value: object | None) -> Decimal | None:
         if value is None:
             return None
-        return _quantize_money(Decimal(str(value)))
+        return quantize_price(Decimal(str(value)))
 
 
 class InvoiceListFilters(BaseModel):

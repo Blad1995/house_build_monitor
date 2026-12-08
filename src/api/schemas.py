@@ -6,8 +6,32 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
-from models import Invoice, Supplier
+from models import EquipmentItem, EquipmentStatus, Invoice, Room, Supplier
 from services.invoices import invoice_paid_status, price_with_vat
+
+
+class EquipmentResponse(BaseModel):
+    id: int
+    room: Room
+    name: str
+    website: str | None
+    price: Decimal | None
+    status: EquipmentStatus
+    note: str | None
+    item_type: str | None
+
+    @classmethod
+    def from_item(cls, item: EquipmentItem) -> EquipmentResponse:
+        return cls(
+            id=item.id,
+            room=item.room,
+            name=item.name,
+            website=item.website,
+            price=item.price,
+            status=item.status,
+            note=item.note,
+            item_type=item.item_type,
+        )
 
 
 class SupplierResponse(BaseModel):
