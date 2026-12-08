@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from factories import InvoiceFactory, InvoiceLineFactory
+from factories import InvoiceFactory, InvoiceLineFactory, SupplierFactory
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +28,7 @@ async def test_post_invoice_without_lines(client: AsyncClient) -> None:
     body = response.json()
     assert body["price_without_vat"] == "100.00"
     assert body["price_with_vat"] == "121.00"
+    assert body["supplier"] is None
 
 
 async def test_post_invoice_line_net_mismatch_returns_422(client: AsyncClient) -> None:
@@ -358,3 +359,73 @@ async def test_list_invoices_name_and_category_filters_combine(
 async def test_list_invoices_invalid_paid_status_returns_422(client: AsyncClient) -> None:
     response = await client.get("/invoices", params={"paid_status": "foo"})
     assert response.status_code == 422
+
+
+async def test_post_invoice_with_supplier_nests_supplier(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    supplier = await SupplierFactory.create_async(
+        name="Payee Co",
+        email="pay@payee.example",
+        bank_account_number="111/2222",
+    )
+    await seed_session.commit()
+
+    response = await client.post(
+        "/invoices",
+        json={
+            "name": "Invoice with payee",
+            "category": "materials",
+            "vat_rate_percent": "21",
+            "price_without_vat": "100",
+            "supplier_id": supplier.id,
+        },
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["supplier"]["id"] == supplier.id
+    assert body["supplier"]["name"] == "Payee Co"
+
+
+async def test_post_invoice_invalid_supplier_id_returns_404(client: AsyncClient) -> None:
+    response = await client.post(
+        "/invoices",
+        json={
+            "name": "Bad link",
+            "category": "materials",
+            "vat_rate_percent": "21",
+            "price_without_vat": "100",
+            "supplier_id": 99999,
+        },
+    )
+    assert response.status_code == 404
+
+
+async def test_patch_invoice_clears_supplier(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    supplier = await SupplierFactory.create_async()
+    invoice = await InvoiceFactory.create_async(supplier_id=supplier.id)
+    await seed_session.commit()
+
+    response = await client.patch(
+        f"/invoices/{invoice.id}",
+        json={"supplier_id": None},
+    )
+    assert response.status_code == 200
+    assert response.json()["supplier"] is None
+
+
+async def test_get_invoice_with_linked_supplier(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    supplier = await SupplierFactory.create_async(name="Linked")
+    invoice = await InvoiceFactory.create_async(supplier_id=supplier.id)
+    await seed_session.commit()
+
+    response = await client.get(f"/invoices/{invoice.id}")
+    assert response.status_code == 200
+    assert response.json()["supplier"]["name"] == "Linked"

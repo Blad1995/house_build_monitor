@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from models.supplier import Supplier
+
 
 def _quantize_money(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -34,6 +36,7 @@ class Invoice(BaseModel):
     paid_amount: Decimal
     mortgage_can_cover: bool = False
     payment_date: date | None = None
+    supplier: Supplier | None = None
     lines: list[InvoiceLine] = Field(default_factory=list)
 
 
@@ -55,6 +58,7 @@ class NewInvoice(BaseModel):
     paid_amount: Decimal = Field(default=Decimal(0), ge=0)
     mortgage_can_cover: bool = False
     payment_date: date | None = None
+    supplier_id: int | None = None
     lines: list[NewInvoiceLine] = Field(default_factory=list)
     price_without_vat: Decimal | None = Field(default=None, ge=0)
 
@@ -93,6 +97,7 @@ class InvoiceUpdate(BaseModel):
     paid_amount: Decimal | None = Field(default=None, ge=0)
     mortgage_can_cover: bool | None = None
     payment_date: date | None = None
+    supplier_id: int | None = None
 
     @field_validator("price_without_vat", "vat_rate_percent", "paid_amount", mode="before")
     @classmethod

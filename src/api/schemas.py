@@ -4,10 +4,18 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 from models import Invoice
 from services.invoices import invoice_paid_status, price_with_vat
+
+
+class SupplierResponse(BaseModel):
+    id: int
+    name: str
+    email: EmailStr
+    telephone: str | None
+    bank_account_number: str
 
 
 class InvoiceLineResponse(BaseModel):
@@ -29,6 +37,7 @@ class InvoiceResponse(BaseModel):
     mortgage_can_cover: bool
     payment_date: date | None
     paid_status: Literal["unpaid", "partial", "paid"]
+    supplier: SupplierResponse | None = None
     lines: list[InvoiceLineResponse] = Field(default_factory=list)
 
     @classmethod
@@ -38,4 +47,10 @@ class InvoiceResponse(BaseModel):
         payload = invoice.model_dump()
         payload["price_with_vat"] = gross
         payload["paid_status"] = invoice_paid_status(invoice)
+        if invoice.supplier is not None:
+            payload["supplier"] = SupplierResponse.model_validate(
+                invoice.supplier.model_dump(),
+            )
+        else:
+            payload["supplier"] = None
         return cls.model_validate(payload)

@@ -19,6 +19,7 @@ from services.invoices import (
     list_invoices,
     update_invoice,
 )
+from services.suppliers import SupplierNotFoundError
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
@@ -30,6 +31,9 @@ def _raise_invoice_service_error(exc: Exception, log: Any, *, event_prefix: str)
     if isinstance(exc, InvoiceNetDerivedError):
         log.warning(f"{event_prefix}.net_derived_from_lines")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if isinstance(exc, SupplierNotFoundError):
+        log.warning(f"{event_prefix}.supplier_not_found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     raise exc
 
 
@@ -42,7 +46,7 @@ async def post_invoice(
     log = logger.bind()
     try:
         saved = await create_invoice(session, data)
-    except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
+    except (InvoiceNotFoundError, InvoiceNetDerivedError, SupplierNotFoundError) as exc:
         _raise_invoice_service_error(exc, log, event_prefix="create_invoice")
     return InvoiceResponse.from_invoice(saved)
 
@@ -101,7 +105,7 @@ async def patch_invoice(
         )
     try:
         saved = await update_invoice(session, invoice_id, data)
-    except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
+    except (InvoiceNotFoundError, InvoiceNetDerivedError, SupplierNotFoundError) as exc:
         _raise_invoice_service_error(exc, log, event_prefix="update_invoice")
     return InvoiceResponse.from_invoice(saved)
 

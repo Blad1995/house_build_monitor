@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from api.invoices import router as invoices_router
 from api.lines import router as lines_router
+from api.suppliers import router as suppliers_router
 from logging_setup import configure_logging
 from settings import get_settings
 
@@ -12,6 +13,7 @@ configure_logging(get_settings())
 app = FastAPI(title="House build monitor", docs_url="/ui", redoc_url=None)
 app.include_router(invoices_router)
 app.include_router(lines_router)
+app.include_router(suppliers_router)
 
 
 @app.get("/health")

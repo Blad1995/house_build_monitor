@@ -7,6 +7,7 @@ from .invoice import (
     NewInvoice,
     NewInvoiceLine,
 )
+from .supplier import NewSupplier, Supplier, SupplierUpdate
 
 __all__ = [
     "Invoice",
@@ -16,4 +17,7 @@ __all__ = [
     "InvoiceUpdate",
     "NewInvoice",
     "NewInvoiceLine",
+    "NewSupplier",
+    "Supplier",
+    "SupplierUpdate",
 ]
