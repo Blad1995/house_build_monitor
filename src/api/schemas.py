@@ -43,14 +43,38 @@ class InvoiceResponse(BaseModel):
     @classmethod
     def from_invoice(cls, invoice: Invoice) -> InvoiceResponse:
         """Copy a domain invoice and add computed gross and paid status."""
-        gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
-        payload = invoice.model_dump()
-        payload["price_with_vat"] = gross
-        payload["paid_status"] = invoice_paid_status(invoice)
+        supplier = None
         if invoice.supplier is not None:
-            payload["supplier"] = SupplierResponse.model_validate(
-                invoice.supplier.model_dump(),
+            supplier = SupplierResponse(
+                id=invoice.supplier.id,
+                name=invoice.supplier.name,
+                email=invoice.supplier.email,
+                telephone=invoice.supplier.telephone,
+                bank_account_number=invoice.supplier.bank_account_number,
             )
-        else:
-            payload["supplier"] = None
-        return cls.model_validate(payload)
+        return cls(
+            id=invoice.id,
+            name=invoice.name,
+            category=invoice.category,
+            note=invoice.note,
+            price_without_vat=invoice.price_without_vat,
+            price_with_vat=price_with_vat(
+                invoice.price_without_vat,
+                invoice.vat_rate_percent,
+            ),
+            vat_rate_percent=invoice.vat_rate_percent,
+            paid_amount=invoice.paid_amount,
+            mortgage_can_cover=invoice.mortgage_can_cover,
+            payment_date=invoice.payment_date,
+            paid_status=invoice_paid_status(invoice),
+            supplier=supplier,
+            lines=[
+                InvoiceLineResponse(
+                    id=line.id,
+                    invoice_id=line.invoice_id,
+                    label=line.label,
+                    price_without_vat=line.price_without_vat,
+                )
+                for line in invoice.lines
+            ],
+        )
