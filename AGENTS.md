@@ -46,8 +46,10 @@ Alembic prepends `src` on `sys.path`, so imports use `database` and `models`.
 
 ## Code style
 
+- Prefer named arguments at call sites when the meaning is not obvious from position alone—for example `function(a=5, b=3)` instead of `function(5, 3)`. This applies to constructors, factories, and service calls with multiple parameters; use positional args only when the API is a single obvious argument or idiomatic (`len(x)`, `str(thing)`).
 - Prefer typed models over plain dictionaries. Avoid `model_dump()`, dict payloads, and `model_validate` when you can construct the model directly with named fields (`cls(a=..., b=...)`).
 - Mappers such as `InvoiceResponse.from_invoice(saved)` must build the response (and nested models) that way, not via an intermediate dict.
+- Prefer a conditional expression when a value is either a mapped object or `None`, for example `supplier = SupplierResponse.from_supplier(invoice.supplier) if invoice.supplier is not None else None`.
 - Do not add single-statement wrapper functions (for example a helper that only prints one message). Inline that code at the call site. Keep user-facing text specific to the command or workflow step.
 - Docstrings use NumPy convention: state the business outcome on the first line. Add Parameters, Returns, and Raises only when they clarify the contract beyond the signature.
 

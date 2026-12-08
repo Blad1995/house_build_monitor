@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
-from models import Invoice
+from models import Invoice, Supplier
 from services.invoices import invoice_paid_status, price_with_vat
 
 
@@ -15,7 +15,19 @@ class SupplierResponse(BaseModel):
     name: str
     email: EmailStr
     telephone: str | None
+    website: str | None
     bank_account_number: str
+
+    @classmethod
+    def from_supplier(cls, supplier: Supplier) -> SupplierResponse:
+        return cls(
+            id=supplier.id,
+            name=supplier.name,
+            email=supplier.email,
+            telephone=supplier.telephone,
+            website=str(supplier.website) if supplier.website is not None else None,
+            bank_account_number=supplier.bank_account_number,
+        )
 
 
 class InvoiceLineResponse(BaseModel):
@@ -43,15 +55,11 @@ class InvoiceResponse(BaseModel):
     @classmethod
     def from_invoice(cls, invoice: Invoice) -> InvoiceResponse:
         """Copy a domain invoice and add computed gross and paid status."""
-        supplier = None
-        if invoice.supplier is not None:
-            supplier = SupplierResponse(
-                id=invoice.supplier.id,
-                name=invoice.supplier.name,
-                email=invoice.supplier.email,
-                telephone=invoice.supplier.telephone,
-                bank_account_number=invoice.supplier.bank_account_number,
-            )
+        supplier = (
+            SupplierResponse.from_supplier(invoice.supplier)
+            if invoice.supplier is not None
+            else None
+        )
         return cls(
             id=invoice.id,
             name=invoice.name,

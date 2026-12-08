@@ -39,7 +39,7 @@ async def post_supplier(
 ) -> SupplierResponse:
     """Create a supplier who can receive invoice payments."""
     saved = await create_supplier(session, data)
-    return SupplierResponse.model_validate(saved, from_attributes=True)
+    return SupplierResponse.from_supplier(saved)
 
 
 @router.get("", response_model=list[SupplierResponse])
@@ -48,7 +48,7 @@ async def get_suppliers(
 ) -> list[SupplierResponse]:
     """List all suppliers."""
     rows = await list_suppliers(session)
-    return [SupplierResponse.model_validate(row, from_attributes=True) for row in rows]
+    return [SupplierResponse.from_supplier(row) for row in rows]
 
 
 @router.get("/{supplier_id}", response_model=SupplierResponse)
@@ -62,7 +62,7 @@ async def get_supplier_by_id(
         supplier = await get_supplier(session, supplier_id)
     except SupplierNotFoundError as exc:
         _raise_supplier_service_error(exc, log, event_prefix="get_supplier")
-    return SupplierResponse.model_validate(supplier, from_attributes=True)
+    return SupplierResponse.from_supplier(supplier)
 
 
 @router.patch("/{supplier_id}", response_model=SupplierResponse)
@@ -82,7 +82,7 @@ async def patch_supplier(
         saved = await update_supplier(session, supplier_id, data)
     except SupplierNotFoundError as exc:
         _raise_supplier_service_error(exc, log, event_prefix="update_supplier")
-    return SupplierResponse.model_validate(saved, from_attributes=True)
+    return SupplierResponse.from_supplier(saved)
 
 
 @router.delete("/{supplier_id}", status_code=status.HTTP_204_NO_CONTENT)

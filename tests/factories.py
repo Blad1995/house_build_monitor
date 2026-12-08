@@ -17,6 +17,7 @@ class SupplierFactory(SQLAlchemyFactory[Supplier]):
     name = "Acme Builders s.r.o."
     email = "pay@acme.example"
     telephone = None
+    website = None
     bank_account_number = "123456789/0100"
 
 

@@ -19,6 +19,56 @@ async def test_post_supplier(client: AsyncClient) -> None:
     assert body["name"] == "Jan Novák"
     assert body["email"] == "jan@example.cz"
     assert body["telephone"] is None
+    assert body["website"] is None
+
+
+async def test_post_supplier_with_website(client: AsyncClient) -> None:
+    response = await client.post(
+        "/suppliers",
+        json={
+            "name": "Web Co",
+            "email": "hello@acme.example",
+            "bank_account_number": "19-2000145399/0800",
+            "website": "https://acme.example/cz",
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["website"] == "https://acme.example/cz"
+
+
+async def test_post_supplier_invalid_website_returns_422(client: AsyncClient) -> None:
+    response = await client.post(
+        "/suppliers",
+        json={
+            "name": "Bad URL",
+            "email": "bad@example.cz",
+            "bank_account_number": "19-2000145399/0800",
+            "website": "not-a-url",
+        },
+    )
+    assert response.status_code == 422
+
+
+async def test_patch_supplier_website_and_clear(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    supplier = await SupplierFactory.create_async()
+    await seed_session.commit()
+
+    set_website = await client.patch(
+        f"/suppliers/{supplier.id}",
+        json={"website": "https://acme.example/"},
+    )
+    assert set_website.status_code == 200
+    assert set_website.json()["website"] == "https://acme.example/"
+
+    clear_website = await client.patch(
+        f"/suppliers/{supplier.id}",
+        json={"website": None},
+    )
+    assert clear_website.status_code == 200
+    assert clear_website.json()["website"] is None
 
 
 async def test_list_and_get_suppliers(client: AsyncClient, seed_session: AsyncSession) -> None:

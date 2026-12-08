@@ -11,6 +11,7 @@ def supplier_to_domain(row: db.Supplier) -> Supplier:
         name=row.name,
         email=row.email,
         telephone=row.telephone,
+        website=row.website,
         bank_account_number=row.bank_account_number,
     )
 

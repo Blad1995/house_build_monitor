@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -38,6 +39,7 @@ function emptyDraft() {
     name: "",
     email: "",
     telephone: "",
+    website: "",
     bank_account_number: "",
   };
 }
@@ -47,6 +49,7 @@ function draftFromSupplier(supplier: Supplier) {
     name: supplier.name,
     email: supplier.email,
     telephone: supplier.telephone ?? "",
+    website: supplier.website ?? "",
     bank_account_number: supplier.bank_account_number,
   };
 }
@@ -128,6 +131,7 @@ export function SupplierForm({
 
     const telephone =
       draft.telephone.trim() === "" ? null : draft.telephone.trim();
+    const website = draft.website.trim() === "" ? null : draft.website.trim();
 
     try {
       if (isEdit) {
@@ -135,6 +139,7 @@ export function SupplierForm({
           name: draft.name.trim(),
           email: draft.email.trim(),
           telephone,
+          website,
           bank_account_number: draft.bank_account_number.trim(),
         };
         const saved = await apiSend<Supplier>(
@@ -149,6 +154,7 @@ export function SupplierForm({
           name: draft.name.trim(),
           email: draft.email.trim(),
           telephone,
+          website,
           bank_account_number: draft.bank_account_number.trim(),
         };
         const saved = await apiSend<Supplier>("POST", "/suppliers", body);
@@ -238,6 +244,22 @@ export function SupplierForm({
               {fieldErrors.telephone ? (
                 <FieldError>{fieldErrors.telephone}</FieldError>
               ) : null}
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="supplier-website">Website</FieldLabel>
+              <Input
+                id="supplier-website"
+                name="website"
+                type="url"
+                placeholder="https://example.com"
+                value={draft.website}
+                disabled={pending}
+                onChange={(event) => setField("website", event.target.value)}
+              />
+              <FieldDescription>
+                Optional. Include https:// or http://.
+              </FieldDescription>
             </Field>
 
             <Field

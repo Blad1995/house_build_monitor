@@ -48,6 +48,7 @@ async def create_supplier(session: AsyncSession, data: NewSupplier) -> Supplier:
         name=data.name,
         email=str(data.email),
         telephone=data.telephone,
+        website=str(data.website) if data.website is not None else None,
         bank_account_number=data.bank_account_number,
     )
     session.add(row)
@@ -73,6 +74,8 @@ async def update_supplier(
         row.email = str(data.email)
     if "telephone" in fields_set:
         row.telephone = data.telephone
+    if "website" in fields_set:
+        row.website = str(data.website) if data.website is not None else None
     if "bank_account_number" in fields_set and data.bank_account_number is not None:
         row.bank_account_number = data.bank_account_number
 

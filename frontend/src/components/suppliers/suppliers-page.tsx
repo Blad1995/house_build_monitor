@@ -48,6 +48,14 @@ function sortSuppliers(rows: Supplier[]): Supplier[] {
   );
 }
 
+function tryWebsiteHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 function SuppliersTableSkeleton() {
   return (
     <Card>
@@ -209,6 +217,7 @@ export function SuppliersPage() {
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Telephone</TableHead>
+                    <TableHead>Website</TableHead>
                     <TableHead>Bank account</TableHead>
                     <TableHead className="w-[140px] text-right">
                       Actions
@@ -224,6 +233,20 @@ export function SuppliersPage() {
                       <TableCell>{supplier.email}</TableCell>
                       <TableCell>
                         {supplier.telephone ?? (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {supplier.website ? (
+                          <a
+                            href={supplier.website}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-primary underline-offset-4 hover:underline"
+                          >
+                            {tryWebsiteHost(supplier.website)}
+                          </a>
+                        ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>

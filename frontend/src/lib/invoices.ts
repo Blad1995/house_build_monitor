@@ -5,6 +5,7 @@ export type Supplier = {
   name: string;
   email: string;
   telephone: string | null;
+  website: string | null;
   bank_account_number: string;
 };
 
@@ -12,6 +13,7 @@ export type NewSupplierBody = {
   name: string;
   email: string;
   telephone: string | null;
+  website?: string | null;
   bank_account_number: string;
 };
 
@@ -19,6 +21,7 @@ export type SupplierPatch = {
   name?: string;
   email?: string;
   telephone?: string | null;
+  website?: string | null;
   bank_account_number?: string;
 };
 

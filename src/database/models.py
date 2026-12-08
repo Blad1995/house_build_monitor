@@ -25,6 +25,7 @@ class Supplier(Base):
     name: Mapped[str] = mapped_column(String(200))
     email: Mapped[str] = mapped_column(String(254))
     telephone: Mapped[str | None] = mapped_column(String(50))
+    website: Mapped[str | None] = mapped_column(String(2048))
     bank_account_number: Mapped[str] = mapped_column(String(50))
     invoices: Mapped[list[Invoice]] = relationship(back_populates="supplier")
 
