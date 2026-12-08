@@ -123,6 +123,7 @@ class InvoiceListFilters(BaseModel):
     name: str | None = None
     categories: list[str] = Field(default_factory=list)
     mortgage_can_cover: bool | None = None
-    paid_status: Literal["unpaid", "partial", "paid"] | None = None
+    paid_statuses: list[Literal["unpaid", "partial", "paid"]] = Field(default_factory=list)
     payment_date_from: date | None = None
     payment_date_to: date | None = None
+    supplier_id: int | None = None

@@ -148,13 +148,15 @@ async def list_invoices(
     if filters.payment_date_to is not None:
         stmt = stmt.where(db.Invoice.payment_date <= filters.payment_date_to)
 
+    if filters.supplier_id is not None:
+        stmt = stmt.where(db.Invoice.supplier_id == filters.supplier_id)
+
     rows = (await session.scalars(stmt)).unique().all()
     invoices = [invoice_to_domain(row) for row in rows]
 
-    if filters.paid_status is not None:
-        invoices = [
-            invoice for invoice in invoices if invoice_paid_status(invoice) == filters.paid_status
-        ]
+    if filters.paid_statuses:
+        allowed = set(filters.paid_statuses)
+        invoices = [invoice for invoice in invoices if invoice_paid_status(invoice) in allowed]
 
     return invoices
 
