@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   FileTextIcon,
   LayoutDashboardIcon,
+  SofaIcon,
   TruckIcon,
 } from "lucide-react";
 
@@ -61,6 +62,19 @@ export function AppSidebar() {
                 >
                   <FileTextIcon />
                   <span>Invoices</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/equipment" />}
+                  isActive={
+                    pathname === "/equipment" ||
+                    pathname.startsWith("/equipment/")
+                  }
+                  tooltip="Equipment"
+                >
+                  <SofaIcon />
+                  <span>Equipment</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
