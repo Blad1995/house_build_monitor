@@ -2,7 +2,20 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm.exc import DetachedInstanceError
 
 from database import models as db
-from models import Invoice, InvoiceLine, Supplier
+from models import EquipmentItem, EquipmentStatus, Invoice, InvoiceLine, Room, Supplier
+
+
+def equipment_item_from_row(row: db.EquipmentItem) -> EquipmentItem:
+    return EquipmentItem(
+        id=row.id,
+        room=Room(row.room),
+        name=row.name,
+        website=row.website,
+        price=row.price,
+        status=EquipmentStatus(row.status),
+        note=row.note,
+        item_type=row.item_type,
+    )
 
 
 def supplier_to_domain(row: db.Supplier) -> Supplier:

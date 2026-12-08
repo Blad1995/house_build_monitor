@@ -1,3 +1,11 @@
+from .equipment import (
+    EquipmentItem,
+    EquipmentListFilters,
+    EquipmentStatus,
+    EquipmentUpdate,
+    NewEquipmentItem,
+    Room,
+)
 from .invoice import (
     Invoice,
     InvoiceLine,
@@ -10,6 +18,11 @@ from .invoice import (
 from .supplier import NewSupplier, Supplier, SupplierUpdate
 
 __all__ = [
+    "EquipmentItem",
+    "EquipmentListFilters",
+    "EquipmentStatus",
+    "EquipmentUpdate",
+    "NewEquipmentItem",
     "Invoice",
     "InvoiceLine",
     "InvoiceLineUpdate",
@@ -18,6 +31,7 @@ __all__ = [
     "NewInvoice",
     "NewInvoiceLine",
     "NewSupplier",
+    "Room",
     "Supplier",
     "SupplierUpdate",
 ]

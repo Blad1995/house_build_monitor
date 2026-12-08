@@ -71,3 +71,31 @@ class InvoiceLine(Base):
     label: Mapped[str] = mapped_column(String(200))
     price_without_vat: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     invoice: Mapped[Invoice] = relationship(back_populates="lines")
+
+
+class EquipmentItem(Base):
+    __tablename__ = "equipment_items"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="ck_equipment_items_name_not_blank"),
+        CheckConstraint(
+            "price IS NULL OR price >= 0",
+            name="ck_equipment_items_price_non_negative",
+        ),
+        CheckConstraint(
+            "item_type IS NULL OR length(trim(item_type)) > 0",
+            name="ck_equipment_items_item_type_not_blank",
+        ),
+        CheckConstraint(
+            "status IN ('idea', 'shortlist', 'favorite', 'bought', 'rejected')",
+            name="ck_equipment_items_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room: Mapped[str] = mapped_column(String(50))
+    name: Mapped[str] = mapped_column(String(200))
+    website: Mapped[str | None] = mapped_column(String(2048))
+    price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    status: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(String(2000))
+    item_type: Mapped[str | None] = mapped_column(String(100))
