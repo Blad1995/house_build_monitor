@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileTextIcon, LayoutDashboardIcon } from "lucide-react";
+import {
+  FileTextIcon,
+  LayoutDashboardIcon,
+  TruckIcon,
+} from "lucide-react";
 
 import { ApiHealthStatus } from "@/components/ApiHealthStatus";
 import { ModeToggle } from "@/components/mode-toggle";
@@ -49,11 +53,24 @@ export function AppSidebar() {
               <SidebarMenuItem>
                 <SidebarMenuButton
                   render={<Link href="/invoices" />}
-                  isActive={pathname === "/invoices"}
+                  isActive={
+                    pathname === "/invoices" ||
+                    pathname.startsWith("/invoices/")
+                  }
                   tooltip="Invoices"
                 >
                   <FileTextIcon />
                   <span>Invoices</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/suppliers" />}
+                  isActive={pathname === "/suppliers"}
+                  tooltip="Suppliers"
+                >
+                  <TruckIcon />
+                  <span>Suppliers</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>

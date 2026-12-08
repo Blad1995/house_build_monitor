@@ -1,8 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { format } from "date-fns";
-import { cs } from "date-fns/locale";
 import {
   Bar,
   BarChart,
@@ -10,21 +8,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { DateRange } from "react-day-picker";
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CalendarIcon,
-  ChevronDownIcon,
-  ChevronsUpDownIcon,
-  FileTextIcon,
-  FilterXIcon,
-} from "lucide-react";
+import { FileTextIcon } from "lucide-react";
+import Link from "next/link";
+
+import { InvoiceFilterBar } from "@/components/invoices/invoice-filter-bar";
+import { SortableHead } from "@/components/invoices/sortable-head";
+import { useInvoiceListFilters } from "@/components/invoices/use-invoice-list-filters";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import {
   Card,
   CardContent,
@@ -39,36 +31,20 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { apiGet, ApiError } from "@/lib/api";
 import {
   summarizeInvoices,
@@ -76,35 +52,17 @@ import {
   type InvoiceSort,
   type InvoiceSortKey,
 } from "@/lib/invoice-view";
-import { cn } from "@/lib/utils";
-import type { Invoice, PaidStatus } from "@/lib/invoices";
+import {
+  formatPaymentDate,
+  paidStatusLabel,
+} from "@/lib/invoice-display";
+import { type Invoice, isInvoiceList } from "@/lib/invoices";
 import {
   centsToAmount,
   formatCzk,
   subtractAmounts,
   toCents,
 } from "@/lib/money";
-
-type MortgageFilter = "all" | "yes" | "no";
-type PaidStatusFilter = "all" | PaidStatus;
-
-type InvoiceFilters = {
-  name: string;
-  selectedCategories: string[];
-  mortgage: MortgageFilter;
-  paidStatus: PaidStatusFilter;
-  paymentDateFrom: string;
-  paymentDateTo: string;
-};
-
-const EMPTY_FILTERS: InvoiceFilters = {
-  name: "",
-  selectedCategories: [],
-  mortgage: "all",
-  paidStatus: "all",
-  paymentDateFrom: "",
-  paymentDateTo: "",
-};
 
 const categoryChartConfig = {
   gross: {
@@ -120,74 +78,6 @@ const monthChartConfig = {
   },
 } satisfies ChartConfig;
 
-const MONEY_FIELDS = [
-  "price_without_vat",
-  "price_with_vat",
-  "vat_rate_percent",
-  "paid_amount",
-] as const;
-
-function isInvoiceList(data: unknown): data is Invoice[] {
-  if (!Array.isArray(data)) {
-    return false;
-  }
-  for (const row of data) {
-    if (typeof row !== "object" || row === null) {
-      return false;
-    }
-    const record = row as Record<string, unknown>;
-    for (const field of MONEY_FIELDS) {
-      if (typeof record[field] !== "string") {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-function buildSearchParams(filters: InvoiceFilters): string {
-  const params = new URLSearchParams();
-  const name = filters.name.trim();
-  if (name) {
-    params.set("name", name);
-  }
-  for (const category of filters.selectedCategories) {
-    params.append("category", category);
-  }
-  if (filters.mortgage === "yes") {
-    params.set("mortgage_can_cover", "true");
-  } else if (filters.mortgage === "no") {
-    params.set("mortgage_can_cover", "false");
-  }
-  if (filters.paidStatus !== "all") {
-    params.set("paid_status", filters.paidStatus);
-  }
-  if (filters.paymentDateFrom) {
-    params.set("payment_date_from", filters.paymentDateFrom);
-  }
-  if (filters.paymentDateTo) {
-    params.set("payment_date_to", filters.paymentDateTo);
-  }
-  return params.toString();
-}
-
-const NAME_FILTER_DEBOUNCE_MS = 300;
-
-function hasActiveFilter(
-  filters: InvoiceFilters,
-  nameOverride?: string,
-): boolean {
-  const name = (nameOverride ?? filters.name).trim();
-  return (
-    name !== "" ||
-    filters.selectedCategories.length > 0 ||
-    filters.mortgage !== "all" ||
-    filters.paidStatus !== "all" ||
-    filters.paymentDateFrom !== "" ||
-    filters.paymentDateTo !== ""
-  );
-}
-
 function grossToChartValue(gross: string): number {
   return Number(toCents(gross)) / 100;
 }
@@ -196,59 +86,12 @@ function chartValueToCzk(value: number): string {
   return formatCzk(centsToAmount(BigInt(Math.round(value * 100))));
 }
 
-function formatPaymentDate(date: string | null): string {
-  if (date === null) {
-    return "No date";
-  }
-  return new Date(`${date}T12:00:00`).toLocaleDateString("cs-CZ");
-}
-
 function formatMonthTick(month: string): string {
   const [year, monthNum] = month.split("-");
   return new Date(Number(year), Number(monthNum) - 1, 1).toLocaleDateString(
     "cs-CZ",
     { month: "short", year: "numeric" },
   );
-}
-
-function paidStatusLabel(status: PaidStatus): string {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-function parseDateRange(filters: InvoiceFilters): DateRange | undefined {
-  const from = filters.paymentDateFrom
-    ? new Date(`${filters.paymentDateFrom}T12:00:00`)
-    : undefined;
-  const to = filters.paymentDateTo
-    ? new Date(`${filters.paymentDateTo}T12:00:00`)
-    : undefined;
-  if (!from && !to) {
-    return undefined;
-  }
-  return { from, to };
-}
-
-function dateRangeToFilterStrings(range: DateRange | undefined): {
-  paymentDateFrom: string;
-  paymentDateTo: string;
-} {
-  return {
-    paymentDateFrom: range?.from ? format(range.from, "yyyy-MM-dd") : "",
-    paymentDateTo: range?.to ? format(range.to, "yyyy-MM-dd") : "",
-  };
-}
-
-function formatDateRangeLabel(filters: InvoiceFilters): string {
-  if (filters.paymentDateFrom && filters.paymentDateTo) {
-    const from = new Date(`${filters.paymentDateFrom}T12:00:00`);
-    const to = new Date(`${filters.paymentDateTo}T12:00:00`);
-    return `${format(from, "d. M. yyyy", { locale: cs })} – ${format(to, "d. M. yyyy", { locale: cs })}`;
-  }
-  if (filters.paymentDateFrom) {
-    const from = new Date(`${filters.paymentDateFrom}T12:00:00`);
-    return format(from, "d. M. yyyy", { locale: cs });
-  }
-  return "Payment dates";
 }
 
 function distinctCategories(invoices: Invoice[]): string[] {
@@ -301,33 +144,21 @@ function sortDescription(sort: InvoiceSort): string {
   return `Sorted by ${label}, ${sort.direction === "asc" ? "A to Z" : "Z to A"}`;
 }
 
-function toggleGroupValue<T extends string>(current: T, values: T[]): T {
-  if (values.length === 0) {
-    return current;
-  }
-  return values[values.length - 1] ?? current;
-}
-
 export function InvoiceDashboard() {
-  const [filters, setFilters] = React.useState<InvoiceFilters>(EMPTY_FILTERS);
-  const [nameDraft, setNameDraft] = React.useState("");
+  const {
+    filters,
+    setFilters,
+    nameDraft,
+    setNameDraft,
+    queryString,
+    filterActive,
+  } = useInvoiceListFilters();
   const [sort, setSort] = React.useState<InvoiceSort>(DEFAULT_SORT);
   const [categoryOptions, setCategoryOptions] = React.useState<string[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [fetchError, setFetchError] = React.useState<string | null>(null);
   const [dataError, setDataError] = React.useState<string | null>(null);
-
-  const queryString = React.useMemo(() => buildSearchParams(filters), [filters]);
-
-  React.useEffect(() => {
-    const handle = window.setTimeout(() => {
-      setFilters((prev) =>
-        prev.name === nameDraft ? prev : { ...prev, name: nameDraft },
-      );
-    }, NAME_FILTER_DEBOUNCE_MS);
-    return () => window.clearTimeout(handle);
-  }, [nameDraft]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -411,9 +242,6 @@ export function InvoiceDashboard() {
   const categoryVertical = categoryChartData.length > 6;
   const categoryChartHeight = Math.max(200, categoryChartData.length * 40);
 
-  const dateRange = parseDateRange(filters);
-  const filterActive = hasActiveFilter(filters, nameDraft);
-
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
       <div className="flex flex-col gap-1">
@@ -424,152 +252,13 @@ export function InvoiceDashboard() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Input
-          className="w-full min-w-40 sm:max-w-xs"
-          placeholder="Search by name…"
-          value={nameDraft}
-          onChange={(event) => setNameDraft(event.target.value)}
-          aria-label="Filter by invoice name"
-        />
-
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="outline" className="min-w-32 justify-between">
-                Categories
-                {filters.selectedCategories.length > 0 ? (
-                  <Badge variant="secondary" className="ml-1">
-                    {filters.selectedCategories.length}
-                  </Badge>
-                ) : null}
-                <ChevronDownIcon data-icon="inline-end" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent className="w-56" align="start">
-            <DropdownMenuGroup>
-              {categoryOptions.length === 0 ? (
-                <DropdownMenuCheckboxItem disabled checked={false}>
-                  No categories
-                </DropdownMenuCheckboxItem>
-              ) : (
-                categoryOptions.map((category) => (
-                  <DropdownMenuCheckboxItem
-                    key={category}
-                    checked={filters.selectedCategories.includes(category)}
-                    onCheckedChange={(checked) => {
-                      setFilters((prev) => ({
-                        ...prev,
-                        selectedCategories: checked
-                          ? [...prev.selectedCategories, category]
-                          : prev.selectedCategories.filter(
-                              (c) => c !== category,
-                            ),
-                      }));
-                    }}
-                  >
-                    {category}
-                  </DropdownMenuCheckboxItem>
-                ))
-              )}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <Separator orientation="vertical" className="hidden h-6 sm:block" />
-
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Paid status</span>
-          <ToggleGroup
-            variant="outline"
-            size="sm"
-            value={[filters.paidStatus]}
-            onValueChange={(values) =>
-              setFilters((prev) => ({
-                ...prev,
-                paidStatus: toggleGroupValue(
-                  prev.paidStatus,
-                  values as PaidStatusFilter[],
-                ),
-              }))
-            }
-            aria-label="Paid status filter"
-          >
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="unpaid">Unpaid</ToggleGroupItem>
-            <ToggleGroupItem value="partial">Partial</ToggleGroupItem>
-            <ToggleGroupItem value="paid">Paid</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-
-        <Separator orientation="vertical" className="hidden h-6 sm:block" />
-
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Mortgage</span>
-          <ToggleGroup
-            variant="outline"
-            size="sm"
-            value={[filters.mortgage]}
-            onValueChange={(values) =>
-              setFilters((prev) => ({
-                ...prev,
-                mortgage: toggleGroupValue(
-                  prev.mortgage,
-                  values as MortgageFilter[],
-                ),
-              }))
-            }
-            aria-label="Mortgage filter"
-          >
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="yes">Yes</ToggleGroupItem>
-            <ToggleGroupItem value="no">No</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-
-        <Separator orientation="vertical" className="hidden h-6 sm:block" />
-
-        <Popover>
-          <PopoverTrigger
-            render={
-              <Button variant="outline" className="min-w-40 justify-start">
-                <CalendarIcon data-icon="inline-start" />
-                {formatDateRangeLabel(filters)}
-              </Button>
-            }
-          />
-          <PopoverContent className="w-auto p-0" align="start">
-            <div className="flex flex-col gap-2 p-2">
-              <Calendar
-                mode="range"
-                locale={cs}
-                selected={dateRange}
-                onSelect={(range) => {
-                  const dates = dateRangeToFilterStrings(range);
-                  setFilters((prev) => ({ ...prev, ...dates }));
-                }}
-                numberOfMonths={2}
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full"
-                onClick={() =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    paymentDateFrom: "",
-                    paymentDateTo: "",
-                  }))
-                }
-              >
-                <FilterXIcon data-icon="inline-start" />
-                Clear dates
-              </Button>
-            </div>
-          </PopoverContent>
-        </Popover>
-      </div>
+      <InvoiceFilterBar
+        filters={filters}
+        nameDraft={nameDraft}
+        categoryOptions={categoryOptions}
+        onNameDraftChange={setNameDraft}
+        onFiltersChange={setFilters}
+      />
 
       {fetchError ? (
         <Alert variant="destructive">
@@ -786,9 +475,20 @@ export function InvoiceDashboard() {
                     : "No invoices yet"}
                 </EmptyTitle>
                 <EmptyDescription>
-                  {filterActive
-                    ? "Try clearing or changing the filters above."
-                    : "Invoices you add through the API will appear here."}
+                  {filterActive ? (
+                    "Try clearing or changing the filters above."
+                  ) : (
+                    <>
+                      Add an invoice on the{" "}
+                      <Link
+                        href="/invoices"
+                        className="underline underline-offset-4 hover:underline"
+                      >
+                        Invoices page
+                      </Link>
+                      .
+                    </>
+                  )}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -864,7 +564,12 @@ export function InvoiceDashboard() {
                       return (
                         <TableRow key={invoice.id}>
                           <TableCell className="font-medium">
-                            {invoice.name}
+                            <Link
+                              href={`/invoices/${invoice.id}`}
+                              className="underline-offset-4 hover:underline"
+                            >
+                              {invoice.name}
+                            </Link>
                           </TableCell>
                           <TableCell>{invoice.category}</TableCell>
                           <TableCell>
@@ -902,48 +607,6 @@ export function InvoiceDashboard() {
         </>
       ) : null}
     </div>
-  );
-}
-
-function SortableHead({
-  label,
-  sortKey,
-  sort,
-  onSort,
-  align = "left",
-}: {
-  label: string;
-  sortKey: InvoiceSortKey;
-  sort: InvoiceSort;
-  onSort: (key: InvoiceSortKey) => void;
-  align?: "left" | "right";
-}) {
-  const active = sort.key === sortKey;
-  const Icon = !active
-    ? ChevronsUpDownIcon
-    : sort.direction === "asc"
-      ? ArrowUpIcon
-      : ArrowDownIcon;
-  const directionLabel = active
-    ? sort.direction === "asc"
-      ? "ascending"
-      : "descending"
-    : "not sorted";
-
-  return (
-    <TableHead>
-      <div className={cn("flex", align === "right" && "justify-end")}>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={`Sort by ${label}, ${directionLabel}`}
-          onClick={() => onSort(sortKey)}
-        >
-          {label}
-          <Icon data-icon="inline-end" />
-        </Button>
-      </div>
-    </TableHead>
   );
 }
 
