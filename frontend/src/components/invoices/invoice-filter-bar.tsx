@@ -1,5 +1,7 @@
 "use client";
 
+import * as React from "react";
+import { format } from "date-fns";
 import { cs } from "date-fns/locale";
 import { CalendarIcon, ChevronDownIcon, FilterXIcon } from "lucide-react";
 
@@ -19,22 +21,33 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { apiGet } from "@/lib/api";
+import { formatPaymentDate } from "@/lib/invoice-display";
 import {
-  dateRangeToFilterStrings,
-  formatDateRangeLabel,
-  parseDateRange,
+  PAID_STATUS_OPTIONS,
   type InvoiceFilters,
   type MortgageFilter,
-  type PaidStatusFilter,
 } from "@/lib/invoice-filters";
+import type { Supplier } from "@/lib/invoices";
 
 function toggleGroupValue<T extends string>(current: T, values: T[]): T {
   if (values.length === 0) {
     return current;
   }
   return values[values.length - 1] ?? current;
+}
+
+function sortedSuppliers(suppliers: Supplier[]): Supplier[] {
+  return [...suppliers].sort((a, b) => a.name.localeCompare(b.name, "cs"));
 }
 
 export type InvoiceFilterBarProps = {
@@ -52,7 +65,37 @@ export function InvoiceFilterBar({
   onNameDraftChange,
   onFiltersChange,
 }: InvoiceFilterBarProps) {
-  const dateRange = parseDateRange(filters);
+  const [suppliers, setSuppliers] = React.useState<Supplier[]>([]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+
+    async function loadSuppliers() {
+      try {
+        const data = await apiGet<Supplier[]>("/suppliers");
+        if (!cancelled) {
+          setSuppliers(data);
+        }
+      } catch {
+        if (!cancelled) {
+          setSuppliers([]);
+        }
+      }
+    }
+
+    void loadSuppliers();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const supplierRows = sortedSuppliers(suppliers);
+  const supplierValue =
+    filters.supplierId === null ? "all" : String(filters.supplierId);
+  const supplierItems: Record<string, string> = { all: "All suppliers" };
+  for (const supplier of supplierRows) {
+    supplierItems[String(supplier.id)] = supplier.name;
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -108,31 +151,43 @@ export function InvoiceFilterBar({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Separator orientation="vertical" className="hidden h-6 sm:block" />
-
-      <div className="flex items-center gap-2">
-        <span className="text-sm text-muted-foreground">Paid status</span>
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          value={[filters.paidStatus]}
-          onValueChange={(values) =>
-            onFiltersChange({
-              ...filters,
-              paidStatus: toggleGroupValue(
-                filters.paidStatus,
-                values as PaidStatusFilter[],
-              ),
-            })
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button variant="outline" className="min-w-32 justify-between">
+              Paid status
+              {filters.selectedPaidStatuses.length > 0 ? (
+                <Badge variant="secondary" className="ml-1">
+                  {filters.selectedPaidStatuses.length}
+                </Badge>
+              ) : null}
+              <ChevronDownIcon data-icon="inline-end" />
+            </Button>
           }
-          aria-label="Paid status filter"
-        >
-          <ToggleGroupItem value="all">All</ToggleGroupItem>
-          <ToggleGroupItem value="unpaid">Unpaid</ToggleGroupItem>
-          <ToggleGroupItem value="partial">Partial</ToggleGroupItem>
-          <ToggleGroupItem value="paid">Paid</ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+        />
+        <DropdownMenuContent className="w-48" align="start">
+          <DropdownMenuGroup>
+            {PAID_STATUS_OPTIONS.map((option) => (
+              <DropdownMenuCheckboxItem
+                key={option.value}
+                checked={filters.selectedPaidStatuses.includes(option.value)}
+                onCheckedChange={(checked) => {
+                  onFiltersChange({
+                    ...filters,
+                    selectedPaidStatuses: checked
+                      ? [...filters.selectedPaidStatuses, option.value]
+                      : filters.selectedPaidStatuses.filter(
+                          (status) => status !== option.value,
+                        ),
+                  });
+                }}
+              >
+                {option.label}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       <Separator orientation="vertical" className="hidden h-6 sm:block" />
 
@@ -161,41 +216,104 @@ export function InvoiceFilterBar({
 
       <Separator orientation="vertical" className="hidden h-6 sm:block" />
 
+      <PaymentDateBound
+        label="From"
+        value={filters.paymentDateFrom}
+        ariaLabel="Payment date from"
+        onChange={(paymentDateFrom) =>
+          onFiltersChange({ ...filters, paymentDateFrom })
+        }
+      />
+      <PaymentDateBound
+        label="To"
+        value={filters.paymentDateTo}
+        ariaLabel="Payment date to"
+        onChange={(paymentDateTo) =>
+          onFiltersChange({ ...filters, paymentDateTo })
+        }
+      />
+
+      <Separator orientation="vertical" className="hidden h-6 sm:block" />
+
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-muted-foreground">Supplier</span>
+        <Select
+          value={supplierValue}
+          items={supplierItems}
+          onValueChange={(value) => {
+            if (value === null) {
+              return;
+            }
+            onFiltersChange({
+              ...filters,
+              supplierId: value === "all" ? null : Number(value),
+            });
+          }}
+        >
+          <SelectTrigger className="min-w-40" aria-label="Filter by supplier">
+            <SelectValue placeholder="All suppliers" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All suppliers</SelectItem>
+            {supplierRows.map((supplier) => (
+              <SelectItem key={supplier.id} value={String(supplier.id)}>
+                {supplier.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+  );
+}
+
+function PaymentDateBound({
+  label,
+  value,
+  ariaLabel,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  ariaLabel: string;
+  onChange: (value: string) => void;
+}) {
+  const selected = value === "" ? undefined : new Date(`${value}T12:00:00`);
+
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-sm text-muted-foreground">{label}</span>
       <Popover>
         <PopoverTrigger
           render={
-            <Button variant="outline" className="min-w-40 justify-start">
+            <Button
+              variant="outline"
+              className="min-w-36 justify-start"
+              aria-label={ariaLabel}
+            >
               <CalendarIcon data-icon="inline-start" />
-              {formatDateRangeLabel(filters)}
+              {value === "" ? "Any" : formatPaymentDate(value)}
             </Button>
           }
         />
         <PopoverContent className="w-auto p-0" align="start">
           <div className="flex flex-col gap-2 p-2">
             <Calendar
-              mode="range"
+              mode="single"
               locale={cs}
-              selected={dateRange}
-              onSelect={(range) => {
-                const dates = dateRangeToFilterStrings(range);
-                onFiltersChange({ ...filters, ...dates });
+              selected={selected}
+              onSelect={(date) => {
+                onChange(date ? format(date, "yyyy-MM-dd") : "");
               }}
-              numberOfMonths={2}
             />
             <Button
               variant="ghost"
               size="sm"
               className="w-full"
-              onClick={() =>
-                onFiltersChange({
-                  ...filters,
-                  paymentDateFrom: "",
-                  paymentDateTo: "",
-                })
-              }
+              onClick={() => onChange("")}
             >
               <FilterXIcon data-icon="inline-start" />
-              Clear dates
+              Clear date
             </Button>
           </div>
         </PopoverContent>

@@ -356,6 +356,41 @@ async def test_list_invoices_name_and_category_filters_combine(
     assert rows[0]["name"] == "Roof tiles"
 
 
+async def test_list_invoices_multiple_paid_statuses(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    await InvoiceFactory.create_async(name="Unpaid", paid_amount=Decimal("0.00"))
+    await InvoiceFactory.create_async(name="Partial", paid_amount=Decimal("10.00"))
+    await InvoiceFactory.create_async(name="Fully paid", paid_amount=Decimal("121.00"))
+    await seed_session.commit()
+
+    response = await client.get(
+        "/invoices",
+        params=[("paid_status", "unpaid"), ("paid_status", "paid")],
+    )
+    assert response.status_code == 200
+    names = {row["name"] for row in response.json()}
+    assert names == {"Unpaid", "Fully paid"}
+
+
+async def test_list_invoices_supplier_filter(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    match = await SupplierFactory.create_async(name="Match Co")
+    other = await SupplierFactory.create_async(name="Other Co")
+    await InvoiceFactory.create_async(name="From match", supplier_id=match.id)
+    await InvoiceFactory.create_async(name="From other", supplier_id=other.id)
+    await InvoiceFactory.create_async(name="No supplier")
+    await seed_session.commit()
+
+    response = await client.get("/invoices", params={"supplier_id": match.id})
+    assert response.status_code == 200
+    names = [row["name"] for row in response.json()]
+    assert names == ["From match"]
+
+
 async def test_list_invoices_invalid_paid_status_returns_422(client: AsyncClient) -> None:
     response = await client.get("/invoices", params={"paid_status": "foo"})
     assert response.status_code == 422

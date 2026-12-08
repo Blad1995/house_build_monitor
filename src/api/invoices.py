@@ -57,9 +57,10 @@ async def get_invoices(
     name: str | None = None,
     category: Annotated[list[str] | None, Query()] = None,
     mortgage_can_cover: bool | None = None,
-    paid_status: Literal["unpaid", "partial", "paid"] | None = None,
+    paid_status: Annotated[list[Literal["unpaid", "partial", "paid"]] | None, Query()] = None,
     payment_date_from: date | None = None,
     payment_date_to: date | None = None,
+    supplier_id: int | None = None,
 ) -> list[InvoiceResponse]:
     """List expense invoices, optionally filtered by query parameters."""
     log = logger.bind()
@@ -67,9 +68,10 @@ async def get_invoices(
         name=name,
         categories=category or [],
         mortgage_can_cover=mortgage_can_cover,
-        paid_status=paid_status,
+        paid_statuses=paid_status or [],
         payment_date_from=payment_date_from,
         payment_date_to=payment_date_to,
+        supplier_id=supplier_id,
     )
     rows = await list_invoices(session, filters)
     log.bind(result_count=len(rows)).debug("list_invoices.completed")
