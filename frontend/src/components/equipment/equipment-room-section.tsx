@@ -38,6 +38,15 @@ function StatusBadge({ status }: { status: EquipmentStatus }) {
   }
 }
 
+function websiteDomain(website: string): string {
+  try {
+    const hostname = new URL(website).hostname;
+    return hostname.startsWith("www.") ? hostname.slice(4) : hostname;
+  } catch {
+    return website;
+  }
+}
+
 function EquipmentWebsite({ website }: { website: string }) {
   if (website.startsWith("http://") || website.startsWith("https://")) {
     return (
@@ -47,7 +56,7 @@ function EquipmentWebsite({ website }: { website: string }) {
         rel="noopener noreferrer"
         className="text-primary underline-offset-4 hover:underline"
       >
-        {website}
+        {websiteDomain(website)}
       </a>
     );
   }
