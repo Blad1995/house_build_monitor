@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiError, login } from "@/lib/api";
+import { ApiError, apiSend, type SessionResponse } from "@/lib/api";
 
 export function LoginForm() {
   const router = useRouter();
@@ -28,7 +28,10 @@ export function LoginForm() {
     setSubmitError(null);
     setPending(true);
     try {
-      await login({ username, password });
+      await apiSend<SessionResponse>("POST", "/auth/login", {
+        username,
+        password,
+      });
       router.push("/");
       router.refresh();
     } catch (err) {

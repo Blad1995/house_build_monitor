@@ -20,7 +20,7 @@ async def test_create_user_stores_argon2_hash_not_plain_password(
 
     row = (await seed_session.execute(select(db.User).where(db.User.id == created.id))).scalar_one()
     assert row.password_hash != plain
-    assert _HASHER.verify(plain, row.password_hash)
+    assert _HASHER.verify(password=plain, hash=row.password_hash)
     assert created.username == "integration_user"
     assert created.id == row.id
 

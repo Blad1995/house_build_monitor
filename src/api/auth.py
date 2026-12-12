@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import get_db_connection, get_db_transaction
 from api.schemas import LoginRequest, SessionResponse
 from services.sessions import (
+    SESSION_COOKIE,
     SESSION_MAX_AGE_SECONDS,
     authenticate,
     get_user_by_id,
@@ -18,8 +19,6 @@ from services.sessions import (
 from settings import Environment, get_settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-_SESSION_COOKIE = "session"
 
 
 @router.post("/login", response_model=SessionResponse)
@@ -38,15 +37,15 @@ async def post_login(
         )
     log = logger.bind(user_id=user.id)
     token = issue_session(user_id=user.id)
-    cfg = get_settings()
+    settings = get_settings()
     response.set_cookie(
-        key=_SESSION_COOKIE,
+        key=SESSION_COOKIE,
         value=token,
         httponly=True,
         samesite="lax",
         path="/",
         max_age=SESSION_MAX_AGE_SECONDS,
-        secure=cfg.environment is Environment.PRODUCTION,
+        secure=settings.environment is Environment.PRODUCTION,
     )
     log.info("login.succeeded")
     return SessionResponse(required=True, username=user.username)
@@ -56,7 +55,7 @@ async def post_login(
 async def post_logout(response: Response) -> None:
     """Clear the session cookie."""
     response.delete_cookie(
-        key=_SESSION_COOKIE,
+        key=SESSION_COOKIE,
         path="/",
         httponly=True,
         samesite="lax",
@@ -70,11 +69,11 @@ async def get_session(
     session: Annotated[AsyncSession, Depends(get_db_connection)],
 ) -> SessionResponse:
     """Report whether login is required and who is signed in."""
-    cfg = get_settings()
-    if cfg.environment is Environment.LOCAL:
+    settings = get_settings()
+    if settings.environment is Environment.LOCAL:
         return SessionResponse(required=False, username=None)
 
-    user_id = read_session_user_id(request.cookies.get(_SESSION_COOKIE))
+    user_id = read_session_user_id(request.cookies.get(SESSION_COOKIE))
     if user_id is None:
         return SessionResponse(required=True, username=None)
 

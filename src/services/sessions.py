@@ -11,6 +11,7 @@ from models import User
 from settings import get_settings
 
 SESSION_MAX_AGE_SECONDS = 3600
+SESSION_COOKIE = "session"
 _SESSION_SALT = "house-build-monitor-session"
 _PASSWORD_HASHER = Argon2Hasher()
 
@@ -44,7 +45,7 @@ async def authenticate(session: AsyncSession, username: str, password: str) -> U
     row = result.scalar_one_or_none()
     if row is None:
         return None
-    if not _PASSWORD_HASHER.verify(password, row.password_hash):
+    if not _PASSWORD_HASHER.verify(password=password, hash=row.password_hash):
         return None
     return user_from_row(row)
 
