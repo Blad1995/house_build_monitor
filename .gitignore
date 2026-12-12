@@ -17,4 +17,8 @@ local/
 frontend/node_modules/
 frontend/.next/
 .agents/skills/*
+/.cursor/skills/
+/.cursor/agents/
+/.cursor/hooks.json
+/.impeccable/
 skills-lock.json
