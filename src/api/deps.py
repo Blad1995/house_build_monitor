@@ -6,14 +6,14 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.connection import session_manager
-from services.sessions import read_session_user_id
+from services.sessions import SESSION_COOKIE, read_session_user_id
 from settings import Environment, get_settings
 
 
 async def require_user(request: Request) -> None:
     if get_settings().environment is Environment.LOCAL:
         return
-    user_id = read_session_user_id(request.cookies.get("session"))
+    user_id = read_session_user_id(request.cookies.get(SESSION_COOKIE))
     if user_id is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
 

@@ -10,8 +10,8 @@ from database.converter import user_from_row
 from models import User
 
 _PASSWORD_HASHER = Argon2Hasher()
-_MAX_USERNAME_LEN = 64
-_MIN_PASSWORD_LEN = 8
+_MAX_USERNAME_LENGTH = 64
+_MIN_PASSWORD_LENGTH = 8
 
 
 class UsernameTakenError(Exception):
@@ -51,10 +51,10 @@ async def create_user(session: AsyncSession, username: str, password: str) -> Us
     name = username.strip()
     if not name:
         raise ValueError("username must not be blank")
-    if len(name) > _MAX_USERNAME_LEN:
-        raise ValueError(f"username must be at most {_MAX_USERNAME_LEN} characters")
-    if len(password) < _MIN_PASSWORD_LEN:
-        raise ValueError(f"password must be at least {_MIN_PASSWORD_LEN} characters")
+    if len(name) > _MAX_USERNAME_LENGTH:
+        raise ValueError(f"username must be at most {_MAX_USERNAME_LENGTH} characters")
+    if len(password) < _MIN_PASSWORD_LENGTH:
+        raise ValueError(f"password must be at least {_MIN_PASSWORD_LENGTH} characters")
 
     password_hash = _PASSWORD_HASHER.hash(password)
     row = db.User(username=name, password_hash=password_hash)

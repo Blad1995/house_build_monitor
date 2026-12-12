@@ -27,7 +27,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { getSession, logout, type SessionResponse } from "@/lib/api";
+import { apiGet, logout, type SessionResponse } from "@/lib/api";
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -37,7 +37,7 @@ export function AppSidebar() {
 
   React.useEffect(() => {
     let cancelled = false;
-    getSession()
+    apiGet<SessionResponse>("/auth/session")
       .then((data) => {
         if (!cancelled) {
           setSession(data);

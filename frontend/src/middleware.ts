@@ -1,13 +1,10 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
+import type { SessionResponse } from "@/lib/api";
+
 const API_INTERNAL_URL =
   process.env.API_INTERNAL_URL ?? "http://127.0.0.1:8000";
-
-type SessionResponse = {
-  required: boolean;
-  username: string | null;
-};
 
 export async function middleware(request: NextRequest) {
   const cookie = request.headers.get("cookie") ?? "";
@@ -26,10 +23,10 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  if (!session.required) {
+  if (session.required === false) {
     return NextResponse.next();
   }
-  if (session.username !== null) {
+  if (session.required === true && session.username !== null) {
     return NextResponse.next();
   }
   return NextResponse.redirect(new URL("/login", request.url));

@@ -82,19 +82,6 @@ export type SessionResponse = {
   username: string | null;
 };
 
-export type LoginBody = {
-  username: string;
-  password: string;
-};
-
-export async function getSession(): Promise<SessionResponse> {
-  return apiGet<SessionResponse>("/auth/session");
-}
-
-export async function login(body: LoginBody): Promise<SessionResponse> {
-  return apiSend<SessionResponse>("POST", "/auth/login", body);
-}
-
 export async function logout(): Promise<void> {
   const res = await fetch("/api/auth/logout", {
     method: "POST",
