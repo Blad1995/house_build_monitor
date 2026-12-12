@@ -123,6 +123,16 @@ function compareTypeLabels(a: string, b: string): number {
   return a.localeCompare(b, "cs");
 }
 
+export function distinctItemTypes(items: EquipmentItem[]): string[] {
+  const types = new Set<string>();
+  for (const item of items) {
+    if (item.item_type !== null) {
+      types.add(item.item_type);
+    }
+  }
+  return [...types].sort((a, b) => a.localeCompare(b, "cs"));
+}
+
 export function groupEquipment(items: EquipmentItem[]): EquipmentRoomGroup[] {
   const byRoom = new Map<Room, EquipmentItem[]>();
   for (const item of items) {

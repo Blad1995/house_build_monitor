@@ -18,18 +18,15 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   EQUIPMENT_STATUSES,
   ROOMS,
+  STATUS_LABELS,
   type EquipmentItem,
   type EquipmentStatus,
 } from "@/lib/equipment";
-import { countByStatus, type EquipmentFilters } from "@/lib/equipment-view";
-
-const STATUS_LABELS: Record<EquipmentStatus, string> = {
-  idea: "Idea",
-  shortlist: "Shortlist",
-  favorite: "Favorite",
-  bought: "Bought",
-  rejected: "Rejected",
-};
+import {
+  countByStatus,
+  distinctItemTypes,
+  type EquipmentFilters,
+} from "@/lib/equipment-view";
 
 function nextStatusSelection(
   previous: EquipmentStatus[],
@@ -43,16 +40,6 @@ function nextStatusSelection(
     return removed;
   }
   return next;
-}
-
-function distinctItemTypes(items: EquipmentItem[]): string[] {
-  const types = new Set<string>();
-  for (const item of items) {
-    if (item.item_type !== null) {
-      types.add(item.item_type);
-    }
-  }
-  return [...types].sort((a, b) => a.localeCompare(b, "cs"));
 }
 
 export type EquipmentFilterBarProps = {

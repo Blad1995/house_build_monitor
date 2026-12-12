@@ -1,13 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { SofaIcon } from "lucide-react";
+import { PlusIcon, SofaIcon } from "lucide-react";
 
 import { EquipmentFilterBar } from "@/components/equipment/equipment-filter-bar";
+import { EquipmentForm } from "@/components/equipment/equipment-form";
 import { EquipmentRoomSection } from "@/components/equipment/equipment-room-section";
 import { EquipmentSummary } from "@/components/equipment/equipment-summary";
 import { useEquipmentFilters } from "@/components/equipment/use-equipment-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -21,9 +33,10 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiGet, ApiError } from "@/lib/api";
+import { apiDelete, apiGet, ApiError } from "@/lib/api";
 import { isEquipmentList, type EquipmentItem } from "@/lib/equipment";
 import {
+  distinctItemTypes,
   filterEquipment,
   groupEquipment,
   sumKnownPrices,
@@ -62,6 +75,17 @@ export function EquipmentDashboard() {
   const [loading, setLoading] = React.useState(true);
   const [fetchError, setFetchError] = React.useState<string | null>(null);
   const [dataError, setDataError] = React.useState<string | null>(null);
+
+  const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [editingItem, setEditingItem] = React.useState<EquipmentItem | null>(
+    null,
+  );
+
+  const [deleteTarget, setDeleteTarget] = React.useState<EquipmentItem | null>(
+    null,
+  );
+  const [deletePending, setDeletePending] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -106,6 +130,55 @@ export function EquipmentDashboard() {
     };
   }, []);
 
+  function openCreate() {
+    setEditingItem(null);
+    setSheetOpen(true);
+  }
+
+  function openEdit(item: EquipmentItem) {
+    setEditingItem(item);
+    setSheetOpen(true);
+  }
+
+  function handleSuccess(saved: EquipmentItem) {
+    setItems((current) => {
+      const index = current.findIndex((row) => row.id === saved.id);
+      if (index >= 0) {
+        const next = [...current];
+        next[index] = saved;
+        return next;
+      }
+      return [...current, saved];
+    });
+  }
+
+  async function confirmDelete() {
+    if (deleteTarget === null) {
+      return;
+    }
+    setDeletePending(true);
+    setDeleteError(null);
+    const deletedId = deleteTarget.id;
+    try {
+      await apiDelete(`/equipment/${deletedId}`);
+      setItems((current) => current.filter((row) => row.id !== deletedId));
+      setDeleteTarget(null);
+      if (editingItem?.id === deletedId) {
+        setSheetOpen(false);
+        setEditingItem(null);
+      }
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setDeleteError(error.message);
+      } else {
+        setDeleteError("Request failed.");
+      }
+      setDeleteTarget(null);
+    } finally {
+      setDeletePending(false);
+    }
+  }
+
   const visibleItems = React.useMemo(
     () => filterEquipment(items, filters),
     [items, filters],
@@ -121,16 +194,29 @@ export function EquipmentDashboard() {
     [visibleItems],
   );
 
+  const itemTypeOptions = React.useMemo(
+    () => distinctItemTypes(items),
+    [items],
+  );
+
   const showCatalog = !loading && !fetchError && !dataError;
 
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Equipment</h1>
-        <p className="text-sm text-muted-foreground">
-          House equipment catalog grouped by room and item type. Filter by name,
-          room, type, and status.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Equipment</h1>
+          <p className="text-sm text-muted-foreground">
+            House equipment catalog grouped by room and item type. Filter by name,
+            room, type, and status.
+          </p>
+        </div>
+        {showCatalog ? (
+          <Button type="button" className="shrink-0" onClick={openCreate}>
+            <PlusIcon />
+            New item
+          </Button>
+        ) : null}
       </div>
 
       {showCatalog ? (
@@ -159,6 +245,13 @@ export function EquipmentDashboard() {
         </Alert>
       ) : null}
 
+      {deleteError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Could not delete item</AlertTitle>
+          <AlertDescription>{deleteError}</AlertDescription>
+        </Alert>
+      ) : null}
+
       {loading ? (
         <EquipmentDashboardSkeleton />
       ) : showCatalog ? (
@@ -173,6 +266,10 @@ export function EquipmentDashboard() {
                 The catalog has no rows yet.
               </EmptyDescription>
             </EmptyHeader>
+            <Button type="button" onClick={openCreate}>
+              <PlusIcon />
+              New item
+            </Button>
           </Empty>
         ) : visibleItems.length === 0 ? (
           <Empty className="border">
@@ -194,11 +291,59 @@ export function EquipmentDashboard() {
               missingPriceCount={priceSummary.missingPriceCount}
             />
             {roomGroups.map((group) => (
-              <EquipmentRoomSection key={group.room} group={group} />
+              <EquipmentRoomSection
+                key={group.room}
+                group={group}
+                onEdit={openEdit}
+                onDelete={setDeleteTarget}
+              />
             ))}
           </div>
         )
       ) : null}
+
+      <EquipmentForm
+        item={editingItem}
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        itemTypeOptions={itemTypeOptions}
+        onSuccess={handleSuccess}
+      />
+
+      <AlertDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !deletePending) {
+            setDeleteTarget(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete item?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget
+                ? `Remove ${deleteTarget.name}. This cannot be undone.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletePending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deletePending}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              {deletePending ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
