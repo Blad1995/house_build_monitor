@@ -13,10 +13,7 @@ import {
   type EquipmentItem,
   type EquipmentStatus,
 } from "@/lib/equipment";
-import {
-  type EquipmentRoomGroup,
-  sumKnownPrices,
-} from "@/lib/equipment-view";
+import { type EquipmentRoomGroup, sumKnownPrices } from "@/lib/equipment-view";
 import { formatCzk } from "@/lib/money";
 
 function StatusBadge({ status }: { status: EquipmentStatus }) {
@@ -29,7 +26,7 @@ function StatusBadge({ status }: { status: EquipmentStatus }) {
       return <Badge variant="default">{STATUS_LABELS.favorite}</Badge>;
     case "bought":
       return (
-        <Badge variant="default" className="bg-emerald-600 text-white">
+        <Badge variant="default" className="bg-success text-success-foreground">
           {STATUS_LABELS.bought}
         </Badge>
       );
