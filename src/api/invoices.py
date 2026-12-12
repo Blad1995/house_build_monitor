@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.deps import get_db_connection, get_db_transaction
+from api.deps import get_db_connection, get_db_transaction, require_user
 from api.schemas import InvoiceResponse
 from models import InvoiceListFilters, InvoiceUpdate, NewInvoice
 from services.invoices import (
@@ -21,7 +21,11 @@ from services.invoices import (
 )
 from services.suppliers import SupplierNotFoundError
 
-router = APIRouter(prefix="/invoices", tags=["invoices"])
+router = APIRouter(
+    prefix="/invoices",
+    tags=["invoices"],
+    dependencies=[Depends(require_user)],
+)
 
 
 def _raise_invoice_service_error(exc: Exception, log: Any, *, event_prefix: str) -> None:

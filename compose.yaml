@@ -7,6 +7,7 @@ services:
     environment:
       HOSTNAME: "0.0.0.0"
       PORT: "3000"
+      API_INTERNAL_URL: "http://api:8000"
 
   caddy:
     image: caddy:2
@@ -29,6 +30,7 @@ services:
       HOUSE_BUILD_MONITOR_API_PORT: "8000"
       HOUSE_BUILD_MONITOR_DATABASE_URL: "sqlite:///data/house.db"
       HOUSE_BUILD_MONITOR_ENVIRONMENT: "sandbox"
+      HOUSE_BUILD_MONITOR_SESSION_SECRET: "${HOUSE_BUILD_MONITOR_SESSION_SECRET:-compose-dev-session-secret-min16}"
     volumes:
       - house-data:/app/data
 

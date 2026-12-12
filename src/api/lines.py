@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.deps import get_db_transaction
+from api.deps import get_db_transaction, require_user
 from api.invoices import _raise_invoice_service_error
 from api.schemas import InvoiceResponse
 from models import InvoiceLineUpdate, NewInvoiceLine
@@ -19,7 +19,7 @@ from services.invoices import (
     update_line,
 )
 
-router = APIRouter(tags=["lines"])
+router = APIRouter(tags=["lines"], dependencies=[Depends(require_user)])
 
 
 def _raise_line_service_error(exc: Exception, log: Any, *, event_prefix: str) -> None:

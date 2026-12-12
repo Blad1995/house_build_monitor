@@ -27,6 +27,7 @@ from services.invoices import (
     update_invoice,
     update_line,
 )
+from services.users import UsernameTakenError, create_user
 from settings import get_settings
 
 app = typer.Typer(
@@ -35,8 +36,10 @@ app = typer.Typer(
 )
 invoice_app = typer.Typer(no_args_is_help=True, help="Manage expense invoices.")
 line_app = typer.Typer(no_args_is_help=True, help="Manage invoice line items.")
+user_app = typer.Typer(no_args_is_help=True, help="Manage login accounts.")
 app.add_typer(invoice_app, name="invoice")
 app.add_typer(line_app, name="line")
+app.add_typer(user_app, name="user")
 
 
 @app.callback()
@@ -108,7 +111,7 @@ async def session_scope() -> AsyncGenerator[AsyncSession]:
     Yields
     ------
     AsyncSession
-        Active async SQLAlchemy session for invoice commands.
+        Active async SQLAlchemy session for CLI commands.
 
     """
     if session_manager.session_factory is None:
@@ -379,6 +382,30 @@ def line_delete(
                 typer.echo(str(exc), err=True)
                 raise typer.Exit(1) from None
             typer.echo(f"Saved invoice {saved.id}, net {saved.price_without_vat} CZK")
+
+    asyncio.run(run())
+
+
+@user_app.command("create")
+def create_user_command(
+    username: str,
+    password: Annotated[
+        str,
+        typer.Option(prompt=True, hide_input=True, confirmation_prompt=True),
+    ],
+) -> None:
+    """Create a login account."""
+
+    async def run() -> None:
+        async with session_scope() as session:
+            try:
+                saved = await create_user(session=session, username=username, password=password)
+            except ValueError as exc:
+                raise typer.BadParameter(str(exc)) from exc
+            except UsernameTakenError as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(1) from None
+        typer.echo(f"Created user {saved.id} ({saved.username})")
 
     asyncio.run(run())
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from api.auth import router as auth_router
 from api.equipment import router as equipment_router
 from api.invoices import router as invoices_router
 from api.lines import router as lines_router
@@ -12,6 +13,7 @@ from settings import get_settings
 configure_logging(get_settings())
 
 app = FastAPI(title="House build monitor", docs_url="/ui", redoc_url=None)
+app.include_router(auth_router)
 app.include_router(equipment_router)
 app.include_router(invoices_router)
 app.include_router(lines_router)

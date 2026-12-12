@@ -42,7 +42,13 @@ def test_configure_logging_reapplies_level(capfd: pytest.CaptureFixture[str]) ->
 def test_configure_logging_json_stderr_for_non_local(
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    configure_logging(Settings(log_level=LogLevel.INFO, environment=Environment.PRODUCTION))
+    configure_logging(
+        Settings(
+            log_level=LogLevel.INFO,
+            environment=Environment.PRODUCTION,
+            session_secret="test-session-secret",
+        )
+    )
     logger.bind(request_id="abc").info("structured")
     err = capfd.readouterr().err.strip()
     record = json.loads(err)

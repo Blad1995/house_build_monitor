@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.deps import get_db_connection, get_db_transaction
+from api.deps import get_db_connection, get_db_transaction, require_user
 from api.schemas import EquipmentResponse
 from models import (
     EquipmentListFilters,
@@ -24,7 +24,11 @@ from services.equipment import (
     update_equipment,
 )
 
-router = APIRouter(prefix="/equipment", tags=["equipment"])
+router = APIRouter(
+    prefix="/equipment",
+    tags=["equipment"],
+    dependencies=[Depends(require_user)],
+)
 
 
 def _raise_equipment_service_error(exc: Exception, log: Any, *, event_prefix: str) -> None:

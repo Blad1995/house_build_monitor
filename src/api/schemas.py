@@ -10,6 +10,16 @@ from models import EquipmentItem, EquipmentStatus, Invoice, Room, Supplier
 from services.invoices import invoice_paid_status, price_with_vat
 
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class SessionResponse(BaseModel):
+    required: bool
+    username: str | None
+
+
 class EquipmentResponse(BaseModel):
     id: int
     room: Room
