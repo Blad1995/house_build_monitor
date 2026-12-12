@@ -1,25 +1,23 @@
+import { Trash2Icon } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
-import type { EquipmentItem, EquipmentStatus } from "@/lib/equipment";
+import {
+  STATUS_LABELS,
+  type EquipmentItem,
+  type EquipmentStatus,
+} from "@/lib/equipment";
 import {
   type EquipmentRoomGroup,
   sumKnownPrices,
 } from "@/lib/equipment-view";
 import { formatCzk } from "@/lib/money";
-
-const STATUS_LABELS: Record<EquipmentStatus, string> = {
-  idea: "Idea",
-  shortlist: "Shortlist",
-  favorite: "Favorite",
-  bought: "Bought",
-  rejected: "Rejected",
-};
 
 function StatusBadge({ status }: { status: EquipmentStatus }) {
   switch (status) {
@@ -56,13 +54,37 @@ function EquipmentWebsite({ website }: { website: string }) {
   return <span>{website}</span>;
 }
 
-function EquipmentCard({ item }: { item: EquipmentItem }) {
+type EquipmentCardProps = {
+  item: EquipmentItem;
+  onEdit: (item: EquipmentItem) => void;
+  onDelete: (item: EquipmentItem) => void;
+};
+
+function EquipmentCard({ item, onEdit, onDelete }: EquipmentCardProps) {
   return (
     <Card>
       <CardHeader className="gap-2">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <CardTitle className="text-base">{item.name}</CardTitle>
-          <StatusBadge status={item.status} />
+        <div className="flex w-full min-w-0 items-start gap-2">
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto min-w-0 flex-1 shrink justify-start whitespace-normal p-0 text-left text-base font-semibold"
+            onClick={() => onEdit(item)}
+          >
+            {item.name}
+          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Delete ${item.name}`}
+              onClick={() => onDelete(item)}
+            >
+              <Trash2Icon />
+            </Button>
+            <StatusBadge status={item.status} />
+          </div>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-2 text-sm">
@@ -95,9 +117,15 @@ function EquipmentCard({ item }: { item: EquipmentItem }) {
 
 export type EquipmentRoomSectionProps = {
   group: EquipmentRoomGroup;
+  onEdit: (item: EquipmentItem) => void;
+  onDelete: (item: EquipmentItem) => void;
 };
 
-export function EquipmentRoomSection({ group }: EquipmentRoomSectionProps) {
+export function EquipmentRoomSection({
+  group,
+  onEdit,
+  onDelete,
+}: EquipmentRoomSectionProps) {
   const roomItems = group.types.flatMap((typeGroup) => typeGroup.items);
   const { total } = sumKnownPrices(roomItems);
   const visibleCount = roomItems.length;
@@ -126,7 +154,12 @@ export function EquipmentRoomSection({ group }: EquipmentRoomSectionProps) {
           </CardDescription>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {typeGroup.items.map((item) => (
-              <EquipmentCard key={item.id} item={item} />
+              <EquipmentCard
+                key={item.id}
+                item={item}
+                onEdit={onEdit}
+                onDelete={onDelete}
+              />
             ))}
           </div>
         </div>
