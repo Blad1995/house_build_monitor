@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.deps import get_db_connection, get_db_transaction
+from api.deps import get_db_connection, get_db_transaction, require_user
 from api.schemas import SupplierResponse
 from models import NewSupplier, SupplierUpdate
 from services.suppliers import (
@@ -19,7 +19,11 @@ from services.suppliers import (
     update_supplier,
 )
 
-router = APIRouter(prefix="/suppliers", tags=["suppliers"])
+router = APIRouter(
+    prefix="/suppliers",
+    tags=["suppliers"],
+    dependencies=[Depends(require_user)],
+)
 
 
 def _raise_supplier_service_error(exc: Exception, log: Any, *, event_prefix: str) -> None:

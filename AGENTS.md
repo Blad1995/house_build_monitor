@@ -7,7 +7,14 @@
 - `src/services` — Domain logic; invoice CRUD and net/VAT rules live in `src/services/invoices.py`.
 - `src/api` — FastAPI HTTP layer; routes call `src/services/invoices.py`, map responses in `src/api/schemas.py`, and do not build domain invoices from ORM rows.
 - `src/cli.py` — Typer entrypoint for expense commands.
-- `frontend/` — Next.js (Bun, TypeScript, Tailwind) dashboard UI. Browser entry is Caddy on port 8080; `/api/*` proxies to FastAPI. The UI must not encode domain invoice/VAT rules—only call the HTTP API and map DTOs from `src/api/schemas.py`.
+- `frontend/` — Next.js (Bun, TypeScript, Tailwind) dashboard UI. Browser entry is Caddy on port 8080; `/api/*` proxies to FastAPI. The UI must not encode domain invoice/VAT rules—only call the HTTP API and map DTOs from `src/api/schemas.py`. Next.js middleware calls FastAPI `GET /auth/session` server-side via `API_INTERNAL_URL` (default `http://127.0.0.1:8000`; Compose sets `http://api:8000` on the `web` service). Browser code still uses relative `/api` paths only.
+
+## Authentication
+
+- Users are created only with `uv run house-build-monitor user create USERNAME` (password via hidden prompt).
+- Login sets an httpOnly `session` cookie, signed once at login, with a **one-hour** lifetime (`Max-Age=3600`).
+- `POST /auth/login`, `POST /auth/logout`, and `GET /auth/session` live on the auth router. Invoice, line, supplier, and equipment routers depend on `require_user` in `src/api/deps.py`.
+- When `HOUSE_BUILD_MONITOR_ENVIRONMENT` is `local` (the default), the API skips auth and the UI does not redirect to `/login`. Docker Compose sets `sandbox` on `api`, which requires login and a `HOUSE_BUILD_MONITOR_SESSION_SECRET` of at least 16 characters.
 
 The runtime uses SQLAlchemy asyncio (`sqlalchemy[asyncio]`, `aiosqlite`). `database.connection.session_manager` owns the async engine and session factory for the API and CLI. Alembic keeps the sync URL from `database_url()`.
 

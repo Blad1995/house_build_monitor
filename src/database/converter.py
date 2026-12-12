@@ -2,7 +2,14 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm.exc import DetachedInstanceError
 
 from database import models as db
-from models import EquipmentItem, EquipmentStatus, Invoice, InvoiceLine, Room, Supplier
+from models import EquipmentItem, EquipmentStatus, Invoice, InvoiceLine, Room, Supplier, User
+
+
+def user_from_row(row: db.User) -> User:
+    return User(
+        id=row.id,
+        username=row.username,
+    )
 
 
 def equipment_item_from_row(row: db.EquipmentItem) -> EquipmentItem:

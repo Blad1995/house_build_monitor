@@ -2,9 +2,20 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 
+from fastapi import HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.connection import session_manager
+from services.sessions import read_session_user_id
+from settings import Environment, get_settings
+
+
+async def require_user(request: Request) -> None:
+    if get_settings().environment is Environment.LOCAL:
+        return
+    user_id = read_session_user_id(request.cookies.get("session"))
+    if user_id is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
 
 
 async def get_db_connection() -> AsyncGenerator[AsyncSession]:

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
+from typing import Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_SQLITE_URL = "sqlite:///data/house.db"
@@ -41,6 +42,7 @@ class Settings(BaseSettings):
     api_port: int = Field(default=8000, ge=1, le=65535)
     log_level: LogLevel = Field(default=LogLevel.INFO)
     environment: Environment = Field(default=Environment.LOCAL)
+    session_secret: str = Field(default="")
 
     @field_validator("database_url")
     @classmethod
@@ -53,6 +55,13 @@ class Settings(BaseSettings):
             msg = f"unsupported database_url {stripped!r}; only SQLite URLs are supported"
             raise ValueError(msg)
         return stripped
+
+    @model_validator(mode="after")
+    def validate_session_secret_for_environment(self) -> Self:
+        if self.environment is not Environment.LOCAL and len(self.session_secret) < 16:
+            msg = "session_secret must be at least 16 characters when environment is not local"
+            raise ValueError(msg)
+        return self
 
     def sync_database_url(self) -> str:
         """Return the SQLAlchemy URL for sync tooling such as Alembic."""

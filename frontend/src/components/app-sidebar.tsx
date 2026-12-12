@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   FileTextIcon,
   LayoutDashboardIcon,
+  LogOutIcon,
   SofaIcon,
   TruckIcon,
 } from "lucide-react";
+import * as React from "react";
 
 import { ApiHealthStatus } from "@/components/ApiHealthStatus";
 import { ModeToggle } from "@/components/mode-toggle";
+import { Button } from "@/components/ui/button";
 import {
   Sidebar,
   SidebarContent,
@@ -24,15 +27,50 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { getSession, logout, type SessionResponse } from "@/lib/api";
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [session, setSession] = React.useState<SessionResponse | null>(null);
+  const [logoutPending, setLogoutPending] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    getSession()
+      .then((data) => {
+        if (!cancelled) {
+          setSession(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSession(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleLogout() {
+    setLogoutPending(true);
+    try {
+      await logout();
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLogoutPending(false);
+    }
+  }
 
   return (
     <Sidebar>
       <SidebarHeader>
         <div className="flex items-center justify-between gap-2 px-1">
-          <span className="truncate text-sm font-semibold">House build monitor</span>
+          <span className="truncate text-sm font-semibold">
+            House build monitor
+          </span>
           <ModeToggle />
         </div>
       </SidebarHeader>
@@ -92,6 +130,27 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
+        {session?.required === true && session.username !== null ? (
+          <div className="flex flex-col gap-2 px-2 pb-2">
+            <p className="truncate px-2 text-xs text-muted-foreground">
+              Signed in as{" "}
+              <span className="font-medium text-foreground">
+                {session.username}
+              </span>
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full justify-start"
+              disabled={logoutPending}
+              onClick={handleLogout}
+            >
+              <LogOutIcon data-icon="inline-start" />
+              Log out
+            </Button>
+          </div>
+        ) : null}
         <ApiHealthStatus />
       </SidebarFooter>
       <SidebarRail />

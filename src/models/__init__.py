@@ -16,6 +16,7 @@ from .invoice import (
     NewInvoiceLine,
 )
 from .supplier import NewSupplier, Supplier, SupplierUpdate
+from .user import User
 
 __all__ = [
     "EquipmentItem",
@@ -34,4 +35,5 @@ __all__ = [
     "Room",
     "Supplier",
     "SupplierUpdate",
+    "User",
 ]

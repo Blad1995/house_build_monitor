@@ -62,7 +62,10 @@ export async function apiSend<T>(
 export async function apiDelete<T = undefined>(
   path: string,
 ): Promise<T | undefined> {
-  const res = await fetch(`/api${path}`, { method: "DELETE", cache: "no-store" });
+  const res = await fetch(`/api${path}`, {
+    method: "DELETE",
+    cache: "no-store",
+  });
   if (!res.ok) {
     throw await readError(res);
   }
@@ -73,3 +76,31 @@ export async function apiDelete<T = undefined>(
 }
 
 export type HealthResponse = { status: string };
+
+export type SessionResponse = {
+  required: boolean;
+  username: string | null;
+};
+
+export type LoginBody = {
+  username: string;
+  password: string;
+};
+
+export async function getSession(): Promise<SessionResponse> {
+  return apiGet<SessionResponse>("/auth/session");
+}
+
+export async function login(body: LoginBody): Promise<SessionResponse> {
+  return apiSend<SessionResponse>("POST", "/auth/login", body);
+}
+
+export async function logout(): Promise<void> {
+  const res = await fetch("/api/auth/logout", {
+    method: "POST",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw await readError(res);
+  }
+}
