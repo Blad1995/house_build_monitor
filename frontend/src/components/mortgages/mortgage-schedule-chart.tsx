@@ -34,7 +34,7 @@ function chartValueToCzk(value: number): string {
 }
 
 function formatPeriodTick(periodDate: string): string {
-  return new Date(`${periodDate}T12:00:00`).toLocaleDateString("en", {
+  return new Date(`${periodDate}T12:00:00`).toLocaleDateString(undefined, {
     month: "short",
     year: "2-digit",
   });

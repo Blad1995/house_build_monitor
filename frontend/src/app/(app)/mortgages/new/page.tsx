@@ -1,10 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { MortgageCreateForm } from "@/components/mortgages/mortgage-create-form";
+import { MortgageContractForm } from "@/components/mortgages/mortgage-contract-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Card,
@@ -17,11 +16,13 @@ import { ApiError } from "@/lib/api";
 import {
   buildNewMortgageBody,
   createMortgage,
+  emptyMortgageDraft,
   type MortgageFormDraft,
 } from "@/lib/mortgages";
 
 export default function NewMortgagePage() {
   const router = useRouter();
+  const emptyDraft = React.useMemo(() => emptyMortgageDraft(), []);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
 
@@ -50,14 +51,6 @@ export default function NewMortgagePage() {
           Enter contract terms. Drawdowns and paid marks come next on the detail
           page.
         </p>
-        <p className="text-sm">
-          <Link
-            href="/mortgages"
-            className="text-primary underline underline-offset-4"
-          >
-            Back to mortgages
-          </Link>
-        </p>
       </div>
 
       {submitError ? (
@@ -76,7 +69,13 @@ export default function NewMortgagePage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <MortgageCreateForm pending={pending} onSubmit={handleSubmit} />
+          <MortgageContractForm
+            draft={emptyDraft}
+            pending={pending}
+            submitLabel="Create mortgage"
+            onSubmit={handleSubmit}
+            onCancel={() => router.push("/mortgages")}
+          />
         </CardContent>
       </Card>
     </div>

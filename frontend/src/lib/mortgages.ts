@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiSend } from "@/lib/api";
+import { formatCzk } from "@/lib/money";
 
 export type MortgageSummary = {
   drawn_amount: string;
@@ -47,6 +48,7 @@ export type MortgageScalars = {
 
 export type MortgageListItem = MortgageScalars & {
   summary: MortgageSummary;
+  next_unpaid_period_date: string | null;
 };
 
 export type UnmatchedPaidDate = {
@@ -96,6 +98,30 @@ export type MortgageFormDraft = {
 };
 
 export type MortgageFormField = keyof MortgageFormDraft;
+
+export type MortgagePatch = Partial<NewMortgageBody>;
+
+export const MORTGAGE_FORM_FOCUS_ORDER: MortgageFormField[] = [
+  "name",
+  "lender",
+  "contract_principal",
+  "annual_interest_percent",
+  "start_date",
+  "repayment_start_date",
+  "term_months",
+  "note",
+];
+
+const MORTGAGE_FIELD_ELEMENT_ID: Record<MortgageFormField, string> = {
+  name: "mortgage-name",
+  lender: "mortgage-lender",
+  contract_principal: "mortgage-principal",
+  annual_interest_percent: "mortgage-rate",
+  start_date: "mortgage-start",
+  repayment_start_date: "mortgage-repayment",
+  term_months: "mortgage-term",
+  note: "mortgage-note",
+};
 
 export type DrawdownFormDraft = {
   drawn_on: string;
@@ -185,12 +211,22 @@ export function validateMortgageDraft(
 
   const termText = draft.term_months.trim();
   if (termText === "") {
-    errors.term_months = "Term in months is required.";
+    errors.term_months = "Annuity term (months) is required.";
   } else {
     const term = Number(termText);
     if (!Number.isInteger(term) || term < 1 || term > 600) {
-      errors.term_months = "Term must be an integer from 1 to 600.";
+      errors.term_months =
+        "Annuity term (months) must be an integer from 1 to 600.";
     }
+  }
+
+  if (
+    draft.start_date !== "" &&
+    draft.repayment_start_date !== "" &&
+    draft.repayment_start_date < draft.start_date
+  ) {
+    errors.repayment_start_date =
+      "Repayment start must be on or after the start date.";
   }
 
   if (draft.note.trim().length > 2000) {
@@ -198,6 +234,104 @@ export function validateMortgageDraft(
   }
 
   return errors;
+}
+
+export function focusFirstMortgageFieldError(
+  errors: Partial<Record<MortgageFormField, string>>,
+): void {
+  for (const field of MORTGAGE_FORM_FOCUS_ORDER) {
+    if (errors[field] !== undefined) {
+      document.getElementById(MORTGAGE_FIELD_ELEMENT_ID[field])?.focus();
+      return;
+    }
+  }
+}
+
+export function isMortgageDraftEmpty(draft: MortgageFormDraft): boolean {
+  return (
+    draft.name.trim() === "" &&
+    draft.lender.trim() === "" &&
+    draft.contract_principal.trim() === "" &&
+    draft.annual_interest_percent.trim() === "" &&
+    draft.start_date === "" &&
+    draft.repayment_start_date === "" &&
+    draft.term_months.trim() === "" &&
+    draft.note.trim() === ""
+  );
+}
+
+export function formatInterestPercent(value: string): string {
+  const [whole, frac = ""] = value.trim().split(".");
+  const stripped = frac.replace(/0+$/, "");
+  if (stripped === "") {
+    return `${whole}%`;
+  }
+  return `${whole}.${stripped}%`;
+}
+
+export function interestPercentInputValue(value: string): string {
+  return formatInterestPercent(value).replace("%", "");
+}
+
+export function mortgageDraftFromDetail(
+  item: MortgageScalars,
+): MortgageFormDraft {
+  return {
+    name: item.name,
+    lender: item.lender,
+    contract_principal: item.contract_principal,
+    annual_interest_percent: interestPercentInputValue(
+      item.annual_interest_percent,
+    ),
+    start_date: item.start_date,
+    repayment_start_date: item.repayment_start_date,
+    term_months: String(item.term_months),
+    note: item.note ?? "",
+  };
+}
+
+function interestRatesEqual(stored: string, edited: string): boolean {
+  return (
+    interestPercentInputValue(stored) === interestPercentInputValue(edited)
+  );
+}
+
+export function buildMortgagePatch(
+  original: MortgageScalars,
+  draft: MortgageFormDraft,
+): MortgagePatch {
+  const body = buildNewMortgageBody(draft);
+  const patch: MortgagePatch = {};
+  if (body.name !== original.name) {
+    patch.name = body.name;
+  }
+  if (body.lender !== original.lender) {
+    patch.lender = body.lender;
+  }
+  if (body.contract_principal !== original.contract_principal) {
+    patch.contract_principal = body.contract_principal;
+  }
+  if (
+    !interestRatesEqual(
+      original.annual_interest_percent,
+      body.annual_interest_percent,
+    )
+  ) {
+    patch.annual_interest_percent = body.annual_interest_percent;
+  }
+  if (body.start_date !== original.start_date) {
+    patch.start_date = body.start_date;
+  }
+  if (body.repayment_start_date !== original.repayment_start_date) {
+    patch.repayment_start_date = body.repayment_start_date;
+  }
+  if (body.term_months !== original.term_months) {
+    patch.term_months = body.term_months;
+  }
+  if (body.note !== original.note) {
+    patch.note = body.note;
+  }
+  return patch;
 }
 
 export function buildNewMortgageBody(
@@ -264,7 +398,34 @@ export function buildDrawdownPatch(
 }
 
 export function formatMortgageDate(date: string): string {
-  return new Date(`${date}T12:00:00`).toLocaleDateString("cs-CZ");
+  return new Date(`${date}T12:00:00`).toLocaleDateString();
+}
+
+const PAID_TOTAL_FIELDS = [
+  "interest_paid",
+  "principal_paid",
+  "annuity_paid",
+] as const;
+
+const PAID_TOTAL_LABELS: Record<(typeof PAID_TOTAL_FIELDS)[number], string> = {
+  interest_paid: "Interest paid",
+  principal_paid: "Principal paid",
+  annuity_paid: "Annuity paid",
+};
+
+export function paidTotalChangeSentences(
+  before: MortgageSummary,
+  after: MortgageSummary,
+): string[] {
+  const sentences: string[] = [];
+  for (const field of PAID_TOTAL_FIELDS) {
+    if (before[field] !== after[field]) {
+      sentences.push(
+        `${PAID_TOTAL_LABELS[field]} is now ${formatCzk(after[field])}`,
+      );
+    }
+  }
+  return sentences;
 }
 
 export function phaseLabel(phase: string): string {
@@ -299,6 +460,17 @@ export async function createMortgage(
   body: NewMortgageBody,
 ): Promise<MortgageDetail> {
   return apiSend<MortgageDetail>("POST", "/mortgages", body);
+}
+
+export async function updateMortgage(
+  mortgageId: number,
+  body: MortgagePatch,
+): Promise<MortgageDetail> {
+  return apiSend<MortgageDetail>("PATCH", `/mortgages/${mortgageId}`, body);
+}
+
+export async function deleteMortgage(mortgageId: number): Promise<void> {
+  await apiDelete(`/mortgages/${mortgageId}`);
 }
 
 export async function addDrawdown(

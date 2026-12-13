@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
+import { MortgageContractForm } from "@/components/mortgages/mortgage-contract-form";
 import { MortgageDrawdownsSection } from "@/components/mortgages/mortgage-drawdowns-section";
 import { MortgageScheduleChart } from "@/components/mortgages/mortgage-schedule-chart";
 import {
@@ -10,7 +12,18 @@ import {
   UnmatchedPaidDatesAlert,
 } from "@/components/mortgages/mortgage-schedule-table";
 import { MortgageSummaryCards } from "@/components/mortgages/mortgage-summary-cards";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -18,12 +31,25 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import {
+  buildMortgagePatch,
+  deleteMortgage,
+  formatInterestPercent,
   formatMortgageDate,
   getMortgageDetail,
+  mortgageDraftFromDetail,
+  updateMortgage,
   type MortgageDetail,
+  type MortgageFormDraft,
 } from "@/lib/mortgages";
 import { formatCzk } from "@/lib/money";
 
@@ -37,6 +63,85 @@ function parseMortgageId(raw: string): number | null {
     return null;
   }
   return id;
+}
+
+function ContractEditSheet({
+  detail,
+  open,
+  onOpenChange,
+  onDetailUpdated,
+}: {
+  detail: MortgageDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDetailUpdated: (detail: MortgageDetail) => void;
+}) {
+  const formDraft = React.useMemo(
+    () => mortgageDraftFromDetail(detail),
+    [detail],
+  );
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setSubmitError(null);
+  }, [open, detail]);
+
+  async function handleSubmit(draft: MortgageFormDraft) {
+    setSubmitError(null);
+    const patch = buildMortgagePatch(detail, draft);
+    if (Object.keys(patch).length === 0) {
+      onOpenChange(false);
+      return;
+    }
+    setPending(true);
+    try {
+      const next = await updateMortgage(detail.id, patch);
+      onDetailUpdated(next);
+      onOpenChange(false);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setSubmitError(error.message);
+      } else {
+        setSubmitError("Request failed.");
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>Edit contract</SheetTitle>
+          <SheetDescription>
+            Changes rebuild the schedule on the server.
+          </SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-col gap-4 px-4 pb-4">
+          {submitError ? (
+            <Alert variant="destructive">
+              <AlertTitle>Could not save contract</AlertTitle>
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
+          ) : null}
+          <MortgageContractForm
+            draft={formDraft}
+            pending={pending}
+            submitLabel="Save changes"
+            onSubmit={(draft) => {
+              void handleSubmit(draft);
+            }}
+            onCancel={() => onOpenChange(false)}
+          />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
 }
 
 function DetailSkeleton() {
@@ -56,10 +161,15 @@ function DetailSkeleton() {
 export function MortgageDetailView({
   mortgageId: mortgageIdParam,
 }: MortgageDetailViewProps) {
+  const router = useRouter();
   const mortgageId = parseMortgageId(mortgageIdParam);
   const [detail, setDetail] = React.useState<MortgageDetail | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [editOpen, setEditOpen] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [deletePending, setDeletePending] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   const loadDetail = React.useCallback(async () => {
     if (mortgageId === null) {
@@ -93,25 +203,30 @@ export function MortgageDetailView({
     setDetail(next);
   }
 
+  async function confirmDelete() {
+    if (detail === null) {
+      return;
+    }
+    setDeletePending(true);
+    setDeleteError(null);
+    try {
+      await deleteMortgage(detail.id);
+      router.push("/mortgages");
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setDeleteError(error.message);
+      } else {
+        setDeleteError("Request failed.");
+      }
+      setDeleteOpen(false);
+    } finally {
+      setDeletePending(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
       <div className="flex flex-col gap-1">
-        {detail ? (
-          <>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {detail.name}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {detail.lender} · {formatCzk(detail.contract_principal)} contract
-              · {detail.annual_interest_percent}% · start{" "}
-              {formatMortgageDate(detail.start_date)} · repayment{" "}
-              {formatMortgageDate(detail.repayment_start_date)} ·{" "}
-              {detail.term_months} annuity months
-            </p>
-          </>
-        ) : (
-          <h1 className="text-2xl font-semibold tracking-tight">Mortgage</h1>
-        )}
         <p className="text-sm">
           <Link
             href="/mortgages"
@@ -120,12 +235,71 @@ export function MortgageDetailView({
             Back to mortgages
           </Link>
         </p>
+        {detail ? (
+          <>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {detail.name}
+            </h1>
+            <dl className="mt-2 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+              <dt className="text-muted-foreground">Lender</dt>
+              <dd>{detail.lender}</dd>
+              <dt className="text-muted-foreground">Contract principal</dt>
+              <dd className="tabular-nums">
+                {formatCzk(detail.contract_principal)}
+              </dd>
+              <dt className="text-muted-foreground">Annual interest</dt>
+              <dd className="tabular-nums">
+                {formatInterestPercent(detail.annual_interest_percent)}
+              </dd>
+              <dt className="text-muted-foreground">Start date</dt>
+              <dd className="tabular-nums">
+                {formatMortgageDate(detail.start_date)}
+              </dd>
+              <dt className="text-muted-foreground">Repayment start</dt>
+              <dd className="tabular-nums">
+                {formatMortgageDate(detail.repayment_start_date)}
+              </dd>
+              <dt className="text-muted-foreground">Annuity term</dt>
+              <dd>
+                {detail.term_months}{" "}
+                {detail.term_months === 1 ? "month" : "months"}
+              </dd>
+            </dl>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEditOpen(true)}
+              >
+                Edit contract
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => setDeleteOpen(true)}
+              >
+                Delete mortgage
+              </Button>
+            </div>
+          </>
+        ) : (
+          <h1 className="text-2xl font-semibold tracking-tight">Mortgage</h1>
+        )}
       </div>
 
       {loadError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load mortgage</AlertTitle>
           <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {deleteError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Could not delete mortgage</AlertTitle>
+          <AlertDescription>{deleteError}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -168,6 +342,7 @@ export function MortgageDetailView({
               <MortgageDrawdownsSection
                 mortgageId={detail.id}
                 drawdowns={detail.drawdowns}
+                undrawnAmount={detail.summary.undrawn_amount}
                 onDetailUpdated={handleDetailUpdated}
               />
             </CardContent>
@@ -184,6 +359,7 @@ export function MortgageDetailView({
             <CardContent>
               <MortgageScheduleTable
                 mortgageId={detail.id}
+                summary={detail.summary}
                 schedule={detail.schedule}
                 onDetailUpdated={handleDetailUpdated}
               />
@@ -200,6 +376,38 @@ export function MortgageDetailView({
               </CardContent>
             </Card>
           ) : null}
+
+          <ContractEditSheet
+            detail={detail}
+            open={editOpen}
+            onOpenChange={setEditOpen}
+            onDetailUpdated={handleDetailUpdated}
+          />
+
+          <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete {detail.name}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This removes the contract, its drawdowns, and its paid marks.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deletePending}>
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={deletePending}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void confirmDelete();
+                  }}
+                >
+                  {deletePending ? "Deleting…" : "Delete"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       ) : null}
     </div>

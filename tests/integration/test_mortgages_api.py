@@ -165,6 +165,49 @@ async def test_mark_payment_paid_updates_summary_and_clear_resets(
     assert missing.status_code == 404
 
 
+async def test_list_includes_next_unpaid_period_date(
+    client: AsyncClient,
+    full_drawdown_mortgage: dict,
+) -> None:
+    mortgage_id = full_drawdown_mortgage["id"]
+
+    listed = await client.get("/mortgages")
+    assert listed.status_code == 200
+    item = next(row for row in listed.json() if row["id"] == mortgage_id)
+    assert item["next_unpaid_period_date"] == "2026-01-15"
+
+    marked = await client.post(
+        f"/mortgages/{mortgage_id}/payments",
+        json={"period_date": "2026-01-15", "paid_on": "2026-01-20"},
+    )
+    assert marked.status_code == 200
+
+    listed_after_mark = await client.get("/mortgages")
+    assert listed_after_mark.status_code == 200
+    item_after_mark = next(row for row in listed_after_mark.json() if row["id"] == mortgage_id)
+    assert item_after_mark["next_unpaid_period_date"] == "2026-02-15"
+
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "Undrawn list",
+            "lender": "Test Bank",
+            "contract_principal": "1000000.00",
+            "annual_interest_percent": "6.000",
+            "start_date": _next_year(1, 15),
+            "repayment_start_date": _next_year(4, 15),
+            "term_months": 2,
+        },
+    )
+    assert created.status_code == 201
+    undrawn_id = created.json()["id"]
+
+    listed_with_undrawn = await client.get("/mortgages")
+    assert listed_with_undrawn.status_code == 200
+    undrawn_item = next(row for row in listed_with_undrawn.json() if row["id"] == undrawn_id)
+    assert undrawn_item["next_unpaid_period_date"] is None
+
+
 async def test_partial_drawdown_annuity_from_start(client: AsyncClient) -> None:
     created = await client.post(
         "/mortgages",

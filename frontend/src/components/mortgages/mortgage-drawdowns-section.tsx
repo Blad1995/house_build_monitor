@@ -61,11 +61,14 @@ import {
   type DrawdownFormField,
   type MortgageDetail,
 } from "@/lib/mortgages";
-import { formatCzk } from "@/lib/money";
+import { addAmounts, formatCzk, subtractAmounts } from "@/lib/money";
+
+const DRAWDOWN_MONEY = /^\d+(\.\d{1,2})?$/;
 
 type MortgageDrawdownsSectionProps = {
   mortgageId: number;
   drawdowns: Drawdown[];
+  undrawnAmount: string;
   onDetailUpdated: (detail: MortgageDetail) => void;
 };
 
@@ -82,12 +85,14 @@ function sortDrawdowns(rows: Drawdown[]): Drawdown[] {
 function DrawdownFormSheet({
   mortgageId,
   drawdown,
+  undrawnAmount,
   open,
   onOpenChange,
   onDetailUpdated,
 }: {
   mortgageId: number;
   drawdown: Drawdown | null;
+  undrawnAmount: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDetailUpdated: (detail: MortgageDetail) => void;
@@ -128,6 +133,18 @@ function DrawdownFormSheet({
       return next;
     });
   }
+
+  const availableAmount =
+    isEdit && drawdown !== null
+      ? addAmounts(undrawnAmount, drawdown.amount)
+      : undrawnAmount;
+  const amountTrimmed = draft.amount.trim();
+  const amountMatchesMoney = DRAWDOWN_MONEY.test(amountTrimmed);
+  const undrawnHint = amountMatchesMoney
+    ? `Undrawn after this amount: ${formatCzk(
+        subtractAmounts(availableAmount, amountTrimmed),
+      )}`
+    : `Undrawn now: ${formatCzk(availableAmount)}`;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -211,6 +228,7 @@ function DrawdownFormSheet({
                 </InputGroupAddon>
               </InputGroup>
               <FieldError>{fieldErrors.amount}</FieldError>
+              <p className="text-sm text-muted-foreground">{undrawnHint}</p>
             </Field>
             <Field data-invalid={fieldErrors.note !== undefined}>
               <FieldLabel htmlFor="drawdown-note">Note</FieldLabel>
@@ -239,6 +257,7 @@ function DrawdownFormSheet({
 export function MortgageDrawdownsSection({
   mortgageId,
   drawdowns,
+  undrawnAmount,
   onDetailUpdated,
 }: MortgageDrawdownsSectionProps) {
   const [sheetOpen, setSheetOpen] = React.useState(false);
@@ -332,8 +351,10 @@ export function MortgageDrawdownsSection({
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Edit drawdown ${row.id}`}
+                        size="icon-touch"
+                        aria-label={`Edit drawdown ${formatMortgageDate(
+                          row.drawn_on,
+                        )}, ${formatCzk(row.amount)}`}
                         onClick={() => openEdit(row)}
                       >
                         <PencilIcon />
@@ -341,8 +362,10 @@ export function MortgageDrawdownsSection({
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Delete drawdown ${row.id}`}
+                        size="icon-touch"
+                        aria-label={`Delete drawdown ${formatMortgageDate(
+                          row.drawn_on,
+                        )}, ${formatCzk(row.amount)}`}
                         onClick={() => setDeleteTarget(row)}
                       >
                         <Trash2Icon />
@@ -359,6 +382,7 @@ export function MortgageDrawdownsSection({
       <DrawdownFormSheet
         mortgageId={mortgageId}
         drawdown={editing}
+        undrawnAmount={undrawnAmount}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         onDetailUpdated={onDetailUpdated}

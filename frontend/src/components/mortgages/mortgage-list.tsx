@@ -30,11 +30,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError } from "@/lib/api";
-import { listMortgages, type MortgageListItem } from "@/lib/mortgages";
+import {
+  formatMortgageDate,
+  listMortgages,
+  type MortgageListItem,
+} from "@/lib/mortgages";
 import { formatCzk } from "@/lib/money";
 
 function sortMortgages(rows: MortgageListItem[]): MortgageListItem[] {
-  return [...rows].sort((a, b) => a.name.localeCompare(b.name, "cs"));
+  return [...rows].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function formatNextUnpaidLabel(date: string | null): string {
+  if (date === null) {
+    return "No unpaid month";
+  }
+  return formatMortgageDate(date);
 }
 
 function ListTableSkeleton() {
@@ -50,6 +61,40 @@ function ListTableSkeleton() {
         ))}
       </CardContent>
     </Card>
+  );
+}
+
+function MortgageMobileCard({ mortgage }: { mortgage: MortgageListItem }) {
+  return (
+    <Link
+      href={`/mortgages/${mortgage.id}`}
+      className="block rounded-xl ring-1 ring-foreground/10 transition-colors hover:bg-muted/50"
+    >
+      <div className="flex flex-col gap-3 p-4">
+        <div className="flex flex-col gap-0.5">
+          <p className="font-medium leading-snug">{mortgage.name}</p>
+          <p className="text-sm text-muted-foreground">{mortgage.lender}</p>
+        </div>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-muted-foreground">Remaining (actual)</dt>
+            <dd className="tabular-nums font-medium">
+              {formatCzk(mortgage.summary.remaining_principal_actual)}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-muted-foreground">Undrawn</dt>
+            <dd className="tabular-nums font-medium">
+              {formatCzk(mortgage.summary.undrawn_amount)}
+            </dd>
+          </div>
+          <div className="col-span-2 flex flex-col gap-0.5">
+            <dt className="text-muted-foreground">Next due</dt>
+            <dd>{formatNextUnpaidLabel(mortgage.next_unpaid_period_date)}</dd>
+          </div>
+        </dl>
+      </div>
+    </Link>
   );
 }
 
@@ -92,19 +137,23 @@ export function MortgageList() {
     };
   }, []);
 
+  const showHeaderNewButton = mortgages.length > 0 || fetchError !== null;
+
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Mortgages</h1>
           <p className="text-sm text-muted-foreground">
-            Track drawdowns, schedule payments, and remaining balances.
+            Track drawdowns and remaining balances.
           </p>
         </div>
-        <Button render={<Link href="/mortgages/new" />}>
-          <PlusIcon data-icon="inline-start" />
-          New mortgage
-        </Button>
+        {showHeaderNewButton ? (
+          <Button render={<Link href="/mortgages/new" />}>
+            <PlusIcon data-icon="inline-start" />
+            New mortgage
+          </Button>
+        ) : null}
       </div>
 
       {fetchError ? (
@@ -134,59 +183,74 @@ export function MortgageList() {
           </Button>
         </Empty>
       ) : fetchError ? null : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Contracts</CardTitle>
-            <CardDescription>
-              Amounts use today. Remaining to pay (full) is principal plus
-              interest if the whole contract were drawn today, and is
-              approximate until annuity payments have started.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="overflow-x-auto px-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Lender</TableHead>
-                  <TableHead className="text-right">Contract</TableHead>
-                  <TableHead className="text-right">Drawn</TableHead>
-                  <TableHead className="text-right">
-                    Remaining (actual)
-                  </TableHead>
-                  <TableHead className="text-right">Remaining (full)</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {mortgages.map((mortgage) => (
-                  <TableRow key={mortgage.id}>
-                    <TableCell className="font-medium">
+        <>
+          <div className="flex flex-col gap-3 md:hidden">
+            {mortgages.map((mortgage) => (
+              <MortgageMobileCard key={mortgage.id} mortgage={mortgage} />
+            ))}
+          </div>
+          <Card className="hidden md:block">
+            <CardHeader>
+              <CardTitle>Contracts</CardTitle>
+              <CardDescription>
+                Amounts use today. Remaining to pay (full) is principal plus
+                interest if the whole contract were drawn today, and is
+                approximate until annuity payments have started.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="overflow-x-auto px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Lender</TableHead>
+                    <TableHead className="text-right">Contract</TableHead>
+                    <TableHead className="text-right">Drawn</TableHead>
+                    <TableHead className="text-right">
+                      Remaining (actual)
+                    </TableHead>
+                    <TableHead className="text-right">
+                      Remaining (full)
+                    </TableHead>
+                    <TableHead>Next due</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {mortgages.map((mortgage) => (
+                    <TableRow key={mortgage.id} className="relative">
+                      <TableCell className="font-medium">
+                        {mortgage.name}
+                      </TableCell>
+                      <TableCell>{mortgage.lender}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCzk(mortgage.contract_principal)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCzk(mortgage.summary.drawn_amount)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCzk(mortgage.summary.remaining_principal_actual)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCzk(mortgage.summary.remaining_principal_full)}
+                      </TableCell>
+                      <TableCell>
+                        {formatNextUnpaidLabel(
+                          mortgage.next_unpaid_period_date,
+                        )}
+                      </TableCell>
                       <Link
                         href={`/mortgages/${mortgage.id}`}
-                        className="text-primary underline underline-offset-4"
-                      >
-                        {mortgage.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{mortgage.lender}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCzk(mortgage.contract_principal)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCzk(mortgage.summary.drawn_amount)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCzk(mortgage.summary.remaining_principal_actual)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCzk(mortgage.summary.remaining_principal_full)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+                        className="absolute inset-0"
+                        aria-label={`Open ${mortgage.name}`}
+                      />
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </>
       )}
     </div>
   );

@@ -307,6 +307,14 @@ def build_schedule(
     return MortgageSchedule(rows=rows, summary=summary, unmatched_paid_dates=unmatched_paid_dates)
 
 
+def first_unpaid_period_date(schedule: MortgageSchedule) -> date | None:
+    """Return the first schedule due date that has no paid mark."""
+    for row in schedule.rows:
+        if row.paid_on is None:
+            return row.period_date
+    return None
+
+
 def _schedule_for_mortgage(mortgage: Mortgage, *, as_of: date | None = None) -> MortgageSchedule:
     return build_schedule(
         contract_principal=mortgage.contract_principal,
