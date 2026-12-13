@@ -12,6 +12,7 @@ from models.mortgage import (
     MortgageDrawdown,
     MortgageSummary,
     ScheduleRow,
+    UnmatchedPaidMark,
 )
 from services.invoices import invoice_paid_status, price_with_vat
 
@@ -60,6 +61,15 @@ class ScheduleRowResponse(BaseModel):
             paid_on=row.paid_on,
             payment_id=row.payment_id,
         )
+
+
+class UnmatchedPaidDateResponse(BaseModel):
+    payment_id: int
+    period_date: date
+
+    @classmethod
+    def from_mark(cls, mark: UnmatchedPaidMark) -> UnmatchedPaidDateResponse:
+        return cls(payment_id=mark.payment_id, period_date=mark.period_date)
 
 
 class MortgageSummaryResponse(BaseModel):
@@ -130,7 +140,7 @@ class MortgageDetailResponse(BaseModel):
     drawdowns: list[DrawdownResponse]
     schedule: list[ScheduleRowResponse]
     summary: MortgageSummaryResponse
-    unmatched_paid_dates: list[date]
+    unmatched_paid_dates: list[UnmatchedPaidDateResponse]
 
     @classmethod
     def from_detail(cls, detail: MortgageDetail) -> MortgageDetailResponse:
@@ -149,7 +159,9 @@ class MortgageDetailResponse(BaseModel):
             drawdowns=[DrawdownResponse.from_drawdown(item) for item in mortgage.drawdowns],
             schedule=[ScheduleRowResponse.from_row(row) for row in schedule.rows],
             summary=MortgageSummaryResponse.from_summary(schedule.summary),
-            unmatched_paid_dates=list(schedule.unmatched_paid_dates),
+            unmatched_paid_dates=[
+                UnmatchedPaidDateResponse.from_mark(mark) for mark in schedule.unmatched_paid_dates
+            ],
         )
 
 

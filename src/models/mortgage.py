@@ -25,17 +25,21 @@ def schedule_due_date(start_date: date, months_after_start: int) -> date:
     return date(year, month, day)
 
 
-def is_on_monthly_schedule_grid(start_date: date, candidate: date) -> bool:
-    """Report whether ``candidate`` is ``start_date`` or a later monthly step from it."""
+def month_index(start_date: date, candidate: date) -> int | None:
+    """Return how many monthly steps ``candidate`` is after ``start_date``.
+
+    ``0`` means ``candidate`` is ``start_date``. ``None`` means ``candidate`` is
+    not on that monthly grid.
+    """
     if candidate < start_date:
-        return False
+        return None
     months = 0
     while True:
         due = schedule_due_date(start_date=start_date, months_after_start=months)
         if due == candidate:
-            return True
+            return months
         if due > candidate:
-            return False
+            return None
         months += 1
 
 
@@ -76,9 +80,12 @@ class NewMortgage(BaseModel):
 
     @model_validator(mode="after")
     def repayment_on_schedule_grid(self) -> NewMortgage:
-        if not is_on_monthly_schedule_grid(
-            start_date=self.start_date,
-            candidate=self.repayment_start_date,
+        if (
+            month_index(
+                start_date=self.start_date,
+                candidate=self.repayment_start_date,
+            )
+            is None
         ):
             msg = "repayment_start_date must be start_date or a later monthly step from it"
             raise ValueError(msg)
@@ -205,6 +212,11 @@ class Mortgage(BaseModel):
     payment_marks: list[MortgagePaymentMark] = Field(default_factory=list)
 
 
+class UnmatchedPaidMark(BaseModel):
+    payment_id: int
+    period_date: date
+
+
 class ScheduleRow(BaseModel):
     period_date: date
     phase: str
@@ -233,7 +245,7 @@ class MortgageSummary(BaseModel):
 class MortgageSchedule(BaseModel):
     rows: list[ScheduleRow]
     summary: MortgageSummary
-    unmatched_paid_dates: list[date] = Field(default_factory=list)
+    unmatched_paid_dates: list[UnmatchedPaidMark] = Field(default_factory=list)
 
 
 class MortgageDetail(BaseModel):

@@ -133,7 +133,11 @@ export function MortgageDetailView({
         <DetailSkeleton />
       ) : detail ? (
         <>
-          <UnmatchedPaidDatesAlert dates={detail.unmatched_paid_dates} />
+          <UnmatchedPaidDatesAlert
+            mortgageId={detail.id}
+            marks={detail.unmatched_paid_dates}
+            onDetailUpdated={handleDetailUpdated}
+          />
 
           <MortgageSummaryCards summary={detail.summary} />
 
