@@ -1,0 +1,191 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { LandmarkIcon, PlusIcon } from "lucide-react";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ApiError } from "@/lib/api";
+import { listMortgages, type MortgageListItem } from "@/lib/mortgages";
+import { formatCzk } from "@/lib/money";
+
+function sortMortgages(rows: MortgageListItem[]): MortgageListItem[] {
+  return [...rows].sort((a, b) => a.name.localeCompare(b.name, "cs"));
+}
+
+function ListTableSkeleton() {
+  return (
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="h-4 w-56" />
+      </CardHeader>
+      <CardContent className="space-y-3 px-4">
+        {Array.from({ length: 5 }, (_, index) => (
+          <Skeleton key={index} className="h-9 w-full" />
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function MortgageList() {
+  const [mortgages, setMortgages] = React.useState<MortgageListItem[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [fetchError, setFetchError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setLoading(true);
+      setFetchError(null);
+      try {
+        const data = await listMortgages();
+        if (!cancelled) {
+          setMortgages(sortMortgages(data));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          if (error instanceof ApiError) {
+            setFetchError(`Request failed (${error.status}): ${error.message}`);
+          } else {
+            setFetchError("Request failed.");
+          }
+          setMortgages([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-6 p-4 md:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Mortgages</h1>
+          <p className="text-sm text-muted-foreground">
+            Track drawdowns, schedule payments, and remaining balances.
+          </p>
+        </div>
+        <Button render={<Link href="/mortgages/new" />}>
+          <PlusIcon data-icon="inline-start" />
+          New mortgage
+        </Button>
+      </div>
+
+      {fetchError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Could not load mortgages</AlertTitle>
+          <AlertDescription>{fetchError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {loading ? (
+        <ListTableSkeleton />
+      ) : mortgages.length === 0 && !fetchError ? (
+        <Empty className="border border-dashed">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <LandmarkIcon />
+            </EmptyMedia>
+            <EmptyTitle>No mortgages yet</EmptyTitle>
+            <EmptyDescription>
+              Create a mortgage contract to see the schedule and payment
+              progress.
+            </EmptyDescription>
+          </EmptyHeader>
+          <Button render={<Link href="/mortgages/new" />} className="mt-2">
+            <PlusIcon data-icon="inline-start" />
+            New mortgage
+          </Button>
+        </Empty>
+      ) : fetchError ? null : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Contracts</CardTitle>
+            <CardDescription>
+              Summary figures use today as the as-of date.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Lender</TableHead>
+                  <TableHead className="text-right">Contract</TableHead>
+                  <TableHead className="text-right">Drawn</TableHead>
+                  <TableHead className="text-right">
+                    Remaining (actual)
+                  </TableHead>
+                  <TableHead className="text-right">Remaining (full)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {mortgages.map((mortgage) => (
+                  <TableRow key={mortgage.id}>
+                    <TableCell className="font-medium">
+                      <Link
+                        href={`/mortgages/${mortgage.id}`}
+                        className="text-primary underline underline-offset-4"
+                      >
+                        {mortgage.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{mortgage.lender}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(mortgage.contract_principal)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(mortgage.summary.drawn_amount)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(mortgage.summary.remaining_principal_actual)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(mortgage.summary.remaining_principal_full)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

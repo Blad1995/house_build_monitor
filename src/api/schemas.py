@@ -7,7 +7,150 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field
 
 from models import EquipmentItem, EquipmentStatus, Invoice, Room, Supplier
+from models.mortgage import (
+    MortgageDetail,
+    MortgageDrawdown,
+    MortgageSummary,
+    ScheduleRow,
+)
 from services.invoices import invoice_paid_status, price_with_vat
+
+
+class DrawdownResponse(BaseModel):
+    id: int
+    mortgage_id: int
+    drawn_on: date
+    amount: Decimal
+    note: str | None
+
+    @classmethod
+    def from_drawdown(cls, drawdown: MortgageDrawdown) -> DrawdownResponse:
+        return cls(
+            id=drawdown.id,
+            mortgage_id=drawdown.mortgage_id,
+            drawn_on=drawdown.drawn_on,
+            amount=drawdown.amount,
+            note=drawdown.note,
+        )
+
+
+class ScheduleRowResponse(BaseModel):
+    period_date: date
+    phase: str
+    drawn_amount: Decimal
+    interest: Decimal
+    principal_part: Decimal
+    payment: Decimal
+    balance_actual_after: Decimal
+    balance_full_after: Decimal
+    paid_on: date | None
+    payment_id: int | None
+
+    @classmethod
+    def from_row(cls, row: ScheduleRow) -> ScheduleRowResponse:
+        return cls(
+            period_date=row.period_date,
+            phase=row.phase,
+            drawn_amount=row.drawn_amount,
+            interest=row.interest,
+            principal_part=row.principal_part,
+            payment=row.payment,
+            balance_actual_after=row.balance_actual_after,
+            balance_full_after=row.balance_full_after,
+            paid_on=row.paid_on,
+            payment_id=row.payment_id,
+        )
+
+
+class MortgageSummaryResponse(BaseModel):
+    drawn_amount: Decimal
+    undrawn_amount: Decimal
+    interest_paid: Decimal
+    principal_paid: Decimal
+    annuity_paid: Decimal
+    remaining_principal_actual: Decimal
+    remaining_principal_full: Decimal
+    remaining_to_pay_actual: Decimal
+    remaining_to_pay_full: Decimal
+
+    @classmethod
+    def from_summary(cls, summary: MortgageSummary) -> MortgageSummaryResponse:
+        return cls(
+            drawn_amount=summary.drawn_amount,
+            undrawn_amount=summary.undrawn_amount,
+            interest_paid=summary.interest_paid,
+            principal_paid=summary.principal_paid,
+            annuity_paid=summary.annuity_paid,
+            remaining_principal_actual=summary.remaining_principal_actual,
+            remaining_principal_full=summary.remaining_principal_full,
+            remaining_to_pay_actual=summary.remaining_to_pay_actual,
+            remaining_to_pay_full=summary.remaining_to_pay_full,
+        )
+
+
+class MortgageResponse(BaseModel):
+    id: int
+    name: str
+    lender: str
+    contract_principal: Decimal
+    annual_interest_percent: Decimal
+    start_date: date
+    repayment_start_date: date
+    term_months: int
+    note: str | None
+    summary: MortgageSummaryResponse
+
+    @classmethod
+    def from_detail(cls, detail: MortgageDetail) -> MortgageResponse:
+        mortgage = detail.mortgage
+        return cls(
+            id=mortgage.id,
+            name=mortgage.name,
+            lender=mortgage.lender,
+            contract_principal=mortgage.contract_principal,
+            annual_interest_percent=mortgage.annual_interest_percent,
+            start_date=mortgage.start_date,
+            repayment_start_date=mortgage.repayment_start_date,
+            term_months=mortgage.term_months,
+            note=mortgage.note,
+            summary=MortgageSummaryResponse.from_summary(detail.schedule.summary),
+        )
+
+
+class MortgageDetailResponse(BaseModel):
+    id: int
+    name: str
+    lender: str
+    contract_principal: Decimal
+    annual_interest_percent: Decimal
+    start_date: date
+    repayment_start_date: date
+    term_months: int
+    note: str | None
+    drawdowns: list[DrawdownResponse]
+    schedule: list[ScheduleRowResponse]
+    summary: MortgageSummaryResponse
+    unmatched_paid_dates: list[date]
+
+    @classmethod
+    def from_detail(cls, detail: MortgageDetail) -> MortgageDetailResponse:
+        mortgage = detail.mortgage
+        schedule = detail.schedule
+        return cls(
+            id=mortgage.id,
+            name=mortgage.name,
+            lender=mortgage.lender,
+            contract_principal=mortgage.contract_principal,
+            annual_interest_percent=mortgage.annual_interest_percent,
+            start_date=mortgage.start_date,
+            repayment_start_date=mortgage.repayment_start_date,
+            term_months=mortgage.term_months,
+            note=mortgage.note,
+            drawdowns=[DrawdownResponse.from_drawdown(item) for item in mortgage.drawdowns],
+            schedule=[ScheduleRowResponse.from_row(row) for row in schedule.rows],
+            summary=MortgageSummaryResponse.from_summary(schedule.summary),
+            unmatched_paid_dates=list(schedule.unmatched_paid_dates),
+        )
 
 
 class LoginRequest(BaseModel):
