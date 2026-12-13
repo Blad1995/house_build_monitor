@@ -285,7 +285,7 @@ export function MortgageDrawdownsSection({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          Total stored drawdowns feed the schedule calculator on the server.
+          Each drawdown increases the balance the schedule uses.
         </p>
         <Button type="button" size="sm" onClick={openCreate}>
           <PlusIcon data-icon="inline-start" />

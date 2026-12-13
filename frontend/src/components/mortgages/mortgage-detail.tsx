@@ -75,7 +75,7 @@ export function MortgageDetailView({
       setDetail(data);
     } catch (error) {
       if (error instanceof ApiError) {
-        setLoadError(`Request failed (${error.status}): ${error.message}`);
+        setLoadError(error.message || "Request failed.");
       } else {
         setLoadError("Request failed.");
       }
@@ -146,7 +146,8 @@ export function MortgageDetailView({
               <CardHeader>
                 <CardTitle>Principal vs interest</CardTitle>
                 <CardDescription>
-                  Stacked payment parts from the server schedule
+                  Each bar is that month’s payment, split into principal and
+                  interest.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -176,7 +177,8 @@ export function MortgageDetailView({
             <CardHeader>
               <CardTitle>Schedule</CardTitle>
               <CardDescription>
-                Mark months as paid to update the paid summary cards.
+                Mark the next unpaid month above the schedule. Paid totals count
+                marked months only.
               </CardDescription>
             </CardHeader>
             <CardContent>

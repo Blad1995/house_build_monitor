@@ -71,7 +71,8 @@ export default function NewMortgagePage() {
         <CardHeader>
           <CardTitle>Contract</CardTitle>
           <CardDescription>
-            The API validates dates and calculates the schedule after save.
+            Dates are checked when you save. The payment schedule appears on the
+            next screen, after you record a drawdown.
           </CardDescription>
         </CardHeader>
         <CardContent>

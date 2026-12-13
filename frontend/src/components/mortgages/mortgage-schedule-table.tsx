@@ -27,18 +27,16 @@ import {
 } from "@/lib/mortgages";
 import { formatCzk } from "@/lib/money";
 
+export const MORTGAGE_SCHEDULE_EMPTY_MESSAGE =
+  "Payments appear after a drawdown on or before the first due date.";
+
 type MortgageScheduleTableProps = {
   mortgageId: number;
   schedule: ScheduleRow[];
   onDetailUpdated: (detail: MortgageDetail) => void;
 };
 
-type RowActionState = {
-  periodDate: string;
-  mode: "mark" | "clear";
-} | null;
-
-function SchedulePaidControl({
+function ClearPaidRow({
   mortgageId,
   row,
   onDetailUpdated,
@@ -47,13 +45,77 @@ function SchedulePaidControl({
   row: ScheduleRow;
   onDetailUpdated: (detail: MortgageDetail) => void;
 }) {
-  const [paidOn, setPaidOn] = React.useState(todayIsoDate());
   const [error, setError] = React.useState<string | null>(null);
-  const [pending, setPending] = React.useState<RowActionState>(null);
+  const [pending, setPending] = React.useState(false);
+
+  async function handleClear() {
+    if (row.payment_id === null) {
+      return;
+    }
+    setError(null);
+    setPending(true);
+    try {
+      const detail = await clearPaymentPaid(mortgageId, row.payment_id);
+      onDetailUpdated(detail);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Request failed.");
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (row.paid_on === null) {
+    return <span className="text-sm text-muted-foreground">Unpaid</span>;
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm tabular-nums">
+        {formatMortgageDate(row.paid_on)}
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        onClick={() => void handleClear()}
+      >
+        {pending ? "Clearing…" : "Clear paid"}
+      </Button>
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+    </div>
+  );
+}
+
+function MarkNextUnpaidMonth({
+  mortgageId,
+  row,
+  onDetailUpdated,
+}: {
+  mortgageId: number;
+  row: ScheduleRow;
+  onDetailUpdated: (detail: MortgageDetail) => void;
+}) {
+  const today = todayIsoDate();
+  const isFuture = row.period_date > today;
+  const [earlyOpen, setEarlyOpen] = React.useState(false);
+  const [paidOn, setPaidOn] = React.useState(row.period_date);
+  const [error, setError] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState(false);
+
+  React.useEffect(() => {
+    setPaidOn(row.period_date);
+    setEarlyOpen(false);
+    setError(null);
+  }, [row.period_date]);
 
   async function handleMark() {
     setError(null);
-    setPending({ periodDate: row.period_date, mode: "mark" });
+    setPending(true);
     try {
       const detail = await markPaymentPaid(mortgageId, {
         period_date: row.period_date,
@@ -67,70 +129,58 @@ function SchedulePaidControl({
         setError("Request failed.");
       }
     } finally {
-      setPending(null);
+      setPending(false);
     }
   }
 
-  async function handleClear() {
-    if (row.payment_id === null) {
-      return;
-    }
-    setError(null);
-    setPending({ periodDate: row.period_date, mode: "clear" });
-    try {
-      const detail = await clearPaymentPaid(mortgageId, row.payment_id);
-      onDetailUpdated(detail);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError("Request failed.");
-      }
-    } finally {
-      setPending(null);
-    }
-  }
+  const showForm = !isFuture || earlyOpen;
 
-  const rowPending = pending?.periodDate === row.period_date;
-
-  if (row.paid_on !== null) {
-    return (
-      <div className="flex flex-col gap-2">
-        <span className="text-sm tabular-nums">
-          {formatMortgageDate(row.paid_on)}
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border p-4">
+      <p className="text-sm">
+        <span className="text-muted-foreground">Next unpaid month: </span>
+        <span className="font-medium tabular-nums">
+          {formatMortgageDate(row.period_date)}
         </span>
+      </p>
+      {isFuture && !earlyOpen ? (
         <Button
           type="button"
           variant="outline"
-          size="sm"
-          disabled={rowPending}
-          onClick={() => void handleClear()}
+          className="w-full sm:w-auto"
+          onClick={() => setEarlyOpen(true)}
         >
-          {rowPending && pending?.mode === "clear" ? "Clearing…" : "Clear paid"}
+          Record this payment early
         </Button>
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-2 min-w-[9rem]">
-      <Input
-        type="date"
-        value={paidOn}
-        onChange={(event) => setPaidOn(event.target.value)}
-        disabled={rowPending}
-        aria-label={`Paid on date for ${row.period_date}`}
-      />
-      <Button
-        type="button"
-        size="sm"
-        disabled={rowPending || paidOn === ""}
-        onClick={() => void handleMark()}
-      >
-        {rowPending && pending?.mode === "mark" ? "Saving…" : "Mark paid"}
-      </Button>
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      ) : null}
+      {showForm ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="mark-next-paid-on"
+              className="text-sm text-muted-foreground"
+            >
+              Paid on
+            </label>
+            <Input
+              id="mark-next-paid-on"
+              type="date"
+              value={paidOn}
+              onChange={(event) => setPaidOn(event.target.value)}
+              disabled={pending}
+            />
+          </div>
+          <Button
+            type="button"
+            className="w-full sm:w-auto"
+            disabled={pending || paidOn === ""}
+            onClick={() => void handleMark()}
+          >
+            {pending ? "Saving…" : "Mark the next unpaid month"}
+          </Button>
+        </div>
+      ) : null}
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
   );
 }
@@ -143,61 +193,77 @@ export function MortgageScheduleTable({
   if (schedule.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No schedule rows yet. Record a drawdown on or before the first due date.
+        {MORTGAGE_SCHEDULE_EMPTY_MESSAGE}
       </p>
     );
   }
 
+  const nextUnpaid = schedule.find((row) => row.paid_on === null);
+
   return (
-    <div className="overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Due date</TableHead>
-            <TableHead>Phase</TableHead>
-            <TableHead className="text-right">Drawn</TableHead>
-            <TableHead className="text-right">Interest</TableHead>
-            <TableHead className="text-right">Principal</TableHead>
-            <TableHead className="text-right">Payment</TableHead>
-            <TableHead className="text-right">Balance (actual)</TableHead>
-            <TableHead>Paid</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {schedule.map((row) => (
-            <TableRow key={row.period_date}>
-              <TableCell className="whitespace-nowrap tabular-nums">
-                {formatMortgageDate(row.period_date)}
-              </TableCell>
-              <TableCell>
-                <Badge variant="outline">{phaseLabel(row.phase)}</Badge>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatCzk(row.drawn_amount)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatCzk(row.interest)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatCzk(row.principal_part)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatCzk(row.payment)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatCzk(row.balance_actual_after)}
-              </TableCell>
-              <TableCell>
-                <SchedulePaidControl
-                  mortgageId={mortgageId}
-                  row={row}
-                  onDetailUpdated={onDetailUpdated}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+    <div className="flex flex-col gap-4">
+      {nextUnpaid ? (
+        <MarkNextUnpaidMonth
+          mortgageId={mortgageId}
+          row={nextUnpaid}
+          onDetailUpdated={onDetailUpdated}
+        />
+      ) : null}
+      <details className="group">
+        <summary className="cursor-pointer text-sm font-medium list-none [&::-webkit-details-marker]:hidden">
+          Show all months ({schedule.length})
+        </summary>
+        <div className="mt-3 overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Due date</TableHead>
+                <TableHead>Phase</TableHead>
+                <TableHead className="text-right">Drawn</TableHead>
+                <TableHead className="text-right">Interest</TableHead>
+                <TableHead className="text-right">Principal</TableHead>
+                <TableHead className="text-right">Payment</TableHead>
+                <TableHead className="text-right">Balance (actual)</TableHead>
+                <TableHead>Paid</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {schedule.map((row) => (
+                <TableRow key={row.period_date}>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {formatMortgageDate(row.period_date)}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{phaseLabel(row.phase)}</Badge>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCzk(row.drawn_amount)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCzk(row.interest)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCzk(row.principal_part)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCzk(row.payment)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCzk(row.balance_actual_after)}
+                  </TableCell>
+                  <TableCell>
+                    <ClearPaidRow
+                      mortgageId={mortgageId}
+                      row={row}
+                      onDetailUpdated={onDetailUpdated}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </details>
     </div>
   );
 }
