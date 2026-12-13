@@ -2,6 +2,16 @@
 
 import * as React from "react";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,21 +29,30 @@ import {
   clearPaymentPaid,
   formatMortgageDate,
   markPaymentPaid,
+  paidTotalChangeSentences,
   phaseLabel,
   todayIsoDate,
   type MortgageDetail,
+  type MortgageSummary,
   type ScheduleRow,
   type UnmatchedPaidDate,
 } from "@/lib/mortgages";
-import { formatCzk } from "@/lib/money";
+import { compareAmounts, formatCzk } from "@/lib/money";
 
 export const MORTGAGE_SCHEDULE_EMPTY_MESSAGE =
   "Payments appear after a drawdown on or before the first due date.";
 
 type MortgageScheduleTableProps = {
   mortgageId: number;
+  summary: MortgageSummary;
   schedule: ScheduleRow[];
   onDetailUpdated: (detail: MortgageDetail) => void;
+};
+
+type MarkPaidSuccess = {
+  dueDate: string;
+  paidOn: string;
+  sentences: string[];
 };
 
 function ClearPaidRow({
@@ -47,6 +66,7 @@ function ClearPaidRow({
 }) {
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
 
   async function handleClear() {
     if (row.payment_id === null) {
@@ -56,6 +76,7 @@ function ClearPaidRow({
     setPending(true);
     try {
       const detail = await clearPaymentPaid(mortgageId, row.payment_id);
+      setConfirmOpen(false);
       onDetailUpdated(detail);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -82,11 +103,34 @@ function ClearPaidRow({
         variant="outline"
         size="sm"
         disabled={pending}
-        onClick={() => void handleClear()}
+        onClick={() => setConfirmOpen(true)}
       >
-        {pending ? "Clearing…" : "Clear paid"}
+        Clear paid
       </Button>
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear this paid mark?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the paid mark for{" "}
+              {formatMortgageDate(row.period_date)}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pending}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleClear();
+              }}
+            >
+              {pending ? "Clearing…" : "Clear paid"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -94,10 +138,12 @@ function ClearPaidRow({
 function MarkNextUnpaidMonth({
   mortgageId,
   row,
+  summary,
   onDetailUpdated,
 }: {
   mortgageId: number;
   row: ScheduleRow;
+  summary: MortgageSummary;
   onDetailUpdated: (detail: MortgageDetail) => void;
 }) {
   const today = todayIsoDate();
@@ -106,6 +152,13 @@ function MarkNextUnpaidMonth({
   const [paidOn, setPaidOn] = React.useState(row.period_date);
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [markSuccess, setMarkSuccess] = React.useState<MarkPaidSuccess | null>(
+    null,
+  );
+
+  React.useEffect(() => {
+    setMarkSuccess(null);
+  }, [mortgageId]);
 
   React.useEffect(() => {
     setPaidOn(row.period_date);
@@ -115,11 +168,18 @@ function MarkNextUnpaidMonth({
 
   async function handleMark() {
     setError(null);
+    setMarkSuccess(null);
     setPending(true);
     try {
+      const summaryBefore = summary;
       const detail = await markPaymentPaid(mortgageId, {
         period_date: row.period_date,
         paid_on: paidOn,
+      });
+      setMarkSuccess({
+        dueDate: row.period_date,
+        paidOn,
+        sentences: paidTotalChangeSentences(summaryBefore, detail.summary),
       });
       onDetailUpdated(detail);
     } catch (err) {
@@ -180,6 +240,24 @@ function MarkNextUnpaidMonth({
           </Button>
         </div>
       ) : null}
+      {markSuccess ? (
+        <Alert>
+          <AlertTitle>Payment marked</AlertTitle>
+          <AlertDescription>
+            <p>
+              Due date {formatMortgageDate(markSuccess.dueDate)}. Paid on{" "}
+              {formatMortgageDate(markSuccess.paidOn)}.
+            </p>
+            {markSuccess.sentences.length > 0 ? (
+              <ul className="mt-2 list-inside list-disc">
+                {markSuccess.sentences.map((sentence) => (
+                  <li key={sentence}>{sentence}</li>
+                ))}
+              </ul>
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
   );
@@ -187,6 +265,7 @@ function MarkNextUnpaidMonth({
 
 export function MortgageScheduleTable({
   mortgageId,
+  summary,
   schedule,
   onDetailUpdated,
 }: MortgageScheduleTableProps) {
@@ -206,6 +285,7 @@ export function MortgageScheduleTable({
         <MarkNextUnpaidMonth
           mortgageId={mortgageId}
           row={nextUnpaid}
+          summary={summary}
           onDetailUpdated={onDetailUpdated}
         />
       ) : null}
@@ -228,38 +308,46 @@ export function MortgageScheduleTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {schedule.map((row) => (
-                <TableRow key={row.period_date}>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    {formatMortgageDate(row.period_date)}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{phaseLabel(row.phase)}</Badge>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCzk(row.drawn_amount)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCzk(row.interest)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCzk(row.principal_part)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCzk(row.payment)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCzk(row.balance_actual_after)}
-                  </TableCell>
-                  <TableCell>
-                    <ClearPaidRow
-                      mortgageId={mortgageId}
-                      row={row}
-                      onDetailUpdated={onDetailUpdated}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
+              {schedule.map((row, index) => {
+                const showDrawn =
+                  index === 0 ||
+                  compareAmounts(
+                    row.drawn_amount,
+                    schedule[index - 1].drawn_amount,
+                  ) !== 0;
+                return (
+                  <TableRow key={row.period_date}>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      {formatMortgageDate(row.period_date)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{phaseLabel(row.phase)}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {showDrawn ? formatCzk(row.drawn_amount) : null}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(row.interest)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(row.principal_part)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(row.payment)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(row.balance_actual_after)}
+                    </TableCell>
+                    <TableCell>
+                      <ClearPaidRow
+                        mortgageId={mortgageId}
+                        row={row}
+                        onDetailUpdated={onDetailUpdated}
+                      />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
@@ -279,6 +367,8 @@ export function UnmatchedPaidDatesAlert({
 }) {
   const [pendingId, setPendingId] = React.useState<number | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [clearTarget, setClearTarget] =
+    React.useState<UnmatchedPaidDate | null>(null);
 
   if (marks.length === 0) {
     return null;
@@ -298,6 +388,7 @@ export function UnmatchedPaidDatesAlert({
       }
     } finally {
       setPendingId(null);
+      setClearTarget(null);
     }
   }
 
@@ -320,9 +411,9 @@ export function UnmatchedPaidDatesAlert({
                 variant="outline"
                 size="sm"
                 disabled={pendingId === mark.payment_id}
-                onClick={() => void handleClear(mark.payment_id)}
+                onClick={() => setClearTarget(mark)}
               >
-                {pendingId === mark.payment_id ? "Clearing…" : "Clear paid"}
+                Clear paid
               </Button>
             </li>
           ))}
@@ -331,6 +422,43 @@ export function UnmatchedPaidDatesAlert({
           <p className="mt-2 text-xs text-destructive">{error}</p>
         ) : null}
       </AlertDescription>
+      <AlertDialog
+        open={clearTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setClearTarget(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear this paid mark?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {clearTarget
+                ? `This removes the paid mark for ${formatMortgageDate(
+                    clearTarget.period_date,
+                  )}.`
+                : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pendingId !== null}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pendingId !== null || clearTarget === null}
+              onClick={(event) => {
+                event.preventDefault();
+                if (clearTarget !== null) {
+                  void handleClear(clearTarget.payment_id);
+                }
+              }}
+            >
+              {pendingId !== null ? "Clearing…" : "Clear paid"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Alert>
   );
 }

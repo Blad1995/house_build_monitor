@@ -15,6 +15,7 @@ from models.mortgage import (
     UnmatchedPaidMark,
 )
 from services.invoices import invoice_paid_status, price_with_vat
+from services.mortgages import first_unpaid_period_date
 
 
 class DrawdownResponse(BaseModel):
@@ -109,6 +110,7 @@ class MortgageResponse(BaseModel):
     term_months: int
     note: str | None
     summary: MortgageSummaryResponse
+    next_unpaid_period_date: date | None
 
     @classmethod
     def from_detail(cls, detail: MortgageDetail) -> MortgageResponse:
@@ -124,6 +126,7 @@ class MortgageResponse(BaseModel):
             term_months=mortgage.term_months,
             note=mortgage.note,
             summary=MortgageSummaryResponse.from_summary(detail.schedule.summary),
+            next_unpaid_period_date=first_unpaid_period_date(detail.schedule),
         )
 
 
