@@ -72,7 +72,7 @@ export function MortgageList() {
       } catch (error) {
         if (!cancelled) {
           if (error instanceof ApiError) {
-            setFetchError(`Request failed (${error.status}): ${error.message}`);
+            setFetchError(error.message || "Request failed.");
           } else {
             setFetchError("Request failed.");
           }
@@ -138,7 +138,9 @@ export function MortgageList() {
           <CardHeader>
             <CardTitle>Contracts</CardTitle>
             <CardDescription>
-              Summary figures use today as the as-of date.
+              Amounts use today. Remaining to pay (full) is principal plus
+              interest if the whole contract were drawn today, and is
+              approximate until annuity payments have started.
             </CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto px-0">
