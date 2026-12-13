@@ -108,7 +108,11 @@ async def patch_mortgage(
         )
     try:
         detail = await update_mortgage(session, mortgage_id, data)
-    except (MortgageNotFoundError, InvalidMortgageDatesError) as exc:
+    except (
+        MortgageNotFoundError,
+        InvalidMortgageDatesError,
+        DrawdownExceedsContractError,
+    ) as exc:
         _raise_mortgage_service_error(exc, log, event_prefix="update_mortgage")
     return MortgageDetailResponse.from_detail(detail)
 
@@ -168,7 +172,12 @@ async def patch_drawdown(
             detail="pass at least one field to update",
         )
     try:
-        detail = await update_drawdown(session, mortgage_id, drawdown_id, data)
+        detail = await update_drawdown(
+            session,
+            mortgage_id=mortgage_id,
+            drawdown_id=drawdown_id,
+            data=data,
+        )
     except (
         MortgageNotFoundError,
         DrawdownNotFoundError,
@@ -191,7 +200,11 @@ async def delete_drawdown_by_id(
     """Remove one drawdown and return the updated mortgage detail."""
     log = logger.bind(mortgage_id=mortgage_id)
     try:
-        detail = await delete_drawdown(session, mortgage_id, drawdown_id)
+        detail = await delete_drawdown(
+            session,
+            mortgage_id=mortgage_id,
+            drawdown_id=drawdown_id,
+        )
     except (MortgageNotFoundError, DrawdownNotFoundError) as exc:
         _raise_mortgage_service_error(exc, log, event_prefix="delete_drawdown")
     return MortgageDetailResponse.from_detail(detail)
@@ -230,7 +243,11 @@ async def delete_payment_mark(
     """Clear a paid mark for a schedule due date."""
     log = logger.bind(mortgage_id=mortgage_id)
     try:
-        detail = await clear_payment_paid(session, mortgage_id, payment_id)
+        detail = await clear_payment_paid(
+            session,
+            mortgage_id=mortgage_id,
+            payment_id=payment_id,
+        )
     except (MortgageNotFoundError, PaymentMarkNotFoundError) as exc:
         _raise_mortgage_service_error(exc, log, event_prefix="clear_payment_paid")
     return MortgageDetailResponse.from_detail(detail)

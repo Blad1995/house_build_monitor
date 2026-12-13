@@ -23,7 +23,8 @@ from models.mortgage import (
     NewMortgage,
     NewMortgagePayment,
     ScheduleRow,
-    is_on_monthly_schedule_grid,
+    UnmatchedPaidMark,
+    month_index,
     schedule_due_date,
 )
 from models.price import quantize_price
@@ -66,16 +67,12 @@ def monthly_annuity(balance: Decimal, monthly_rate: Decimal, months_left: int) -
     return quantize_price(raw)
 
 
-def _repayment_month_index(start_date: date, repayment_start_date: date) -> int:
-    months = 0
-    while True:
-        due = schedule_due_date(start_date=start_date, months_after_start=months)
-        if due == repayment_start_date:
-            return months
-        if due > repayment_start_date:
-            msg = "repayment_start_date is not on the monthly schedule grid"
-            raise InvalidMortgageDatesError(msg)
-        months += 1
+def _require_month_index(start_date: date, candidate: date) -> int:
+    index = month_index(start_date=start_date, candidate=candidate)
+    if index is None:
+        msg = "date is not on the monthly schedule grid"
+        raise InvalidMortgageDatesError(msg)
+    return index
 
 
 def _last_schedule_due_date(
@@ -83,36 +80,12 @@ def _last_schedule_due_date(
     repayment_start_date: date,
     term_months: int,
 ) -> date:
-    repayment_index = _repayment_month_index(
+    repayment_index = _require_month_index(
         start_date=start_date,
-        repayment_start_date=repayment_start_date,
+        candidate=repayment_start_date,
     )
     last_index = repayment_index + term_months - 1
     return schedule_due_date(start_date=start_date, months_after_start=last_index)
-
-
-def _month_index_for_due_date(start_date: date, period_date: date) -> int:
-    months = 0
-    while True:
-        due = schedule_due_date(start_date=start_date, months_after_start=months)
-        if due == period_date:
-            return months
-        if due > period_date:
-            msg = "period_date is not on the monthly schedule grid"
-            raise ValueError(msg)
-        months += 1
-
-
-def _drawn_at_due_date(drawdowns: list[MortgageDrawdown], period_date: date) -> Decimal:
-    total = sum(
-        (drawdown.amount for drawdown in drawdowns if drawdown.drawn_on <= period_date),
-        Decimal(0),
-    )
-    return quantize_price(total)
-
-
-def _sum_all_drawdowns(drawdowns: list[MortgageDrawdown]) -> Decimal:
-    return quantize_price(sum((drawdown.amount for drawdown in drawdowns), Decimal(0)))
 
 
 def _sum_drawdowns_on_or_before(drawdowns: list[MortgageDrawdown], as_of: date) -> Decimal:
@@ -123,68 +96,51 @@ def _sum_drawdowns_on_or_before(drawdowns: list[MortgageDrawdown], as_of: date) 
     return quantize_price(total)
 
 
-def _paid_on_by_period(payment_marks: list[MortgagePaymentMark]) -> dict[date, date]:
-    return {mark.period_date: mark.paid_on for mark in payment_marks}
-
-
-def _payment_id_by_period(payment_marks: list[MortgagePaymentMark]) -> dict[date, int]:
-    return {mark.period_date: mark.id for mark in payment_marks}
-
-
 def _remaining_to_pay_full(
-    rows: list[ScheduleRow],
     *,
-    as_of: date,
-    remaining_principal_full: Decimal,
+    contract_principal: Decimal,
     monthly_rate: Decimal,
+    start_date: date,
     repayment_month_index: int,
     term_months: int,
-    start_date: date,
+    as_of: date,
 ) -> Decimal:
-    future_rows = [row for row in rows if row.period_date >= as_of]
-    if not future_rows:
-        return Decimal(0)
+    """Estimate principal plus interest still due on the full contract.
 
-    opening_balance = remaining_principal_full
-    balance = opening_balance
-    total = Decimal(0)
-    last_annuity_index = repayment_month_index + term_months - 1
-    projection_annuity: Decimal | None = None
+    Drawdowns are ignored. Before annuity starts, each interest-only due still
+    ahead is ``P × r``, plus one annuity payment for every term month. From the
+    annuity start, the total is the annuity for the months still left. Past the
+    last due date the total is zero. Cent-level drift is acceptable.
+    """
+    last_index = repayment_month_index + term_months - 1
+    last_due = schedule_due_date(start_date=start_date, months_after_start=last_index)
+    if as_of > last_due:
+        return quantize_price(Decimal(0))
 
-    for row in future_rows:
-        month_index = _month_index_for_due_date(
-            start_date=start_date,
-            period_date=row.period_date,
+    first_index = 0
+    while first_index <= last_index:
+        due = schedule_due_date(start_date=start_date, months_after_start=first_index)
+        if due >= as_of:
+            break
+        first_index += 1
+
+    if first_index >= repayment_month_index:
+        months_left = last_index - first_index + 1
+        annuity = monthly_annuity(
+            balance=contract_principal,
+            monthly_rate=monthly_rate,
+            months_left=months_left,
         )
-        if row.phase == PHASE_INTEREST_ONLY:
-            payment = quantize_price(opening_balance * monthly_rate)
-            total += payment
-            continue
+        return quantize_price(annuity * Decimal(months_left))
 
-        months_left = term_months - (month_index - repayment_month_index)
-        if month_index == last_annuity_index:
-            interest = quantize_price(balance * monthly_rate)
-            payment = quantize_price(balance + interest)
-            total += payment
-            balance = Decimal(0)
-            continue
-
-        if projection_annuity is None:
-            projection_annuity = monthly_annuity(
-                balance=balance,
-                monthly_rate=monthly_rate,
-                months_left=months_left,
-            )
-
-        interest = quantize_price(balance * monthly_rate)
-        principal_part = quantize_price(projection_annuity - interest)
-        if principal_part < 0:
-            total += interest
-        else:
-            total += projection_annuity
-            balance -= principal_part
-
-    return quantize_price(total)
+    interest_only_months = repayment_month_index - first_index
+    interest = quantize_price(contract_principal * monthly_rate)
+    annuity = monthly_annuity(
+        balance=contract_principal,
+        monthly_rate=monthly_rate,
+        months_left=term_months,
+    )
+    return quantize_price(interest * Decimal(interest_only_months) + annuity * Decimal(term_months))
 
 
 def build_schedule(
@@ -203,53 +159,48 @@ def build_schedule(
         as_of = date.today()
 
     monthly_rate = annual_interest_percent / Decimal(100) / Decimal(12)
-    repayment_month_index = _repayment_month_index(
+    repayment_month_index = _require_month_index(
         start_date=start_date,
-        repayment_start_date=repayment_start_date,
+        candidate=repayment_start_date,
     )
     last_month_index = repayment_month_index + term_months - 1
-    paid_on_by_period = _paid_on_by_period(payment_marks)
-    payment_id_by_period = _payment_id_by_period(payment_marks)
+    paid_on_by_period = {mark.period_date: mark.paid_on for mark in payment_marks}
+    payment_id_by_period = {mark.period_date: mark.id for mark in payment_marks}
 
     principal_repaid = Decimal(0)
     previous_drawn = Decimal(0)
     current_annuity: Decimal | None = None
     rows: list[ScheduleRow] = []
-    remaining_principal_actual = Decimal(0)
-    remaining_principal_full = Decimal(0)
     remaining_to_pay_actual = Decimal(0)
-    found_future = False
 
-    month_index = 0
-    while month_index <= last_month_index:
-        period_date = schedule_due_date(start_date=start_date, months_after_start=month_index)
-        drawn_amount = _drawn_at_due_date(drawdowns=drawdowns, period_date=period_date)
+    step = 0
+    while step <= last_month_index:
+        period_date = schedule_due_date(start_date=start_date, months_after_start=step)
+        drawn_amount = _sum_drawdowns_on_or_before(drawdowns=drawdowns, as_of=period_date)
         if drawn_amount <= 0:
-            month_index += 1
+            step += 1
             continue
 
         balance_actual = drawn_amount - principal_repaid
         balance_full = contract_principal - principal_repaid
 
-        if period_date >= as_of:
-            if not found_future:
-                remaining_principal_actual = balance_actual
-                remaining_principal_full = balance_full
-                found_future = True
-
         is_annuity = period_date >= repayment_start_date
         phase = PHASE_ANNUITY if is_annuity else PHASE_INTEREST_ONLY
 
-        if phase == PHASE_INTEREST_ONLY:
+        if balance_actual <= 0:
+            interest = quantize_price(Decimal(0))
+            principal_part = quantize_price(Decimal(0))
+            payment = quantize_price(Decimal(0))
+        elif phase == PHASE_INTEREST_ONLY:
             interest = quantize_price(balance_actual * monthly_rate)
             principal_part = quantize_price(Decimal(0))
             payment = interest
         else:
-            months_left = term_months - (month_index - repayment_month_index)
-            is_last_annuity = month_index == last_month_index
+            months_left = term_months - (step - repayment_month_index)
+            is_last_annuity = step == last_month_index
             if (
                 current_annuity is None
-                or month_index == repayment_month_index
+                or step == repayment_month_index
                 or drawn_amount > previous_drawn
             ):
                 current_annuity = monthly_annuity(
@@ -267,9 +218,9 @@ def build_schedule(
                 principal_part = quantize_price(current_annuity - interest)
                 if principal_part < 0:
                     principal_part = quantize_price(Decimal(0))
-                    payment = interest
-                else:
-                    payment = current_annuity
+                elif principal_part > balance_actual:
+                    principal_part = balance_actual
+                payment = quantize_price(principal_part + interest)
 
         if period_date >= as_of:
             remaining_to_pay_actual += payment
@@ -294,11 +245,16 @@ def build_schedule(
 
         principal_repaid += principal_part
         previous_drawn = drawn_amount
-        month_index += 1
+        step += 1
 
     schedule_dates = {row.period_date for row in rows}
     unmatched_paid_dates = sorted(
-        mark.period_date for mark in payment_marks if mark.period_date not in schedule_dates
+        (
+            UnmatchedPaidMark(payment_id=mark.id, period_date=mark.period_date)
+            for mark in payment_marks
+            if mark.period_date not in schedule_dates
+        ),
+        key=lambda mark: (mark.period_date, mark.payment_id),
     )
 
     interest_paid = Decimal(0)
@@ -316,27 +272,29 @@ def build_schedule(
     principal_paid = quantize_price(principal_paid)
     annuity_paid = quantize_price(annuity_paid)
 
-    if rows and not found_future:
-        remaining_principal_actual = rows[-1].balance_actual_after
-        remaining_principal_full = rows[-1].balance_full_after
-    elif not rows:
-        remaining_principal_full = contract_principal
-        remaining_principal_actual = _sum_drawdowns_on_or_before(drawdowns=drawdowns, as_of=as_of)
+    drawn_amount = _sum_drawdowns_on_or_before(drawdowns=drawdowns, as_of=as_of)
+    principal_repaid_before = quantize_price(
+        sum(
+            (row.principal_part for row in rows if row.period_date < as_of),
+            Decimal(0),
+        )
+    )
+    remaining_principal_actual = quantize_price(drawn_amount - principal_repaid_before)
+    remaining_principal_full = quantize_price(contract_principal - principal_repaid_before)
 
     remaining_to_pay_actual = quantize_price(remaining_to_pay_actual)
     remaining_to_pay_full_amount = _remaining_to_pay_full(
-        rows=rows,
-        as_of=as_of,
-        remaining_principal_full=remaining_principal_full,
+        contract_principal=contract_principal,
         monthly_rate=monthly_rate,
+        start_date=start_date,
         repayment_month_index=repayment_month_index,
         term_months=term_months,
-        start_date=start_date,
+        as_of=as_of,
     )
 
     summary = MortgageSummary(
-        drawn_amount=_sum_drawdowns_on_or_before(drawdowns=drawdowns, as_of=as_of),
-        undrawn_amount=quantize_price(contract_principal - _sum_all_drawdowns(drawdowns=drawdowns)),
+        drawn_amount=drawn_amount,
+        undrawn_amount=quantize_price(contract_principal - drawn_amount),
         interest_paid=interest_paid,
         principal_paid=principal_paid,
         annuity_paid=annuity_paid,
@@ -388,10 +346,7 @@ async def _get_mortgage_row(session: AsyncSession, mortgage_id: int) -> db.Mortg
 
 
 def _validate_repayment_on_grid(start_date: date, repayment_start_date: date) -> None:
-    if not is_on_monthly_schedule_grid(
-        start_date=start_date,
-        candidate=repayment_start_date,
-    ):
+    if month_index(start_date=start_date, candidate=repayment_start_date) is None:
         msg = "repayment_start_date must be start_date or a later monthly step from it"
         raise InvalidMortgageDatesError(msg)
 
@@ -418,17 +373,23 @@ def _validate_drawdown_sum(
     drawdowns: list[MortgageDrawdown],
     contract_principal: Decimal,
     extra_amount: Decimal = Decimal(0),
-    exclude_drawdown_id: int | None = None,
 ) -> None:
-    total = Decimal(0)
-    for drawdown in drawdowns:
-        if exclude_drawdown_id is not None and drawdown.id == exclude_drawdown_id:
-            continue
-        total += drawdown.amount
+    total = sum((drawdown.amount for drawdown in drawdowns), Decimal(0))
     total += extra_amount
     if total > contract_principal:
         msg = "total drawdowns would exceed contract principal"
         raise DrawdownExceedsContractError(msg)
+
+
+def _require_drawdown(mortgage_row: db.Mortgage, drawdown_id: int) -> db.MortgageDrawdown:
+    drawdown_row = next(
+        (item for item in mortgage_row.drawdowns if item.id == drawdown_id),
+        None,
+    )
+    if drawdown_row is None:
+        msg = f"drawdown {drawdown_id} not found for mortgage {mortgage_row.id}"
+        raise DrawdownNotFoundError(msg)
+    return drawdown_row
 
 
 async def list_mortgages(session: AsyncSession) -> list[MortgageDetail]:
@@ -537,17 +498,6 @@ async def delete_mortgage(session: AsyncSession, mortgage_id: int) -> None:
     log.info("delete_mortgage.deleted")
 
 
-async def _get_drawdown_row(
-    session: AsyncSession,
-    mortgage_id: int,
-    drawdown_id: int,
-) -> db.MortgageDrawdown:
-    row = await session.get(db.MortgageDrawdown, drawdown_id)
-    if row is None or row.mortgage_id != mortgage_id:
-        raise DrawdownNotFoundError(f"drawdown {drawdown_id} not found for mortgage {mortgage_id}")
-    return row
-
-
 async def add_drawdown(
     session: AsyncSession,
     mortgage_id: int,
@@ -592,11 +542,7 @@ async def update_drawdown(
     """Update one drawdown and return the updated mortgage detail."""
     log = logger.bind(mortgage_id=mortgage_id)
     mortgage_row = await _get_mortgage_row(session, mortgage_id)
-    drawdown_row = await _get_drawdown_row(
-        session=session,
-        mortgage_id=mortgage_id,
-        drawdown_id=drawdown_id,
-    )
+    drawdown_row = _require_drawdown(mortgage_row=mortgage_row, drawdown_id=drawdown_id)
     fields_set = data.model_fields_set
 
     if "drawn_on" in fields_set and data.drawn_on is not None:
@@ -611,10 +557,11 @@ async def update_drawdown(
         repayment_start_date=mortgage_row.repayment_start_date,
         term_months=mortgage_row.term_months,
     )
-    total = sum((item.amount for item in mortgage_row.drawdowns), Decimal(0))
-    if total > mortgage_row.contract_principal:
-        msg = "total drawdowns would exceed contract principal"
-        raise DrawdownExceedsContractError(msg)
+    mortgage = mortgage_to_domain(mortgage_row)
+    _validate_drawdown_sum(
+        drawdowns=mortgage.drawdowns,
+        contract_principal=mortgage_row.contract_principal,
+    )
 
     await session.flush()
     await session.refresh(mortgage_row, attribute_names=["drawdowns", "payments"])
@@ -630,11 +577,7 @@ async def delete_drawdown(
     """Remove one drawdown and return the updated mortgage detail."""
     log = logger.bind(mortgage_id=mortgage_id)
     mortgage_row = await _get_mortgage_row(session, mortgage_id)
-    drawdown_row = await _get_drawdown_row(
-        session=session,
-        mortgage_id=mortgage_id,
-        drawdown_id=drawdown_id,
-    )
+    drawdown_row = _require_drawdown(mortgage_row=mortgage_row, drawdown_id=drawdown_id)
     await session.delete(drawdown_row)
     await session.flush()
     await session.refresh(mortgage_row, attribute_names=["drawdowns", "payments"])

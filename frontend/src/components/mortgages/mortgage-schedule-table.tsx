@@ -23,6 +23,7 @@ import {
   todayIsoDate,
   type MortgageDetail,
   type ScheduleRow,
+  type UnmatchedPaidDate,
 } from "@/lib/mortgages";
 import { formatCzk } from "@/lib/money";
 
@@ -201,16 +202,68 @@ export function MortgageScheduleTable({
   );
 }
 
-export function UnmatchedPaidDatesAlert({ dates }: { dates: string[] }) {
-  if (dates.length === 0) {
+export function UnmatchedPaidDatesAlert({
+  mortgageId,
+  marks,
+  onDetailUpdated,
+}: {
+  mortgageId: number;
+  marks: UnmatchedPaidDate[];
+  onDetailUpdated: (detail: MortgageDetail) => void;
+}) {
+  const [pendingId, setPendingId] = React.useState<number | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  if (marks.length === 0) {
     return null;
   }
+
+  async function handleClear(paymentId: number) {
+    setError(null);
+    setPendingId(paymentId);
+    try {
+      const detail = await clearPaymentPaid(mortgageId, paymentId);
+      onDetailUpdated(detail);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Request failed.");
+      }
+    } finally {
+      setPendingId(null);
+    }
+  }
+
   return (
     <Alert>
       <AlertTitle>Unmatched paid dates</AlertTitle>
       <AlertDescription>
-        These paid marks no longer match a schedule due date:{" "}
-        {dates.map(formatMortgageDate).join(", ")}.
+        <p>These paid marks no longer match a schedule due date.</p>
+        <ul className="mt-2 flex flex-col gap-2">
+          {marks.map((mark) => (
+            <li
+              key={mark.payment_id}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <span className="tabular-nums">
+                {formatMortgageDate(mark.period_date)}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={pendingId === mark.payment_id}
+                onClick={() => void handleClear(mark.payment_id)}
+              >
+                {pendingId === mark.payment_id ? "Clearing…" : "Clear paid"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+        {error ? (
+          <p className="mt-2 text-xs text-destructive">{error}</p>
+        ) : null}
       </AlertDescription>
     </Alert>
   );

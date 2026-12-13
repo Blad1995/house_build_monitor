@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
+
+
+def _next_year(month: int, day: int) -> str:
+    return date(date.today().year + 1, month, day).isoformat()
 
 
 def _schedule_row(schedule: list[dict], period_date: str) -> dict:
@@ -141,6 +146,24 @@ async def test_mark_payment_paid_updates_summary_and_clear_resets(
     assert cleared_row["payment_id"] is None
     assert cleared_row["paid_on"] is None
 
+    unknown = await client.post(
+        f"/mortgages/{mortgage_id}/payments",
+        json={"period_date": "2026-06-15", "paid_on": "2026-06-15"},
+    )
+    assert unknown.status_code == 422
+
+    annuity = await client.post(
+        f"/mortgages/{mortgage_id}/payments",
+        json={"period_date": "2026-04-15", "paid_on": "2026-04-20"},
+    )
+    assert annuity.status_code == 200
+    annuity_summary = annuity.json()["summary"]
+    assert annuity_summary["principal_paid"] == "498753.12"
+    assert annuity_summary["annuity_paid"] == "503753.12"
+
+    missing = await client.delete(f"/mortgages/{mortgage_id}/payments/999999")
+    assert missing.status_code == 404
+
 
 async def test_partial_drawdown_annuity_from_start(client: AsyncClient) -> None:
     created = await client.post(
@@ -170,3 +193,96 @@ async def test_partial_drawdown_annuity_from_start(client: AsyncClient) -> None:
 
     first = _schedule_row(body["schedule"], "2026-12-15")
     assert first["payment"] == "201501.25"
+
+
+async def test_long_annuity_schedule_does_not_go_negative(client: AsyncClient) -> None:
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "Long annuity",
+            "lender": "Test Bank",
+            "contract_principal": "100.01",
+            "annual_interest_percent": "4.890",
+            "start_date": "2026-01-15",
+            "repayment_start_date": "2026-01-15",
+            "term_months": 600,
+        },
+    )
+    assert created.status_code == 201
+    mortgage_id = created.json()["id"]
+
+    drawn = await client.post(
+        f"/mortgages/{mortgage_id}/drawdowns",
+        json={"drawn_on": "2026-01-01", "amount": "100.01"},
+    )
+    assert drawn.status_code == 201
+    schedule = drawn.json()["schedule"]
+    assert len(schedule) == 600
+    for row in schedule:
+        assert Decimal(row["payment"]) >= 0
+        assert Decimal(row["principal_part"]) >= 0
+        assert Decimal(row["balance_actual_after"]) >= 0
+    assert Decimal(schedule[-1]["balance_actual_after"]) == 0
+
+
+async def test_full_payoff_without_drawdowns_uses_contract(client: AsyncClient) -> None:
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "Undrawn contract",
+            "lender": "Test Bank",
+            "contract_principal": "1000000.00",
+            "annual_interest_percent": "6.000",
+            "start_date": _next_year(1, 15),
+            "repayment_start_date": _next_year(4, 15),
+            "term_months": 2,
+        },
+    )
+    assert created.status_code == 201
+    summary = created.json()["summary"]
+    assert summary["remaining_principal_full"] == "1000000.00"
+    assert summary["remaining_principal_actual"] == "0.00"
+    assert summary["remaining_to_pay_full"] == "1022506.24"
+    assert summary["remaining_to_pay_actual"] == "0.00"
+
+
+async def test_summary_uses_drawdowns_on_or_before_as_of(client: AsyncClient) -> None:
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "Future draw",
+            "lender": "Test Bank",
+            "contract_principal": "1000000.00",
+            "annual_interest_percent": "6.000",
+            "start_date": _next_year(1, 15),
+            "repayment_start_date": _next_year(1, 15),
+            "term_months": 2,
+        },
+    )
+    assert created.status_code == 201
+    mortgage_id = created.json()["id"]
+    drawn = await client.post(
+        f"/mortgages/{mortgage_id}/drawdowns",
+        json={"drawn_on": _next_year(1, 10), "amount": "400000.00"},
+    )
+    assert drawn.status_code == 201
+    summary = drawn.json()["summary"]
+    assert summary["drawn_amount"] == "0.00"
+    assert summary["undrawn_amount"] == "1000000.00"
+    assert summary["remaining_principal_actual"] == "0.00"
+
+
+async def test_patch_contract_below_drawdowns_returns_409(
+    client: AsyncClient,
+    full_drawdown_mortgage: dict,
+) -> None:
+    mortgage_id = full_drawdown_mortgage["id"]
+    lowered = await client.patch(
+        f"/mortgages/{mortgage_id}",
+        json={"contract_principal": "100.00"},
+    )
+    assert lowered.status_code == 409
+
+    detail = await client.get(f"/mortgages/{mortgage_id}")
+    assert detail.status_code == 200
+    assert detail.json()["contract_principal"] == "1000000.00"

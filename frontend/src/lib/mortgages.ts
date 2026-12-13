@@ -49,10 +49,15 @@ export type MortgageListItem = MortgageScalars & {
   summary: MortgageSummary;
 };
 
+export type UnmatchedPaidDate = {
+  payment_id: number;
+  period_date: string;
+};
+
 export type MortgageDetail = MortgageListItem & {
   drawdowns: Drawdown[];
   schedule: ScheduleRow[];
-  unmatched_paid_dates: string[];
+  unmatched_paid_dates: UnmatchedPaidDate[];
 };
 
 export type NewMortgageBody = {
