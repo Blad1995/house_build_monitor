@@ -115,3 +115,74 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(64))
     password_hash: Mapped[str] = mapped_column(String(255))
+
+
+class Mortgage(Base):
+    __tablename__ = "mortgages"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="ck_mortgages_name_not_blank"),
+        CheckConstraint("length(trim(lender)) > 0", name="ck_mortgages_lender_not_blank"),
+        CheckConstraint(
+            "contract_principal > 0",
+            name="ck_mortgages_contract_principal_positive",
+        ),
+        CheckConstraint(
+            "annual_interest_percent >= 0 AND annual_interest_percent <= 100",
+            name="ck_mortgages_annual_interest_range",
+        ),
+        CheckConstraint(
+            "term_months >= 1 AND term_months <= 600",
+            name="ck_mortgages_term_months_range",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    lender: Mapped[str] = mapped_column(String(200))
+    contract_principal: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    annual_interest_percent: Mapped[Decimal] = mapped_column(Numeric(6, 3))
+    start_date: Mapped[date]
+    repayment_start_date: Mapped[date]
+    term_months: Mapped[int]
+    note: Mapped[str | None] = mapped_column(String(2000))
+    drawdowns: Mapped[list[MortgageDrawdown]] = relationship(
+        back_populates="mortgage",
+        cascade="all, delete-orphan",
+    )
+    payments: Mapped[list[MortgagePayment]] = relationship(
+        back_populates="mortgage",
+        cascade="all, delete-orphan",
+    )
+
+
+class MortgageDrawdown(Base):
+    __tablename__ = "mortgage_drawdowns"
+    __table_args__ = (CheckConstraint("amount > 0", name="ck_mortgage_drawdowns_amount_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mortgage_id: Mapped[int] = mapped_column(
+        ForeignKey("mortgages.id", ondelete="CASCADE"),
+    )
+    drawn_on: Mapped[date]
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    note: Mapped[str | None] = mapped_column(String(2000))
+    mortgage: Mapped[Mortgage] = relationship(back_populates="drawdowns")
+
+
+class MortgagePayment(Base):
+    __tablename__ = "mortgage_payments"
+    __table_args__ = (
+        UniqueConstraint(
+            "mortgage_id",
+            "period_date",
+            name="uq_mortgage_payments_mortgage_period",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mortgage_id: Mapped[int] = mapped_column(
+        ForeignKey("mortgages.id", ondelete="CASCADE"),
+    )
+    period_date: Mapped[date]
+    paid_on: Mapped[date]
+    mortgage: Mapped[Mortgage] = relationship(back_populates="payments")

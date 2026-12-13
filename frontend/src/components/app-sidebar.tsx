@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   FileTextIcon,
+  LandmarkIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   SofaIcon,
@@ -100,6 +101,19 @@ export function AppSidebar() {
                 >
                   <FileTextIcon />
                   <span>Invoices</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/mortgages" />}
+                  isActive={
+                    pathname === "/mortgages" ||
+                    pathname.startsWith("/mortgages/")
+                  }
+                  tooltip="Mortgages"
+                >
+                  <LandmarkIcon />
+                  <span>Mortgages</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

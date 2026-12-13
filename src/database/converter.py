@@ -3,6 +3,7 @@ from sqlalchemy.orm.exc import DetachedInstanceError
 
 from database import models as db
 from models import EquipmentItem, EquipmentStatus, Invoice, InvoiceLine, Room, Supplier, User
+from models.mortgage import Mortgage, MortgageDrawdown, MortgagePaymentMark
 
 
 def user_from_row(row: db.User) -> User:
@@ -71,4 +72,39 @@ def invoice_to_domain(row: db.Invoice) -> Invoice:
         payment_date=row.payment_date,
         supplier=_invoice_supplier_to_domain(row),
         lines=[invoice_line_to_domain(line) for line in row.lines],
+    )
+
+
+def drawdown_to_domain(row: db.MortgageDrawdown) -> MortgageDrawdown:
+    return MortgageDrawdown(
+        id=row.id,
+        mortgage_id=row.mortgage_id,
+        drawn_on=row.drawn_on,
+        amount=row.amount,
+        note=row.note,
+    )
+
+
+def payment_mark_to_domain(row: db.MortgagePayment) -> MortgagePaymentMark:
+    return MortgagePaymentMark(
+        id=row.id,
+        mortgage_id=row.mortgage_id,
+        period_date=row.period_date,
+        paid_on=row.paid_on,
+    )
+
+
+def mortgage_to_domain(row: db.Mortgage) -> Mortgage:
+    return Mortgage(
+        id=row.id,
+        name=row.name,
+        lender=row.lender,
+        contract_principal=row.contract_principal,
+        annual_interest_percent=row.annual_interest_percent,
+        start_date=row.start_date,
+        repayment_start_date=row.repayment_start_date,
+        term_months=row.term_months,
+        note=row.note,
+        drawdowns=[drawdown_to_domain(drawdown) for drawdown in row.drawdowns],
+        payment_marks=[payment_mark_to_domain(mark) for mark in row.payments],
     )

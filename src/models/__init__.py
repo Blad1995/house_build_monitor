@@ -15,6 +15,13 @@ from .invoice import (
     NewInvoice,
     NewInvoiceLine,
 )
+from .mortgage import (
+    DrawdownUpdate,
+    MortgageUpdate,
+    NewDrawdown,
+    NewMortgage,
+    NewMortgagePayment,
+)
 from .supplier import NewSupplier, Supplier, SupplierUpdate
 from .user import User
 
@@ -29,8 +36,13 @@ __all__ = [
     "InvoiceLineUpdate",
     "InvoiceListFilters",
     "InvoiceUpdate",
+    "DrawdownUpdate",
+    "MortgageUpdate",
+    "NewDrawdown",
     "NewInvoice",
     "NewInvoiceLine",
+    "NewMortgage",
+    "NewMortgagePayment",
     "NewSupplier",
     "Room",
     "Supplier",

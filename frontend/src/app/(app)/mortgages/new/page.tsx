@@ -1,0 +1,83 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+import { MortgageCreateForm } from "@/components/mortgages/mortgage-create-form";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { ApiError } from "@/lib/api";
+import {
+  buildNewMortgageBody,
+  createMortgage,
+  type MortgageFormDraft,
+} from "@/lib/mortgages";
+
+export default function NewMortgagePage() {
+  const router = useRouter();
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState(false);
+
+  async function handleSubmit(draft: MortgageFormDraft) {
+    setSubmitError(null);
+    setPending(true);
+    try {
+      const saved = await createMortgage(buildNewMortgageBody(draft));
+      router.push(`/mortgages/${saved.id}`);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setSubmitError(error.message);
+      } else {
+        setSubmitError("Request failed.");
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6 p-4 md:p-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">New mortgage</h1>
+        <p className="text-sm text-muted-foreground">
+          Enter contract terms. Drawdowns and paid marks come next on the detail
+          page.
+        </p>
+        <p className="text-sm">
+          <Link
+            href="/mortgages"
+            className="text-primary underline underline-offset-4"
+          >
+            Back to mortgages
+          </Link>
+        </p>
+      </div>
+
+      {submitError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Could not create mortgage</AlertTitle>
+          <AlertDescription>{submitError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Contract</CardTitle>
+          <CardDescription>
+            The API validates dates and calculates the schedule after save.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <MortgageCreateForm pending={pending} onSubmit={handleSubmit} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
