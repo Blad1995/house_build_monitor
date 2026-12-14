@@ -8,6 +8,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 from models import EquipmentItem, EquipmentStatus, Invoice, Room, Supplier
 from models.mortgage import (
+    MonthlyPayment,
     MortgageDetail,
     MortgageDrawdown,
     MortgageSummary,
@@ -15,7 +16,7 @@ from models.mortgage import (
     UnmatchedPaidMark,
 )
 from services.invoices import invoice_paid_status, price_with_vat
-from services.mortgages import first_unpaid_period_date
+from services.mortgages import current_monthly_payment, first_unpaid_period_date
 
 
 class DrawdownResponse(BaseModel):
@@ -73,6 +74,25 @@ class UnmatchedPaidDateResponse(BaseModel):
         return cls(payment_id=mark.payment_id, period_date=mark.period_date)
 
 
+class MonthlyPaymentResponse(BaseModel):
+    amount: Decimal
+    period_date: date
+    phase: str
+
+    @classmethod
+    def from_payment(cls, payment: MonthlyPayment) -> MonthlyPaymentResponse:
+        return cls(
+            amount=payment.amount,
+            period_date=payment.period_date,
+            phase=payment.phase,
+        )
+
+
+def _monthly_payment_response(detail: MortgageDetail) -> MonthlyPaymentResponse | None:
+    payment = current_monthly_payment(detail.schedule)
+    return MonthlyPaymentResponse.from_payment(payment) if payment is not None else None
+
+
 class MortgageSummaryResponse(BaseModel):
     drawn_amount: Decimal
     undrawn_amount: Decimal
@@ -111,6 +131,7 @@ class MortgageResponse(BaseModel):
     note: str | None
     summary: MortgageSummaryResponse
     next_unpaid_period_date: date | None
+    monthly_payment: MonthlyPaymentResponse | None
 
     @classmethod
     def from_detail(cls, detail: MortgageDetail) -> MortgageResponse:
@@ -127,6 +148,7 @@ class MortgageResponse(BaseModel):
             note=mortgage.note,
             summary=MortgageSummaryResponse.from_summary(detail.schedule.summary),
             next_unpaid_period_date=first_unpaid_period_date(detail.schedule),
+            monthly_payment=_monthly_payment_response(detail),
         )
 
 
@@ -144,6 +166,7 @@ class MortgageDetailResponse(BaseModel):
     schedule: list[ScheduleRowResponse]
     summary: MortgageSummaryResponse
     unmatched_paid_dates: list[UnmatchedPaidDateResponse]
+    monthly_payment: MonthlyPaymentResponse | None
 
     @classmethod
     def from_detail(cls, detail: MortgageDetail) -> MortgageDetailResponse:
@@ -165,6 +188,7 @@ class MortgageDetailResponse(BaseModel):
             unmatched_paid_dates=[
                 UnmatchedPaidDateResponse.from_mark(mark) for mark in schedule.unmatched_paid_dates
             ],
+            monthly_payment=_monthly_payment_response(detail),
         )
 
 

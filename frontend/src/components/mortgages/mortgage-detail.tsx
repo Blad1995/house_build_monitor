@@ -47,7 +47,9 @@ import {
   formatMortgageDate,
   getMortgageDetail,
   mortgageDraftFromDetail,
+  phaseLabel,
   updateMortgage,
+  type MonthlyPayment,
   type MortgageDetail,
   type MortgageFormDraft,
 } from "@/lib/mortgages";
@@ -56,6 +58,40 @@ import { formatCzk } from "@/lib/money";
 type MortgageDetailViewProps = {
   mortgageId: string;
 };
+
+function MonthlyPaymentCard({
+  payment,
+  hasSchedule,
+}: {
+  payment: MonthlyPayment | null;
+  hasSchedule: boolean;
+}) {
+  const description = payment
+    ? payment.phase === "interest_only"
+      ? `Interest only, due ${formatMortgageDate(
+          payment.period_date,
+        )}. Later months can change after a drawdown.`
+      : `${phaseLabel(payment.phase)}, due ${formatMortgageDate(
+          payment.period_date,
+        )}.`
+    : hasSchedule
+      ? "This schedule has no installment left."
+      : "No monthly payment until the first drawdown.";
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle>Monthly payment</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <p className="text-3xl font-semibold tabular-nums tracking-tight">
+          {payment ? formatCzk(payment.amount) : "—"}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
 
 function parseMortgageId(raw: string): number | null {
   const id = Number(raw);
@@ -311,6 +347,11 @@ export function MortgageDetailView({
             mortgageId={detail.id}
             marks={detail.unmatched_paid_dates}
             onDetailUpdated={handleDetailUpdated}
+          />
+
+          <MonthlyPaymentCard
+            payment={detail.monthly_payment}
+            hasSchedule={detail.schedule.length > 0}
           />
 
           <MortgageSummaryCards summary={detail.summary} />
