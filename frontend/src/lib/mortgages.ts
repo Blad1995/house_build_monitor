@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiSend } from "@/lib/api";
-import { formatCzk } from "@/lib/money";
+import { addAmounts, formatCzk } from "@/lib/money";
 
 export type MortgageSummary = {
   drawn_amount: string;
@@ -46,9 +46,16 @@ export type MortgageScalars = {
   note: string | null;
 };
 
+export type MonthlyPayment = {
+  amount: string;
+  period_date: string;
+  phase: string;
+};
+
 export type MortgageListItem = MortgageScalars & {
   summary: MortgageSummary;
   next_unpaid_period_date: string | null;
+  monthly_payment: MonthlyPayment | null;
 };
 
 export type UnmatchedPaidDate = {
@@ -426,6 +433,15 @@ export function paidTotalChangeSentences(
     }
   }
   return sentences;
+}
+
+export function sumMonthlyPayments(mortgages: MortgageListItem[]): string {
+  return mortgages.reduce((total, mortgage) => {
+    if (mortgage.monthly_payment === null) {
+      return total;
+    }
+    return addAmounts(total, mortgage.monthly_payment.amount);
+  }, "0.00");
 }
 
 export function phaseLabel(phase: string): string {

@@ -33,6 +33,8 @@ import { ApiError } from "@/lib/api";
 import {
   formatMortgageDate,
   listMortgages,
+  sumMonthlyPayments,
+  type MonthlyPayment,
   type MortgageListItem,
 } from "@/lib/mortgages";
 import { formatCzk } from "@/lib/money";
@@ -46,6 +48,13 @@ function formatNextUnpaidLabel(date: string | null): string {
     return "No unpaid month";
   }
   return formatMortgageDate(date);
+}
+
+function formatMonthlyPaymentLabel(payment: MonthlyPayment | null): string {
+  if (payment === null) {
+    return "—";
+  }
+  return formatCzk(payment.amount);
 }
 
 function ListTableSkeleton() {
@@ -88,7 +97,13 @@ function MortgageMobileCard({ mortgage }: { mortgage: MortgageListItem }) {
               {formatCzk(mortgage.summary.undrawn_amount)}
             </dd>
           </div>
-          <div className="col-span-2 flex flex-col gap-0.5">
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-muted-foreground">Monthly payment</dt>
+            <dd className="tabular-nums font-medium">
+              {formatMonthlyPaymentLabel(mortgage.monthly_payment)}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground">Next due</dt>
             <dd>{formatNextUnpaidLabel(mortgage.next_unpaid_period_date)}</dd>
           </div>
@@ -184,6 +199,20 @@ export function MortgageList() {
         </Empty>
       ) : fetchError ? null : (
         <>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle>Monthly payments</CardTitle>
+              <CardDescription>
+                Total of each contract’s next installment. A finished schedule,
+                or a contract with no drawdown, is left out.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-3xl font-semibold tabular-nums tracking-tight">
+                {formatCzk(sumMonthlyPayments(mortgages))}
+              </p>
+            </CardContent>
+          </Card>
           <div className="flex flex-col gap-3 md:hidden">
             {mortgages.map((mortgage) => (
               <MortgageMobileCard key={mortgage.id} mortgage={mortgage} />
@@ -212,6 +241,9 @@ export function MortgageList() {
                     <TableHead className="text-right">
                       Remaining (full)
                     </TableHead>
+                    <TableHead className="text-right">
+                      Monthly payment
+                    </TableHead>
                     <TableHead>Next due</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -233,6 +265,9 @@ export function MortgageList() {
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatCzk(mortgage.summary.remaining_principal_full)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatMonthlyPaymentLabel(mortgage.monthly_payment)}
                       </TableCell>
                       <TableCell>
                         {formatNextUnpaidLabel(

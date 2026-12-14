@@ -12,6 +12,7 @@ from database import models as db
 from database.converter import mortgage_to_domain
 from models.mortgage import (
     DrawdownUpdate,
+    MonthlyPayment,
     Mortgage,
     MortgageDetail,
     MortgageDrawdown,
@@ -312,6 +313,28 @@ def first_unpaid_period_date(schedule: MortgageSchedule) -> date | None:
     for row in schedule.rows:
         if row.paid_on is None:
             return row.period_date
+    return None
+
+
+def current_monthly_payment(
+    schedule: MortgageSchedule,
+    *,
+    as_of: date | None = None,
+) -> MonthlyPayment | None:
+    """Return the next installment due on or after ``as_of``.
+
+    Paid marks do not change this amount. A finished schedule, or a contract
+    with no drawdown yet, has no monthly payment.
+    """
+    if as_of is None:
+        as_of = date.today()
+    for row in schedule.rows:
+        if row.period_date >= as_of and row.payment > 0:
+            return MonthlyPayment(
+                amount=row.payment,
+                period_date=row.period_date,
+                phase=row.phase,
+            )
     return None
 
 

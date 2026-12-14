@@ -217,6 +217,12 @@ class UnmatchedPaidMark(BaseModel):
     period_date: date
 
 
+class MonthlyPayment(BaseModel):
+    amount: Decimal
+    period_date: date
+    phase: str
+
+
 class ScheduleRow(BaseModel):
     period_date: date
     phase: str

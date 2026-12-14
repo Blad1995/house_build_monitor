@@ -175,6 +175,16 @@ async def test_list_includes_next_unpaid_period_date(
     assert listed.status_code == 200
     item = next(row for row in listed.json() if row["id"] == mortgage_id)
     assert item["next_unpaid_period_date"] == "2026-01-15"
+    upcoming = [
+        row
+        for row in full_drawdown_mortgage["schedule"]
+        if row["period_date"] >= date.today().isoformat() and Decimal(row["payment"]) > 0
+    ]
+    if upcoming:
+        assert item["monthly_payment"]["period_date"] == upcoming[0]["period_date"]
+        assert item["monthly_payment"]["amount"] == upcoming[0]["payment"]
+    else:
+        assert item["monthly_payment"] is None
 
     marked = await client.post(
         f"/mortgages/{mortgage_id}/payments",
@@ -206,6 +216,56 @@ async def test_list_includes_next_unpaid_period_date(
     assert listed_with_undrawn.status_code == 200
     undrawn_item = next(row for row in listed_with_undrawn.json() if row["id"] == undrawn_id)
     assert undrawn_item["next_unpaid_period_date"] is None
+    assert undrawn_item["monthly_payment"] is None
+
+
+async def test_monthly_payment_is_the_next_installment(
+    client: AsyncClient,
+) -> None:
+    start = _next_year(1, 15)
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "Upcoming loan",
+            "lender": "Test Bank",
+            "contract_principal": "1000000.00",
+            "annual_interest_percent": "6.000",
+            "start_date": start,
+            "repayment_start_date": _next_year(4, 15),
+            "term_months": 2,
+        },
+    )
+    assert created.status_code == 201
+    mortgage_id = created.json()["id"]
+    assert created.json()["monthly_payment"] is None
+
+    drawn = await client.post(
+        f"/mortgages/{mortgage_id}/drawdowns",
+        json={"drawn_on": _next_year(1, 10), "amount": "400000.00"},
+    )
+    assert drawn.status_code == 201
+    body = drawn.json()
+    first_row = _schedule_row(body["schedule"], start)
+    assert body["monthly_payment"] == {
+        "amount": "2000.00",
+        "period_date": start,
+        "phase": "interest_only",
+    }
+    assert body["monthly_payment"]["amount"] == first_row["payment"]
+
+    marked = await client.post(
+        f"/mortgages/{mortgage_id}/payments",
+        json={"period_date": start, "paid_on": start},
+    )
+    assert marked.status_code == 200
+    assert marked.json()["monthly_payment"]["period_date"] == start
+    assert marked.json()["monthly_payment"]["amount"] == "2000.00"
+
+    listed = await client.get("/mortgages")
+    assert listed.status_code == 200
+    item = next(row for row in listed.json() if row["id"] == mortgage_id)
+    assert item["monthly_payment"]["amount"] == "2000.00"
+    assert item["monthly_payment"]["period_date"] == start
 
 
 async def test_partial_drawdown_annuity_from_start(client: AsyncClient) -> None:
