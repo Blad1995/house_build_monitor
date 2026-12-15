@@ -101,6 +101,14 @@ class BudgetItem(Base):
         back_populates="budget_item",
         cascade="all, delete-orphan",
     )
+    schedule_phase_links: Mapped[list[SchedulePhaseBudgetLink]] = relationship(
+        back_populates="budget_item",
+        cascade="all, delete-orphan",
+    )
+    schedule_trade_links: Mapped[list[ScheduleTradeBudgetLink]] = relationship(
+        back_populates="budget_item",
+        cascade="all, delete-orphan",
+    )
 
 
 class BudgetItemLink(Base):
@@ -133,6 +141,111 @@ class BudgetItemLink(Base):
     budget_item: Mapped[BudgetItem] = relationship(back_populates="links")
     invoice: Mapped[Invoice] = relationship(back_populates="budget_links")
     invoice_line: Mapped[InvoiceLine | None] = relationship(back_populates="budget_links")
+
+
+_SCHEDULE_DATE_CHECKS = (
+    CheckConstraint("length(trim(name)) > 0", name="ck_schedule_name_not_blank"),
+    CheckConstraint("sort_order >= 0", name="ck_schedule_sort_order_non_negative"),
+    CheckConstraint(
+        "planned_end >= planned_start",
+        name="ck_schedule_planned_date_order",
+    ),
+    CheckConstraint(
+        "actual_end IS NULL OR actual_start IS NULL OR actual_end >= actual_start",
+        name="ck_schedule_actual_date_order",
+    ),
+    CheckConstraint(
+        "status IN ('not_started', 'in_progress', 'done')",
+        name="ck_schedule_status",
+    ),
+)
+
+
+class SchedulePhase(Base):
+    __tablename__ = "schedule_phases"
+    __table_args__ = _SCHEDULE_DATE_CHECKS
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    sort_order: Mapped[int] = mapped_column(default=0)
+    planned_start: Mapped[date]
+    planned_end: Mapped[date]
+    actual_start: Mapped[date | None]
+    actual_end: Mapped[date | None]
+    status: Mapped[str] = mapped_column(String(20))
+    trades: Mapped[list[ScheduleTrade]] = relationship(
+        back_populates="phase",
+        cascade="all, delete-orphan",
+        order_by="ScheduleTrade.sort_order, ScheduleTrade.id",
+    )
+    budget_links: Mapped[list[SchedulePhaseBudgetLink]] = relationship(
+        back_populates="phase",
+        cascade="all, delete-orphan",
+    )
+
+
+class ScheduleTrade(Base):
+    __tablename__ = "schedule_trades"
+    __table_args__ = _SCHEDULE_DATE_CHECKS
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    phase_id: Mapped[int] = mapped_column(
+        ForeignKey("schedule_phases.id", ondelete="CASCADE"),
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    sort_order: Mapped[int] = mapped_column(default=0)
+    planned_start: Mapped[date]
+    planned_end: Mapped[date]
+    actual_start: Mapped[date | None]
+    actual_end: Mapped[date | None]
+    status: Mapped[str] = mapped_column(String(20))
+    phase: Mapped[SchedulePhase] = relationship(back_populates="trades")
+    budget_links: Mapped[list[ScheduleTradeBudgetLink]] = relationship(
+        back_populates="trade",
+        cascade="all, delete-orphan",
+    )
+
+
+class SchedulePhaseBudgetLink(Base):
+    __tablename__ = "schedule_phase_budget_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "phase_id",
+            "budget_item_id",
+            name="uq_schedule_phase_budget_links_phase_item",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    phase_id: Mapped[int] = mapped_column(
+        ForeignKey("schedule_phases.id", ondelete="CASCADE"),
+    )
+    budget_item_id: Mapped[int] = mapped_column(
+        ForeignKey("budget_items.id", ondelete="CASCADE"),
+    )
+    phase: Mapped[SchedulePhase] = relationship(back_populates="budget_links")
+    budget_item: Mapped[BudgetItem] = relationship(back_populates="schedule_phase_links")
+
+
+class ScheduleTradeBudgetLink(Base):
+    __tablename__ = "schedule_trade_budget_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "trade_id",
+            "budget_item_id",
+            name="uq_schedule_trade_budget_links_trade_item",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    trade_id: Mapped[int] = mapped_column(
+        ForeignKey("schedule_trades.id", ondelete="CASCADE"),
+    )
+    budget_item_id: Mapped[int] = mapped_column(
+        ForeignKey("budget_items.id", ondelete="CASCADE"),
+    )
+    trade: Mapped[ScheduleTrade] = relationship(back_populates="budget_links")
+    budget_item: Mapped[BudgetItem] = relationship(back_populates="schedule_trade_links")
 
 
 class EquipmentItem(Base):

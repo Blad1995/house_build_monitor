@@ -14,6 +14,11 @@ from models import (
     EquipmentStatus,
     Invoice,
     Room,
+    Schedule,
+    ScheduleBudgetRef,
+    SchedulePhase,
+    ScheduleStatus,
+    ScheduleTrade,
     Supplier,
 )
 from models.mortgage import (
@@ -331,6 +336,84 @@ class BudgetItemListResponse(BaseModel):
             items=[BudgetItemResponse.from_view(item) for item in data.items],
             total_planned=data.total_planned,
             total_real=data.total_real,
+        )
+
+
+class ScheduleBudgetRefResponse(BaseModel):
+    budget_item_id: int
+    name: str
+
+    @classmethod
+    def from_ref(cls, ref: ScheduleBudgetRef) -> ScheduleBudgetRefResponse:
+        return cls(
+            budget_item_id=ref.budget_item_id,
+            name=ref.name,
+        )
+
+
+class ScheduleTradeResponse(BaseModel):
+    id: int
+    phase_id: int
+    name: str
+    sort_order: int
+    planned_start: date
+    planned_end: date
+    actual_start: date | None = None
+    actual_end: date | None = None
+    status: ScheduleStatus
+    budget_links: list[ScheduleBudgetRefResponse] = Field(default_factory=list)
+
+    @classmethod
+    def from_trade(cls, trade: ScheduleTrade) -> ScheduleTradeResponse:
+        return cls(
+            id=trade.id,
+            phase_id=trade.phase_id,
+            name=trade.name,
+            sort_order=trade.sort_order,
+            planned_start=trade.planned_start,
+            planned_end=trade.planned_end,
+            actual_start=trade.actual_start,
+            actual_end=trade.actual_end,
+            status=trade.status,
+            budget_links=[ScheduleBudgetRefResponse.from_ref(link) for link in trade.budget_links],
+        )
+
+
+class SchedulePhaseResponse(BaseModel):
+    id: int
+    name: str
+    sort_order: int
+    planned_start: date
+    planned_end: date
+    actual_start: date | None = None
+    actual_end: date | None = None
+    status: ScheduleStatus
+    budget_links: list[ScheduleBudgetRefResponse] = Field(default_factory=list)
+    trades: list[ScheduleTradeResponse] = Field(default_factory=list)
+
+    @classmethod
+    def from_phase(cls, phase: SchedulePhase) -> SchedulePhaseResponse:
+        return cls(
+            id=phase.id,
+            name=phase.name,
+            sort_order=phase.sort_order,
+            planned_start=phase.planned_start,
+            planned_end=phase.planned_end,
+            actual_start=phase.actual_start,
+            actual_end=phase.actual_end,
+            status=phase.status,
+            budget_links=[ScheduleBudgetRefResponse.from_ref(link) for link in phase.budget_links],
+            trades=[ScheduleTradeResponse.from_trade(trade) for trade in phase.trades],
+        )
+
+
+class ScheduleResponse(BaseModel):
+    phases: list[SchedulePhaseResponse] = Field(default_factory=list)
+
+    @classmethod
+    def from_schedule(cls, schedule: Schedule) -> ScheduleResponse:
+        return cls(
+            phases=[SchedulePhaseResponse.from_phase(phase) for phase in schedule.phases],
         )
 
 

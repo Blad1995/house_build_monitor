@@ -32,6 +32,17 @@ from .mortgage import (
     NewMortgage,
     NewMortgagePayment,
 )
+from .schedule import (
+    NewSchedulePhase,
+    NewScheduleTrade,
+    Schedule,
+    ScheduleBudgetRef,
+    SchedulePhase,
+    SchedulePhaseUpdate,
+    ScheduleStatus,
+    ScheduleTrade,
+    ScheduleTradeUpdate,
+)
 from .supplier import NewSupplier, Supplier, SupplierUpdate
 from .user import User
 
@@ -63,6 +74,15 @@ __all__ = [
     "NewMortgagePayment",
     "NewSupplier",
     "Room",
+    "NewSchedulePhase",
+    "NewScheduleTrade",
+    "Schedule",
+    "ScheduleBudgetRef",
+    "SchedulePhase",
+    "SchedulePhaseUpdate",
+    "ScheduleStatus",
+    "ScheduleTrade",
+    "ScheduleTradeUpdate",
     "Supplier",
     "SupplierUpdate",
     "User",

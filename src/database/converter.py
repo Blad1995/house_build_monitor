@@ -19,6 +19,7 @@ from models.mortgage import (
     MortgagePaymentMark,
     MortgageRatePeriod,
 )
+from models.schedule import ScheduleBudgetRef, SchedulePhase, ScheduleStatus, ScheduleTrade
 
 
 def user_from_row(row: db.User) -> User:
@@ -158,6 +159,49 @@ def payment_mark_to_domain(row: db.MortgagePayment) -> MortgagePaymentMark:
         mortgage_id=row.mortgage_id,
         period_date=row.period_date,
         paid_on=row.paid_on,
+    )
+
+
+def _schedule_budget_ref_from_budget_row(row: db.BudgetItem) -> ScheduleBudgetRef:
+    return ScheduleBudgetRef(
+        budget_item_id=row.id,
+        name=row.name,
+    )
+
+
+def schedule_trade_from_row(row: db.ScheduleTrade) -> ScheduleTrade:
+    budget_refs = [
+        _schedule_budget_ref_from_budget_row(link.budget_item) for link in row.budget_links
+    ]
+    return ScheduleTrade(
+        id=row.id,
+        phase_id=row.phase_id,
+        name=row.name,
+        sort_order=row.sort_order,
+        planned_start=row.planned_start,
+        planned_end=row.planned_end,
+        actual_start=row.actual_start,
+        actual_end=row.actual_end,
+        status=ScheduleStatus(row.status),
+        budget_links=budget_refs,
+    )
+
+
+def schedule_phase_from_row(row: db.SchedulePhase) -> SchedulePhase:
+    phase_budget_refs = [
+        _schedule_budget_ref_from_budget_row(link.budget_item) for link in row.budget_links
+    ]
+    return SchedulePhase(
+        id=row.id,
+        name=row.name,
+        sort_order=row.sort_order,
+        planned_start=row.planned_start,
+        planned_end=row.planned_end,
+        actual_start=row.actual_start,
+        actual_end=row.actual_end,
+        status=ScheduleStatus(row.status),
+        budget_links=phase_budget_refs,
+        trades=[schedule_trade_from_row(trade) for trade in row.trades],
     )
 
 
