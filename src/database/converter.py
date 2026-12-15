@@ -2,7 +2,17 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm.exc import DetachedInstanceError
 
 from database import models as db
-from models import EquipmentItem, EquipmentStatus, Invoice, InvoiceLine, Room, Supplier, User
+from models import (
+    BudgetItem,
+    BudgetItemLink,
+    EquipmentItem,
+    EquipmentStatus,
+    Invoice,
+    InvoiceLine,
+    Room,
+    Supplier,
+    User,
+)
 from models.mortgage import (
     Mortgage,
     MortgageDrawdown,
@@ -39,6 +49,47 @@ def supplier_to_domain(row: db.Supplier) -> Supplier:
         telephone=row.telephone,
         website=row.website,
         bank_account_number=row.bank_account_number,
+    )
+
+
+def budget_item_link_to_domain(row: db.BudgetItemLink) -> BudgetItemLink:
+    invoice = row.invoice
+    if row.invoice_line_id is not None:
+        line = row.invoice_line
+        if line is None:
+            raise ValueError(
+                f"budget link {row.id} points at missing invoice line {row.invoice_line_id}"
+            )
+        return BudgetItemLink(
+            id=row.id,
+            budget_item_id=row.budget_item_id,
+            invoice_id=row.invoice_id,
+            invoice_line_id=row.invoice_line_id,
+            invoice_name=invoice.name,
+            line_label=line.label,
+            net=line.price_without_vat,
+            vat_rate_percent=invoice.vat_rate_percent,
+        )
+    return BudgetItemLink(
+        id=row.id,
+        budget_item_id=row.budget_item_id,
+        invoice_id=row.invoice_id,
+        invoice_line_id=None,
+        invoice_name=invoice.name,
+        line_label=None,
+        net=invoice.price_without_vat,
+        vat_rate_percent=invoice.vat_rate_percent,
+    )
+
+
+def budget_item_to_domain(row: db.BudgetItem) -> BudgetItem:
+    return BudgetItem(
+        id=row.id,
+        name=row.name,
+        category=row.category,
+        note=row.note,
+        planned_price=row.planned_price,
+        links=[budget_item_link_to_domain(link) for link in row.links],
     )
 
 

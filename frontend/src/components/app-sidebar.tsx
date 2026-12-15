@@ -6,6 +6,7 @@ import {
   FileTextIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
+  WalletIcon,
   LogOutIcon,
   SofaIcon,
   TruckIcon,
@@ -114,6 +115,18 @@ export function AppSidebar() {
                 >
                   <LandmarkIcon />
                   <span>Mortgages</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/budget" />}
+                  isActive={
+                    pathname === "/budget" || pathname.startsWith("/budget/")
+                  }
+                  tooltip="Budget"
+                >
+                  <WalletIcon />
+                  <span>Budget</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

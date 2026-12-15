@@ -14,6 +14,14 @@ def quantize_interest_rate(value: Decimal) -> Decimal:
     return value.quantize(_RATE_QUANT, rounding=ROUND_HALF_UP)
 
 
+def drawn_percent(*, drawn_amount: Decimal, contract_principal: Decimal) -> Decimal:
+    """Return how much of the contract principal is drawn, as a percent."""
+    if contract_principal == 0:
+        return Decimal("0.000")
+    raw = (drawn_amount / contract_principal) * Decimal(100)
+    return quantize_interest_rate(raw)
+
+
 def schedule_due_date(start_date: date, months_after_start: int) -> date:
     """Return the schedule due date a number of monthly steps from ``start_date``."""
     year = start_date.year
@@ -304,6 +312,7 @@ class ScheduleRow(BaseModel):
 
 class MortgageSummary(BaseModel):
     drawn_amount: Decimal
+    drawn_percent: Decimal
     undrawn_amount: Decimal
     interest_paid: Decimal
     principal_paid: Decimal

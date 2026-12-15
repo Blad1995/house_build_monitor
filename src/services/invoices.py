@@ -34,6 +34,10 @@ class InvoiceNetDerivedError(Exception):
     """Caller set invoice net while line items still define the total."""
 
 
+class InvoiceBudgetHeaderLinkedError(Exception):
+    """A whole-invoice budget link exists, so the first line cannot be added."""
+
+
 def invoice_paid_status(invoice: Invoice) -> Literal["unpaid", "partial", "paid"]:
     gross = price_with_vat(invoice.price_without_vat, invoice.vat_rate_percent)
     if invoice.paid_amount >= gross:
@@ -349,10 +353,22 @@ async def add_line(session: AsyncSession, invoice_id: int, data: NewInvoiceLine)
     ------
     InvoiceNotFoundError
         If no invoice exists for the id.
+    InvoiceBudgetHeaderLinkedError
+        If a whole-invoice budget link exists for this invoice.
 
     """
     log = logger.bind(invoice_id=invoice_id)
     row = await _get_invoice_row(session, invoice_id)
+    header_link_id = await session.scalar(
+        select(db.BudgetItemLink.id).where(
+            db.BudgetItemLink.invoice_id == invoice_id,
+            db.BudgetItemLink.invoice_line_id.is_(None),
+        )
+    )
+    if header_link_id is not None:
+        raise InvoiceBudgetHeaderLinkedError(
+            "cannot add a line while a whole-invoice budget link exists"
+        )
     row.lines.append(
         db.InvoiceLine(
             label=data.label,
