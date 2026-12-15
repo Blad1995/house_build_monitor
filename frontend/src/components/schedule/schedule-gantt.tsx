@@ -4,6 +4,7 @@ import * as React from "react";
 import { useTheme } from "next-themes";
 import {
   Timeline,
+  type GanttRow,
   type GanttTask,
   type GanttZoom,
 } from "frappe-gantt/timeline";
@@ -44,9 +45,9 @@ function buildTasks(phases: SchedulePhase[]): GanttTask[] {
   return tasks;
 }
 
-function buildRows(phases: SchedulePhase[], tasks: GanttTask[]) {
+function buildRows(phases: SchedulePhase[], tasks: GanttTask[]): GanttRow[] {
   const taskById = new Map(tasks.map((task) => [task.id, task]));
-  const rows: unknown[] = [];
+  const rows: GanttRow[] = [];
   for (const phase of phases) {
     rows.push({
       type: "group",
@@ -89,6 +90,31 @@ const DARK_GANTT_VARS: Record<string, string> = {
   "--surface-gray-5": "#4a534e",
   "--outline-gray-3": "#4a534e",
   "--outline-gray-4": "#5c6660",
+  "--ink-blue-6": "#8ec5f7",
+  "--surface-blue-3": "#243e5c",
+  "--surface-blue-4": "#1d4f86",
+  "--surface-blue-5": "#2f6fad",
+  "--surface-blue-7": "#7eb6ef",
+  "--outline-blue-5": "#5aa7e8",
+  "--ink-green-6": "#8ee0c0",
+  "--surface-green-3": "#1e4634",
+  "--surface-green-4": "#1f6b45",
+  "--surface-green-5": "#2d8a5a",
+  "--surface-green-7": "#7ddeb4",
+  "--outline-green-5": "#4cba86",
+  "--ink-amber-9": "#f0c56e",
+  "--surface-amber-2": "#3a3018",
+  "--surface-amber-4": "#6b4e12",
+  "--surface-amber-5": "#8a6418",
+  "--surface-amber-7": "#e0b15a",
+  "--outline-amber-5": "#d39a32",
+  "--outline-amber-6": "#e0b15a",
+  "--ink-red-5": "#f0a0a0",
+  "--ink-red-7": "#f0b4b4",
+  "--surface-red-4": "#6e2a2a",
+  "--surface-red-5": "#8f3838",
+  "--surface-red-7": "#f09090",
+  "--outline-red-5": "#e06060",
 };
 
 type ScheduleGanttProps = {

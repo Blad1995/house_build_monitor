@@ -20,11 +20,11 @@ from services.budgets import BudgetItemNotFoundError
 
 
 class SchedulePhaseNotFoundError(Exception):
-    """The requested schedule phase id does not exist in the database."""
+    """The schedule phase is missing, or that phase has no link to the budget item."""
 
 
 class ScheduleTradeNotFoundError(Exception):
-    """The requested schedule trade id does not exist in the database."""
+    """The schedule trade is missing, or that trade has no link to the budget item."""
 
 
 class ScheduleDateOrderError(Exception):
@@ -52,6 +52,27 @@ def _schedule_trade_query():
             db.ScheduleTradeBudgetLink.budget_item
         ),
     )
+
+
+def _apply_schedule_field_update(
+    row: db.SchedulePhase | db.ScheduleTrade,
+    data: SchedulePhaseUpdate | ScheduleTradeUpdate,
+) -> None:
+    fields_set = data.model_fields_set
+    if "name" in fields_set and data.name is not None:
+        row.name = data.name
+    if "sort_order" in fields_set and data.sort_order is not None:
+        row.sort_order = data.sort_order
+    if "planned_start" in fields_set and data.planned_start is not None:
+        row.planned_start = data.planned_start
+    if "planned_end" in fields_set and data.planned_end is not None:
+        row.planned_end = data.planned_end
+    if "actual_start" in fields_set:
+        row.actual_start = data.actual_start
+    if "actual_end" in fields_set:
+        row.actual_end = data.actual_end
+    if "status" in fields_set and data.status is not None:
+        row.status = data.status.value
 
 
 def _check_row_date_order(row: db.SchedulePhase | db.ScheduleTrade) -> None:
@@ -145,28 +166,11 @@ async def update_schedule_phase(
     """Apply partial changes to an existing schedule phase."""
     log = logger.bind(phase_id=phase_id)
     row = await _get_schedule_phase_row(session, phase_id)
-    fields_set = data.model_fields_set
-
-    if "name" in fields_set and data.name is not None:
-        row.name = data.name
-    if "sort_order" in fields_set and data.sort_order is not None:
-        row.sort_order = data.sort_order
-    if "planned_start" in fields_set and data.planned_start is not None:
-        row.planned_start = data.planned_start
-    if "planned_end" in fields_set and data.planned_end is not None:
-        row.planned_end = data.planned_end
-    if "actual_start" in fields_set:
-        row.actual_start = data.actual_start
-    if "actual_end" in fields_set:
-        row.actual_end = data.actual_end
-    if "status" in fields_set and data.status is not None:
-        row.status = data.status.value
-
+    _apply_schedule_field_update(row=row, data=data)
     _check_row_date_order(row)
     await session.flush()
-    loaded = await _get_schedule_phase_row(session, phase_id)
     log.info("update_schedule_phase.updated")
-    return schedule_phase_from_row(loaded)
+    return schedule_phase_from_row(row)
 
 
 async def delete_schedule_phase(session: AsyncSession, phase_id: int) -> None:
@@ -220,28 +224,11 @@ async def update_schedule_trade(
     """Apply partial changes to an existing schedule trade."""
     log = logger.bind(trade_id=trade_id)
     row = await _get_schedule_trade_row(session, trade_id)
-    fields_set = data.model_fields_set
-
-    if "name" in fields_set and data.name is not None:
-        row.name = data.name
-    if "sort_order" in fields_set and data.sort_order is not None:
-        row.sort_order = data.sort_order
-    if "planned_start" in fields_set and data.planned_start is not None:
-        row.planned_start = data.planned_start
-    if "planned_end" in fields_set and data.planned_end is not None:
-        row.planned_end = data.planned_end
-    if "actual_start" in fields_set:
-        row.actual_start = data.actual_start
-    if "actual_end" in fields_set:
-        row.actual_end = data.actual_end
-    if "status" in fields_set and data.status is not None:
-        row.status = data.status.value
-
+    _apply_schedule_field_update(row=row, data=data)
     _check_row_date_order(row)
     await session.flush()
-    loaded = await _get_schedule_trade_row(session, trade_id)
     log.info("update_schedule_trade.updated")
-    return schedule_trade_from_row(loaded)
+    return schedule_trade_from_row(row)
 
 
 async def delete_schedule_trade(session: AsyncSession, trade_id: int) -> None:
@@ -272,6 +259,7 @@ async def link_schedule_phase_budget(
     )
     session.add(link_row)
     await session.flush()
+    session.expire(phase_row, ["budget_links"])
     loaded = await _get_schedule_phase_row(session, phase_id)
     log.info("link_schedule_phase_budget.linked")
     return schedule_phase_from_row(loaded)
@@ -295,6 +283,7 @@ async def unlink_schedule_phase_budget(
         )
     await session.delete(link_row)
     await session.flush()
+    session.expire(phase_row, ["budget_links"])
     loaded = await _get_schedule_phase_row(session, phase_id)
     log.info("unlink_schedule_phase_budget.unlinked")
     return schedule_phase_from_row(loaded)
@@ -319,6 +308,7 @@ async def link_schedule_trade_budget(
     )
     session.add(link_row)
     await session.flush()
+    session.expire(trade_row, ["budget_links"])
     loaded = await _get_schedule_trade_row(session, trade_id)
     log.info("link_schedule_trade_budget.linked")
     return schedule_trade_from_row(loaded)
@@ -342,6 +332,7 @@ async def unlink_schedule_trade_budget(
         )
     await session.delete(link_row)
     await session.flush()
+    session.expire(trade_row, ["budget_links"])
     loaded = await _get_schedule_trade_row(session, trade_id)
     log.info("unlink_schedule_trade_budget.unlinked")
     return schedule_trade_from_row(loaded)

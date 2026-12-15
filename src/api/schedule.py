@@ -71,10 +71,12 @@ def _raise_schedule_budget_link_error(exc: Exception, log: Any, *, event_prefix:
         log.warning(f"{event_prefix}.budget_item_not_found")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if isinstance(exc, SchedulePhaseNotFoundError):
-        log.warning(f"{event_prefix}.phase_not_found")
+        event = "budget_link_not_found" if str(exc).startswith("budget link") else "phase_not_found"
+        log.warning(f"{event_prefix}.{event}")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if isinstance(exc, ScheduleTradeNotFoundError):
-        log.warning(f"{event_prefix}.trade_not_found")
+        event = "budget_link_not_found" if str(exc).startswith("budget link") else "trade_not_found"
+        log.warning(f"{event_prefix}.{event}")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if isinstance(exc, ScheduleBudgetLinkExistsError):
         log.warning(f"{event_prefix}.already_linked")
@@ -97,14 +99,7 @@ async def post_schedule_phase(
     session: Annotated[AsyncSession, Depends(get_db_transaction)],
 ) -> SchedulePhaseResponse:
     """Create a new schedule phase."""
-    try:
-        saved = await create_schedule_phase(session, data)
-    except ScheduleDateOrderError as exc:
-        logger.warning("create_schedule_phase.date_order")
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
-        ) from exc
+    saved = await create_schedule_phase(session, data)
     return SchedulePhaseResponse.from_phase(saved)
 
 
@@ -158,12 +153,6 @@ async def post_schedule_trade(
         saved = await create_schedule_trade(session, phase_id, data)
     except SchedulePhaseNotFoundError as exc:
         _raise_schedule_phase_error(exc, log, event_prefix="create_schedule_trade")
-    except ScheduleDateOrderError as exc:
-        log.warning("create_schedule_trade.date_order")
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
-        ) from exc
     return ScheduleTradeResponse.from_trade(saved)
 
 

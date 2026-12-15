@@ -13,6 +13,22 @@ declare module "frappe-gantt/timeline" {
 
   export type GanttZoom = "Hour" | "Day" | "Week" | "Month";
 
+  export type GanttGroupRow = {
+    type: "group";
+    key: string;
+    open: boolean;
+    label_html: string;
+    span: { start: string; end: string };
+  };
+
+  export type GanttTaskRow = {
+    type: "task";
+    task: GanttTask;
+    group: string;
+  };
+
+  export type GanttRow = GanttGroupRow | GanttTaskRow;
+
   export class Timeline {
     constructor(opts: {
       parent: HTMLElement;
@@ -21,7 +37,7 @@ declare module "frappe-gantt/timeline" {
       column_label?: string;
       week_start?: number;
       show_links?: boolean;
-      get_rows?: () => unknown[];
+      get_rows?: () => GanttRow[];
       get_empty?: () => string;
       on_select?: (task: GanttTask) => void;
     });

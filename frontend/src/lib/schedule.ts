@@ -37,17 +37,7 @@ export type Schedule = {
   phases: SchedulePhase[];
 };
 
-export type NewSchedulePhaseBody = {
-  name: string;
-  planned_start: string;
-  planned_end: string;
-  status?: ScheduleStatus;
-  sort_order?: number;
-  actual_start?: string | null;
-  actual_end?: string | null;
-};
-
-export type NewScheduleTradeBody = {
+export type ScheduleWriteBody = {
   name: string;
   planned_start: string;
   planned_end: string;
@@ -108,37 +98,18 @@ export function emptyScheduleDraft(): ScheduleFormDraft {
   };
 }
 
-export function scheduleDraftFromPhase(
-  phase: SchedulePhase,
+export function scheduleDraftFromRow(
+  row: SchedulePhase | ScheduleTrade,
 ): ScheduleFormDraft {
   return {
-    name: phase.name,
-    planned_start: phase.planned_start,
-    planned_end: phase.planned_end,
-    actual_start: phase.actual_start ?? "",
-    actual_end: phase.actual_end ?? "",
-    status: phase.status,
-    sort_order: String(phase.sort_order),
-    budgetItemIds: new Set(
-      phase.budget_links.map((link) => link.budget_item_id),
-    ),
-  };
-}
-
-export function scheduleDraftFromTrade(
-  trade: ScheduleTrade,
-): ScheduleFormDraft {
-  return {
-    name: trade.name,
-    planned_start: trade.planned_start,
-    planned_end: trade.planned_end,
-    actual_start: trade.actual_start ?? "",
-    actual_end: trade.actual_end ?? "",
-    status: trade.status,
-    sort_order: String(trade.sort_order),
-    budgetItemIds: new Set(
-      trade.budget_links.map((link) => link.budget_item_id),
-    ),
+    name: row.name,
+    planned_start: row.planned_start,
+    planned_end: row.planned_end,
+    actual_start: row.actual_start ?? "",
+    actual_end: row.actual_end ?? "",
+    status: row.status,
+    sort_order: String(row.sort_order),
+    budgetItemIds: new Set(row.budget_links.map((link) => link.budget_item_id)),
   };
 }
 
@@ -198,29 +169,11 @@ export function validateScheduleDraft(
   return errors;
 }
 
-export function buildNewPhaseBody(
+export function buildScheduleWriteBody(
   draft: ScheduleFormDraft,
-): NewSchedulePhaseBody {
+): ScheduleWriteBody {
   const sortOrder = optionalSortOrder(draft.sort_order);
-  const body: NewSchedulePhaseBody = {
-    name: draft.name.trim(),
-    planned_start: draft.planned_start,
-    planned_end: draft.planned_end,
-    status: draft.status,
-    actual_start: optionalIsoDate(draft.actual_start),
-    actual_end: optionalIsoDate(draft.actual_end),
-  };
-  if (sortOrder !== undefined) {
-    body.sort_order = sortOrder;
-  }
-  return body;
-}
-
-export function buildNewTradeBody(
-  draft: ScheduleFormDraft,
-): NewScheduleTradeBody {
-  const sortOrder = optionalSortOrder(draft.sort_order);
-  const body: NewScheduleTradeBody = {
+  const body: ScheduleWriteBody = {
     name: draft.name.trim(),
     planned_start: draft.planned_start,
     planned_end: draft.planned_end,
@@ -274,7 +227,7 @@ export async function getSchedule(): Promise<Schedule> {
 }
 
 export async function createSchedulePhase(
-  body: NewSchedulePhaseBody,
+  body: ScheduleWriteBody,
 ): Promise<SchedulePhase> {
   return apiSend<SchedulePhase>("POST", "/schedule/phases", body);
 }
@@ -292,7 +245,7 @@ export async function deleteSchedulePhase(phaseId: number): Promise<void> {
 
 export async function createScheduleTrade(
   phaseId: number,
-  body: NewScheduleTradeBody,
+  body: ScheduleWriteBody,
 ): Promise<ScheduleTrade> {
   return apiSend<ScheduleTrade>(
     "POST",
@@ -364,38 +317,21 @@ export async function unlinkTradeBudget(
   return trade;
 }
 
-export async function syncPhaseBudgetLinks(
-  phaseId: number,
+export async function syncBudgetLinks(
   existing: ScheduleBudgetRef[],
   selected: Set<number>,
+  link: (budgetItemId: number) => Promise<SchedulePhase | ScheduleTrade>,
+  unlink: (budgetItemId: number) => Promise<SchedulePhase | ScheduleTrade>,
 ): Promise<void> {
-  const existingIds = new Set(existing.map((link) => link.budget_item_id));
+  const existingIds = new Set(existing.map((item) => item.budget_item_id));
   for (const id of selected) {
     if (!existingIds.has(id)) {
-      await linkPhaseBudget(phaseId, id);
+      await link(id);
     }
   }
-  for (const link of existing) {
-    if (!selected.has(link.budget_item_id)) {
-      await unlinkPhaseBudget(phaseId, link.budget_item_id);
-    }
-  }
-}
-
-export async function syncTradeBudgetLinks(
-  tradeId: number,
-  existing: ScheduleBudgetRef[],
-  selected: Set<number>,
-): Promise<void> {
-  const existingIds = new Set(existing.map((link) => link.budget_item_id));
-  for (const id of selected) {
-    if (!existingIds.has(id)) {
-      await linkTradeBudget(tradeId, id);
-    }
-  }
-  for (const link of existing) {
-    if (!selected.has(link.budget_item_id)) {
-      await unlinkTradeBudget(tradeId, link.budget_item_id);
+  for (const item of existing) {
+    if (!selected.has(item.budget_item_id)) {
+      await unlink(item.budget_item_id);
     }
   }
 }

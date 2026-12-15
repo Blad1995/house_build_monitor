@@ -208,12 +208,24 @@ async def test_link_budget_to_phase_and_trade_names_on_get_schedule(client: Asyn
         json={"budget_item_id": phase_budget["id"]},
     )
     assert link_phase.status_code == 200
+    phase_body = link_phase.json()
+    assert len(phase_body["budget_links"]) == 1
+    assert phase_body["budget_links"][0] == {
+        "budget_item_id": phase_budget["id"],
+        "name": "Envelope budget",
+    }
 
     link_trade = await client.post(
         f"/schedule/trades/{trade['id']}/budget-links",
         json={"budget_item_id": trade_budget["id"]},
     )
     assert link_trade.status_code == 200
+    trade_body = link_trade.json()
+    assert len(trade_body["budget_links"]) == 1
+    assert trade_body["budget_links"][0] == {
+        "budget_item_id": trade_budget["id"],
+        "name": "Windows budget",
+    }
 
     listed = await client.get("/schedule")
     assert listed.status_code == 200
@@ -223,6 +235,79 @@ async def test_link_budget_to_phase_and_trade_names_on_get_schedule(client: Asyn
     assert loaded["budget_links"][0]["name"] == "Envelope budget"
     assert len(loaded["trades"]) == 1
     assert loaded["trades"][0]["budget_links"][0]["name"] == "Windows budget"
+
+
+async def test_unlink_budget_from_phase_returns_empty_budget_links(
+    client: AsyncClient,
+) -> None:
+    phase = await _create_phase(client, name="Phase to unlink")
+    budget_item = await _create_budget_item(client, name="Linked budget")
+
+    linked = await client.post(
+        f"/schedule/phases/{phase['id']}/budget-links",
+        json={"budget_item_id": budget_item["id"]},
+    )
+    assert linked.status_code == 200
+    assert len(linked.json()["budget_links"]) == 1
+
+    unlinked = await client.delete(
+        f"/schedule/phases/{phase['id']}/budget-links/{budget_item['id']}",
+    )
+    assert unlinked.status_code == 200
+    assert unlinked.json()["budget_links"] == []
+
+
+async def test_unlink_budget_from_trade_returns_empty_budget_links(
+    client: AsyncClient,
+) -> None:
+    phase = await _create_phase(client)
+    trade = await _create_trade(client, phase["id"], name="Trade to unlink")
+    budget_item = await _create_budget_item(client, name="Trade linked budget")
+
+    linked = await client.post(
+        f"/schedule/trades/{trade['id']}/budget-links",
+        json={"budget_item_id": budget_item["id"]},
+    )
+    assert linked.status_code == 200
+    assert len(linked.json()["budget_links"]) == 1
+
+    unlinked = await client.delete(
+        f"/schedule/trades/{trade['id']}/budget-links/{budget_item['id']}",
+    )
+    assert unlinked.status_code == 200
+    assert unlinked.json()["budget_links"] == []
+
+
+async def test_delete_phase_budget_link_never_created_returns_404_phase_remains(
+    client: AsyncClient,
+) -> None:
+    phase = await _create_phase(client, name="Survives missing unlink")
+    budget_item = await _create_budget_item(client, name="Never linked to phase")
+
+    response = await client.delete(
+        f"/schedule/phases/{phase['id']}/budget-links/{budget_item['id']}",
+    )
+    assert response.status_code == 404
+
+    listed = await client.get("/schedule")
+    assert listed.status_code == 200
+    loaded = _phase_from_schedule(listed.json(), phase["id"])
+    assert loaded is not None
+    assert loaded["name"] == "Survives missing unlink"
+    assert loaded["budget_links"] == []
+
+
+async def test_delete_trade_budget_link_never_created_returns_404(
+    client: AsyncClient,
+) -> None:
+    phase = await _create_phase(client)
+    trade = await _create_trade(client, phase["id"], name="Keeps trade")
+    budget_item = await _create_budget_item(client, name="Never linked to trade")
+
+    response = await client.delete(
+        f"/schedule/trades/{trade['id']}/budget-links/{budget_item['id']}",
+    )
+    assert response.status_code == 404
 
 
 async def test_duplicate_budget_link_returns_409(client: AsyncClient) -> None:
