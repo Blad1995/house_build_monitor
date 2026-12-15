@@ -51,6 +51,8 @@ def _budget_items_query():
     return select(db.BudgetItem).options(
         selectinload(db.BudgetItem.links).selectinload(db.BudgetItemLink.invoice),
         selectinload(db.BudgetItem.links).selectinload(db.BudgetItemLink.invoice_line),
+        selectinload(db.BudgetItem.schedule_phase_links),
+        selectinload(db.BudgetItem.schedule_trade_links),
     )
 
 
