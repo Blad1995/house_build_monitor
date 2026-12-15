@@ -1,5 +1,14 @@
 import { apiDelete, apiGet, apiSend } from "@/lib/api";
-import { addAmounts, formatCzk } from "@/lib/money";
+import { formatIsoDate } from "@/lib/locale";
+import {
+  addAmounts,
+  formatCzk,
+  formatMoneyForInput,
+  formatRateForInput,
+  parseMoneyInput,
+  parseRateInput,
+  toCents,
+} from "@/lib/money";
 
 export type MortgageSummary = {
   drawn_amount: string;
@@ -170,9 +179,6 @@ export type RatePeriodFormDraft = {
 
 export type RatePeriodFormField = keyof RatePeriodFormDraft;
 
-const MONEY = /^\d+(\.\d{1,2})?$/;
-const RATE = /^\d+(\.\d{1,3})?$/;
-
 export function emptyMortgageDraft(): MortgageFormDraft {
   return {
     name: "",
@@ -197,7 +203,7 @@ export function emptyDrawdownDraft(): DrawdownFormDraft {
 export function drawdownDraftFromItem(item: Drawdown): DrawdownFormDraft {
   return {
     drawn_on: item.drawn_on,
-    amount: item.amount,
+    amount: formatMoneyForInput(item.amount),
     note: item.note ?? "",
   };
 }
@@ -215,10 +221,8 @@ export function ratePeriodDraftFromItem(item: RatePeriod): RatePeriodFormDraft {
   return {
     effective_from: item.effective_from,
     effective_until: item.effective_until,
-    annual_interest_percent: interestPercentInputValue(
-      item.annual_interest_percent,
-    ),
-    fixed_monthly_payment: item.fixed_monthly_payment,
+    annual_interest_percent: formatRateForInput(item.annual_interest_percent),
+    fixed_monthly_payment: formatMoneyForInput(item.fixed_monthly_payment),
   };
 }
 
@@ -249,16 +253,15 @@ export function validateMortgageDraft(
   const principal = draft.contract_principal.trim();
   if (principal === "") {
     errors.contract_principal = "Contract principal is required.";
-  } else if (!MONEY.test(principal)) {
-    errors.contract_principal =
-      "Enter a valid amount (e.g. 1000000 or 1000000.50).";
+  } else if (parseMoneyInput(principal) === null) {
+    errors.contract_principal = "Enter a valid amount.";
   }
 
   const rate = draft.annual_interest_percent.trim();
   if (rate === "") {
     errors.annual_interest_percent = "Annual interest is required.";
-  } else if (!RATE.test(rate)) {
-    errors.annual_interest_percent = "Enter a valid rate (e.g. 4.89 or 6).";
+  } else if (parseRateInput(rate) === null) {
+    errors.annual_interest_percent = "Enter a valid rate.";
   }
 
   if (draft.start_date === "") {
@@ -320,16 +323,11 @@ export function isMortgageDraftEmpty(draft: MortgageFormDraft): boolean {
 }
 
 export function formatInterestPercent(value: string): string {
-  const [whole, frac = ""] = value.trim().split(".");
-  const stripped = frac.replace(/0+$/, "");
-  if (stripped === "") {
-    return `${whole}%`;
-  }
-  return `${whole}.${stripped}%`;
+  return `${formatRateForInput(value)}%`;
 }
 
 export function interestPercentInputValue(value: string): string {
-  return formatInterestPercent(value).replace("%", "");
+  return formatRateForInput(value);
 }
 
 export function mortgageDraftFromDetail(
@@ -338,10 +336,8 @@ export function mortgageDraftFromDetail(
   return {
     name: item.name,
     lender: item.lender,
-    contract_principal: item.contract_principal,
-    annual_interest_percent: interestPercentInputValue(
-      item.annual_interest_percent,
-    ),
+    contract_principal: formatMoneyForInput(item.contract_principal),
+    annual_interest_percent: formatRateForInput(item.annual_interest_percent),
     start_date: item.start_date,
     repayment_start_date: item.repayment_start_date,
     term_months: String(item.term_months),
@@ -350,8 +346,10 @@ export function mortgageDraftFromDetail(
 }
 
 function interestRatesEqual(stored: string, edited: string): boolean {
+  const editedRate = parseRateInput(edited.trim());
+  const storedRate = parseRateInput(stored);
   return (
-    interestPercentInputValue(stored) === interestPercentInputValue(edited)
+    editedRate !== null && storedRate !== null && editedRate === storedRate
   );
 }
 
@@ -396,11 +394,13 @@ export function buildMortgagePatch(
 export function buildNewMortgageBody(
   draft: MortgageFormDraft,
 ): NewMortgageBody {
+  const principal = parseMoneyInput(draft.contract_principal.trim());
+  const rate = parseRateInput(draft.annual_interest_percent.trim());
   return {
     name: draft.name.trim(),
     lender: draft.lender.trim(),
-    contract_principal: draft.contract_principal.trim(),
-    annual_interest_percent: draft.annual_interest_percent.trim(),
+    contract_principal: principal ?? draft.contract_principal.trim(),
+    annual_interest_percent: rate ?? draft.annual_interest_percent.trim(),
     start_date: draft.start_date,
     repayment_start_date: draft.repayment_start_date,
     term_months: Number(draft.term_months.trim()),
@@ -418,8 +418,8 @@ export function validateDrawdownDraft(
   const amount = draft.amount.trim();
   if (amount === "") {
     errors.amount = "Amount is required.";
-  } else if (!MONEY.test(amount)) {
-    errors.amount = "Enter a valid amount (e.g. 100 or 100.50).";
+  } else if (parseMoneyInput(amount) === null) {
+    errors.amount = "Enter a valid amount.";
   }
   if (draft.note.trim().length > 2000) {
     errors.note = "Note must be at most 2000 characters.";
@@ -430,9 +430,10 @@ export function validateDrawdownDraft(
 export function buildNewDrawdownBody(
   draft: DrawdownFormDraft,
 ): NewDrawdownBody {
+  const amount = parseMoneyInput(draft.amount.trim());
   return {
     drawn_on: draft.drawn_on,
-    amount: draft.amount.trim(),
+    amount: amount ?? draft.amount.trim(),
     note: optionalNote(draft.note),
   };
 }
@@ -458,17 +459,20 @@ export function validateRatePeriodDraft(
   const rate = draft.annual_interest_percent.trim();
   if (rate === "") {
     errors.annual_interest_percent = "Annual interest is required.";
-  } else if (!RATE.test(rate)) {
-    errors.annual_interest_percent = "Enter a valid rate (e.g. 3.74 or 6).";
+  } else if (parseRateInput(rate) === null) {
+    errors.annual_interest_percent = "Enter a valid rate.";
   }
   const payment = draft.fixed_monthly_payment.trim();
   if (payment === "") {
     errors.fixed_monthly_payment = "Monthly payment is required.";
-  } else if (!MONEY.test(payment)) {
-    errors.fixed_monthly_payment =
-      "Enter a valid amount (e.g. 21872 or 21872.00).";
-  } else if (payment === "0" || payment === "0.0" || payment === "0.00") {
-    errors.fixed_monthly_payment = "Monthly payment must be greater than zero.";
+  } else {
+    const parsedPayment = parseMoneyInput(payment);
+    if (parsedPayment === null) {
+      errors.fixed_monthly_payment = "Enter a valid amount.";
+    } else if (toCents(parsedPayment) === BigInt(0)) {
+      errors.fixed_monthly_payment =
+        "Monthly payment must be greater than zero.";
+    }
   }
   return errors;
 }
@@ -476,11 +480,13 @@ export function validateRatePeriodDraft(
 export function buildNewRatePeriodBody(
   draft: RatePeriodFormDraft,
 ): NewRatePeriodBody {
+  const rate = parseRateInput(draft.annual_interest_percent.trim());
+  const payment = parseMoneyInput(draft.fixed_monthly_payment.trim());
   return {
     effective_from: draft.effective_from,
     effective_until: draft.effective_until,
-    annual_interest_percent: draft.annual_interest_percent.trim(),
-    fixed_monthly_payment: draft.fixed_monthly_payment.trim(),
+    annual_interest_percent: rate ?? draft.annual_interest_percent.trim(),
+    fixed_monthly_payment: payment ?? draft.fixed_monthly_payment.trim(),
   };
 }
 
@@ -547,7 +553,7 @@ export function buildDrawdownPatch(
 }
 
 export function formatMortgageDate(date: string): string {
-  return new Date(`${date}T12:00:00`).toLocaleDateString();
+  return formatIsoDate(date);
 }
 
 const PAID_TOTAL_FIELDS = [

@@ -61,9 +61,13 @@ import {
   type DrawdownFormField,
   type MortgageDetail,
 } from "@/lib/mortgages";
-import { addAmounts, formatCzk, subtractAmounts } from "@/lib/money";
-
-const DRAWDOWN_MONEY = /^\d+(\.\d{1,2})?$/;
+import {
+  addAmounts,
+  compareAmounts,
+  formatCzk,
+  parseMoneyInput,
+  subtractAmounts,
+} from "@/lib/money";
 
 type MortgageDrawdownsSectionProps = {
   mortgageId: number;
@@ -139,12 +143,13 @@ function DrawdownFormSheet({
       ? addAmounts(undrawnAmount, drawdown.amount)
       : undrawnAmount;
   const amountTrimmed = draft.amount.trim();
-  const amountMatchesMoney = DRAWDOWN_MONEY.test(amountTrimmed);
-  const undrawnHint = amountMatchesMoney
-    ? `Undrawn after this amount: ${formatCzk(
-        subtractAmounts(availableAmount, amountTrimmed),
-      )}`
-    : `Undrawn now: ${formatCzk(availableAmount)}`;
+  const parsedAmount = parseMoneyInput(amountTrimmed);
+  const undrawnHint =
+    parsedAmount !== null
+      ? `Undrawn after this amount: ${formatCzk(
+          subtractAmounts(availableAmount, parsedAmount),
+        )}`
+      : `Undrawn now: ${formatCzk(availableAmount)}`;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -267,6 +272,7 @@ export function MortgageDrawdownsSection({
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   const sorted = React.useMemo(() => sortDrawdowns(drawdowns), [drawdowns]);
+  const nothingLeftToDraw = compareAmounts(undrawnAmount, "0") === 0;
 
   function openCreate() {
     setEditing(null);
@@ -304,9 +310,16 @@ export function MortgageDrawdownsSection({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          Each drawdown increases the balance the schedule uses.
+          {nothingLeftToDraw
+            ? "Nothing left to draw."
+            : "Each drawdown increases the balance the schedule uses."}
         </p>
-        <Button type="button" size="sm" onClick={openCreate}>
+        <Button
+          type="button"
+          size="sm"
+          disabled={nothingLeftToDraw}
+          onClick={openCreate}
+        >
           <PlusIcon data-icon="inline-start" />
           Add drawdown
         </Button>
@@ -324,59 +337,66 @@ export function MortgageDrawdownsSection({
           No drawdowns recorded yet.
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Note</TableHead>
-                <TableHead className="w-[7rem]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sorted.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="tabular-nums">
-                    {formatMortgageDate(row.drawn_on)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCzk(row.amount)}
-                  </TableCell>
-                  <TableCell className="max-w-[16rem] truncate text-muted-foreground">
-                    {row.note ?? "—"}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-touch"
-                        aria-label={`Edit drawdown ${formatMortgageDate(
-                          row.drawn_on,
-                        )}, ${formatCzk(row.amount)}`}
-                        onClick={() => openEdit(row)}
-                      >
-                        <PencilIcon />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-touch"
-                        aria-label={`Delete drawdown ${formatMortgageDate(
-                          row.drawn_on,
-                        )}, ${formatCzk(row.amount)}`}
-                        onClick={() => setDeleteTarget(row)}
-                      >
-                        <Trash2Icon />
-                      </Button>
-                    </div>
-                  </TableCell>
+        <details className="group rounded-lg border" open>
+          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium marker:content-none [&::-webkit-details-marker]:hidden">
+            <span className="text-muted-foreground group-open:text-foreground">
+              {sorted.length} {sorted.length === 1 ? "drawdown" : "drawdowns"}
+            </span>
+          </summary>
+          <div className="overflow-x-auto border-t">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>Note</TableHead>
+                  <TableHead className="w-[7rem]">Actions</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {sorted.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="tabular-nums">
+                      {formatMortgageDate(row.drawn_on)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCzk(row.amount)}
+                    </TableCell>
+                    <TableCell className="max-w-[16rem] truncate text-muted-foreground">
+                      {row.note ?? "—"}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-touch"
+                          aria-label={`Edit drawdown ${formatMortgageDate(
+                            row.drawn_on,
+                          )}, ${formatCzk(row.amount)}`}
+                          onClick={() => openEdit(row)}
+                        >
+                          <PencilIcon />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-touch"
+                          aria-label={`Delete drawdown ${formatMortgageDate(
+                            row.drawn_on,
+                          )}, ${formatCzk(row.amount)}`}
+                          onClick={() => setDeleteTarget(row)}
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </details>
       )}
 
       <DrawdownFormSheet
@@ -398,10 +418,19 @@ export function MortgageDrawdownsSection({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete drawdown?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {deleteTarget !== null
+                ? `Delete drawdown of ${formatCzk(deleteTarget.amount)}?`
+                : "Delete drawdown?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This removes the drawdown from the mortgage. The schedule will
-              recalculate on the server.
+              {deleteTarget !== null ? (
+                <>
+                  The drawdown on {formatMortgageDate(deleteTarget.drawn_on)}{" "}
+                  will be removed and the schedule will recalculate. This action
+                  cannot be undone.
+                </>
+              ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -409,6 +438,7 @@ export function MortgageDrawdownsSection({
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               disabled={deletePending}
               onClick={(event) => {
                 event.preventDefault();

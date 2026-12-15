@@ -5,6 +5,7 @@ import {
   type EquipmentStatus,
   type Room,
 } from "@/lib/equipment";
+import { compareByLocale } from "@/lib/locale";
 import { addAmounts } from "@/lib/money";
 
 export type EquipmentFilters = {
@@ -38,14 +39,20 @@ function matchesNonStatusFilters(
   filters: EquipmentFilters,
 ): boolean {
   const needle = filters.name.trim();
-  if (needle.length > 0 && !item.name.toLowerCase().includes(needle.toLowerCase())) {
+  if (
+    needle.length > 0 &&
+    !item.name.toLowerCase().includes(needle.toLowerCase())
+  ) {
     return false;
   }
   if (filters.rooms.length > 0 && !filters.rooms.includes(item.room)) {
     return false;
   }
   if (filters.itemTypes.length > 0) {
-    if (item.item_type === null || !filters.itemTypes.includes(item.item_type)) {
+    if (
+      item.item_type === null ||
+      !filters.itemTypes.includes(item.item_type)
+    ) {
       return false;
     }
   }
@@ -101,7 +108,7 @@ export function sumKnownPrices(items: EquipmentItem[]): {
 
 function sortItems(items: EquipmentItem[]): EquipmentItem[] {
   return [...items].sort((a, b) => {
-    const byName = a.name.localeCompare(b.name, "cs");
+    const byName = compareByLocale(a.name, b.name);
     if (byName !== 0) {
       return byName;
     }
@@ -120,7 +127,7 @@ function compareTypeLabels(a: string, b: string): number {
   if (b === NO_TYPE_LABEL) {
     return -1;
   }
-  return a.localeCompare(b, "cs");
+  return compareByLocale(a, b);
 }
 
 export function distinctItemTypes(items: EquipmentItem[]): string[] {
@@ -130,7 +137,7 @@ export function distinctItemTypes(items: EquipmentItem[]): string[] {
       types.add(item.item_type);
     }
   }
-  return [...types].sort((a, b) => a.localeCompare(b, "cs"));
+  return [...types].sort((a, b) => compareByLocale(a, b));
 }
 
 export function groupEquipment(items: EquipmentItem[]): EquipmentRoomGroup[] {

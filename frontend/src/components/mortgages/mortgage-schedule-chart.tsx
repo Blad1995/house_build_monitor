@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { Button } from "@/components/ui/button";
 import {
   ChartContainer,
   ChartLegendContent,
@@ -24,6 +25,7 @@ import {
   todayIsoDate,
   type ScheduleRow,
 } from "@/lib/mortgages";
+import { browserLocale, formatIsoDate } from "@/lib/locale";
 import { centsToAmount, formatCzk, toCents } from "@/lib/money";
 
 const scheduleChartConfig = {
@@ -37,6 +39,8 @@ const scheduleChartConfig = {
   },
 } satisfies ChartConfig;
 
+const MONTHS_EACH_SIDE = 6;
+
 function amountToChartValue(amount: string): number {
   return Number(toCents(amount)) / 100;
 }
@@ -46,7 +50,7 @@ function chartValueToCzk(value: number): string {
 }
 
 function formatPeriodTick(periodDate: string): string {
-  return new Date(`${periodDate}T12:00:00`).toLocaleDateString(undefined, {
+  return formatIsoDate(periodDate, {
     month: "short",
     year: "2-digit",
   });
@@ -58,8 +62,24 @@ type ChartDatum = {
   interest: number;
 };
 
+function sliceAroundToday(
+  data: ChartDatum[],
+  todayPeriod: string | null,
+): ChartDatum[] {
+  if (data.length === 0) {
+    return data;
+  }
+  let centerIndex = data.findIndex((row) => row.period_date === todayPeriod);
+  if (centerIndex < 0) {
+    centerIndex = data.length - 1;
+  }
+  const start = Math.max(0, centerIndex - MONTHS_EACH_SIDE);
+  const end = Math.min(data.length, centerIndex + MONTHS_EACH_SIDE + 1);
+  return data.slice(start, end);
+}
+
 function formatShare(part: number, total: number): string {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(browserLocale(), {
     style: "percent",
     maximumFractionDigits: 1,
   }).format(total === 0 ? 0 : part / total);
@@ -129,6 +149,8 @@ type MortgageScheduleChartProps = {
 export function MortgageScheduleChart({
   schedule,
 }: MortgageScheduleChartProps) {
+  const [showFullLoan, setShowFullLoan] = React.useState(false);
+
   const chartData = React.useMemo<ChartDatum[]>(
     () =>
       schedule.map((row) => ({
@@ -150,6 +172,14 @@ export function MortgageScheduleChart({
     [schedule, today],
   );
 
+  const windowedData = React.useMemo(
+    () => sliceAroundToday(chartData, todayPeriod),
+    [chartData, todayPeriod],
+  );
+
+  const displayData = showFullLoan ? chartData : windowedData;
+  const canToggleFullLoan = chartData.length > windowedData.length;
+
   if (chartData.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -160,18 +190,30 @@ export function MortgageScheduleChart({
 
   return (
     <div className="flex flex-col gap-2">
+      {canToggleFullLoan ? (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowFullLoan((current) => !current)}
+          >
+            {showFullLoan ? "Show months around today" : "Show full loan"}
+          </Button>
+        </div>
+      ) : null}
       <ChartContainer
         config={scheduleChartConfig}
         className="aspect-[2/1] w-full min-h-[240px]"
         aria-label="Monthly payment split into principal and interest"
       >
-        <BarChart data={chartData} margin={{ bottom: 8, left: 4, right: 8 }}>
+        <BarChart data={displayData} margin={{ bottom: 8, left: 4, right: 8 }}>
           <CartesianGrid vertical={false} />
           <XAxis
             dataKey="period_date"
             tickLine={false}
             tickMargin={8}
-            interval={xAxisInterval(chartData.length)}
+            interval={xAxisInterval(displayData.length)}
             tickFormatter={formatPeriodTick}
           />
           <YAxis
@@ -210,12 +252,6 @@ export function MortgageScheduleChart({
           ) : null}
         </BarChart>
       </ChartContainer>
-      {todayPeriod !== null ? (
-        <p className="text-sm text-muted-foreground">
-          Today, {formatMortgageDate(today)}, is the{" "}
-          {formatMortgageDate(todayPeriod)} payment.
-        </p>
-      ) : null}
       {firstAnnuityDate !== null ? (
         <p className="text-sm text-muted-foreground">
           Annuity payments start {formatMortgageDate(firstAnnuityDate)}.

@@ -132,6 +132,103 @@ body {
   --sidebar-ring: oklch(0.64 0.14 145);
 }
 
+/* Frappe timeline tokens follow the app theme. The name column uses the sidebar. */
+.schedule-gantt {
+  --gantt-row-height: 26px;
+  --gantt-head-height: 36px;
+  --gantt-name-width: 200px;
+  --text-xs: 10px;
+  --text-sm: 11px;
+  --text-base: 11px;
+  --padding-sm: 4px;
+  --padding-md: 8px;
+  --bg-color: var(--background);
+  --border-color: var(--border);
+  --ink-gray-3: var(--muted-foreground);
+  --ink-gray-4: var(--muted-foreground);
+  --ink-gray-5: var(--muted-foreground);
+  --ink-gray-6: var(--foreground);
+  --ink-gray-7: var(--foreground);
+  --ink-gray-8: var(--foreground);
+  --ink-gray-9: var(--foreground);
+  --surface-gray-1: var(--muted);
+  --surface-gray-2: var(--accent);
+  --surface-gray-3: var(--border);
+  --surface-gray-4: var(--muted);
+  --surface-gray-5: var(--muted-foreground);
+  --outline-gray-3: var(--border);
+  --outline-gray-4: var(--border);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.schedule-gantt .gantt-name,
+.schedule-gantt .gantt-name-head,
+.schedule-gantt .gantt-body::after,
+.schedule-gantt .gantt-group {
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+  border-color: var(--sidebar-border);
+}
+
+.schedule-gantt .gantt-name:hover,
+.schedule-gantt .gantt-row.selected .gantt-name,
+.schedule-gantt .gantt-row.selected .gantt-lane {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+.schedule-gantt .gantt-header,
+.schedule-gantt .gantt-scale {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.schedule-gantt .gantt-bar {
+  height: 12px;
+  top: calc((var(--gantt-row-height) - 12px) / 2);
+}
+
+.schedule-gantt .gantt-label {
+  top: calc(50% - 7px);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.schedule-gantt .gantt-rollup-dates,
+.schedule-gantt .gantt-edge {
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.schedule-gantt .gantt-upper {
+  top: 2px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.schedule-gantt .gantt-lower {
+  bottom: 2px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.schedule-gantt .color-phase.phase-0 {
+  --gantt-bar-color: var(--chart-1);
+}
+.schedule-gantt .color-phase.phase-1 {
+  --gantt-bar-color: var(--chart-2);
+}
+.schedule-gantt .color-phase.phase-2 {
+  --gantt-bar-color: var(--chart-3);
+}
+.schedule-gantt .color-phase.phase-3 {
+  --gantt-bar-color: var(--chart-4);
+}
+.schedule-gantt .color-phase.phase-4 {
+  --gantt-bar-color: var(--chart-5);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

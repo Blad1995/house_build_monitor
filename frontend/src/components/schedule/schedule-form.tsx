@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { compareByLocale } from "@/lib/locale";
+
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,6 +38,7 @@ import {
   unlinkTradeBudget,
   updateSchedulePhase,
   updateScheduleTrade,
+  focusFirstScheduleFieldError,
   validateScheduleDraft,
   type ScheduleFormDraft,
   type ScheduleFormField,
@@ -50,6 +53,14 @@ const STATUS_OPTIONS: { value: ScheduleStatus; label: string }[] = [
   { value: "done", label: "Done" },
 ];
 
+const statusSelectItems = Object.fromEntries(
+  STATUS_OPTIONS.map((option) => [option.value, option.label]),
+) as Record<ScheduleStatus, string>;
+
+export type ScheduleSavedResult =
+  | { kind: "phase"; created: boolean; row: SchedulePhase }
+  | { kind: "trade"; created: boolean; row: ScheduleTrade };
+
 export type ScheduleFormTarget =
   | { kind: "none" }
   | { kind: "new-phase" }
@@ -62,7 +73,7 @@ type ScheduleFormProps = {
   draft: ScheduleFormDraft;
   onDraftChange: (draft: ScheduleFormDraft) => void;
   budgetItems: BudgetItem[];
-  onSaved: () => Promise<void>;
+  onSaved: (result: ScheduleSavedResult) => Promise<void>;
   onCancel: () => void;
 };
 
@@ -102,6 +113,8 @@ export function ScheduleForm({
           ? "Edit phase"
           : "Edit trade";
 
+  const showSortOrder = target.kind === "phase" || target.kind === "trade";
+
   function setField(field: ScheduleFormField, value: string) {
     onDraftChange({ ...draft, [field]: value });
   }
@@ -121,12 +134,14 @@ export function ScheduleForm({
     const errors = validateScheduleDraft(draft);
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
+      focusFirstScheduleFieldError(errors);
       return;
     }
 
     setPending(true);
     setSubmitError(null);
     try {
+      let saved: ScheduleSavedResult | null = null;
       if (target.kind === "new-phase") {
         const created = await createSchedulePhase(
           buildScheduleWriteBody(draft),
@@ -137,6 +152,7 @@ export function ScheduleForm({
           (budgetItemId) => linkPhaseBudget(created.id, budgetItemId),
           (budgetItemId) => unlinkPhaseBudget(created.id, budgetItemId),
         );
+        saved = { kind: "phase", created: true, row: created };
       } else if (target.kind === "phase") {
         const phase = target.phase;
         const patch = buildScheduleRowPatch(phase, draft);
@@ -149,6 +165,7 @@ export function ScheduleForm({
           (budgetItemId) => linkPhaseBudget(phase.id, budgetItemId),
           (budgetItemId) => unlinkPhaseBudget(phase.id, budgetItemId),
         );
+        saved = { kind: "phase", created: false, row: phase };
       } else if (target.kind === "new-trade") {
         const created = await createScheduleTrade(
           target.phaseId,
@@ -160,6 +177,7 @@ export function ScheduleForm({
           (budgetItemId) => linkTradeBudget(created.id, budgetItemId),
           (budgetItemId) => unlinkTradeBudget(created.id, budgetItemId),
         );
+        saved = { kind: "trade", created: true, row: created };
       } else if (target.kind === "trade") {
         const trade = target.trade;
         const patch = buildScheduleRowPatch(trade, draft);
@@ -172,8 +190,11 @@ export function ScheduleForm({
           (budgetItemId) => linkTradeBudget(trade.id, budgetItemId),
           (budgetItemId) => unlinkTradeBudget(trade.id, budgetItemId),
         );
+        saved = { kind: "trade", created: false, row: trade };
       }
-      await onSaved();
+      if (saved !== null) {
+        await onSaved(saved);
+      }
     } catch (error) {
       if (error instanceof ApiError) {
         setSubmitError(error.message);
@@ -186,7 +207,7 @@ export function ScheduleForm({
   }
 
   const sortedBudget = [...budgetItems].sort((a, b) =>
-    a.name.localeCompare(b.name),
+    compareByLocale(a.name, b.name),
   );
 
   return (
@@ -280,6 +301,7 @@ export function ScheduleForm({
           <FieldLabel htmlFor="schedule-status">Status</FieldLabel>
           <Select
             value={draft.status}
+            items={statusSelectItems}
             onValueChange={(value) => {
               if (value !== null) {
                 setField("status", value);
@@ -300,27 +322,25 @@ export function ScheduleForm({
           </Select>
         </Field>
 
-        <Field data-invalid={fieldErrors.sort_order !== undefined}>
-          <FieldLabel htmlFor="schedule-sort">Sort order</FieldLabel>
-          <Input
-            id="schedule-sort"
-            inputMode="numeric"
-            value={draft.sort_order}
-            disabled={pending}
-            aria-invalid={fieldErrors.sort_order ? true : undefined}
-            onChange={(event) => setField("sort_order", event.target.value)}
-          />
-          <FieldDescription>
-            Optional on create. Lower numbers appear first.
-          </FieldDescription>
-          <FieldError>{fieldErrors.sort_order}</FieldError>
-        </Field>
+        {showSortOrder ? (
+          <Field data-invalid={fieldErrors.sort_order !== undefined}>
+            <FieldLabel htmlFor="schedule-sort">Sort order</FieldLabel>
+            <Input
+              id="schedule-sort"
+              inputMode="numeric"
+              value={draft.sort_order}
+              disabled={pending}
+              aria-invalid={fieldErrors.sort_order ? true : undefined}
+              onChange={(event) => setField("sort_order", event.target.value)}
+            />
+            <FieldDescription>Lower numbers appear first.</FieldDescription>
+            <FieldError>{fieldErrors.sort_order}</FieldError>
+          </Field>
+        ) : null}
 
         <Field>
           <FieldLabel>Budget items</FieldLabel>
-          <FieldDescription>
-            Link build budget items by name and category only.
-          </FieldDescription>
+          <FieldDescription>Tie this phase to budget items.</FieldDescription>
           {sortedBudget.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No budget items yet.

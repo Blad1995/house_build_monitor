@@ -40,12 +40,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { apiDelete, apiGet, ApiError } from "@/lib/api";
+import { compareByLocale } from "@/lib/locale";
 import type { Supplier } from "@/lib/invoices";
 
 function sortSuppliers(rows: Supplier[]): Supplier[] {
-  return [...rows].sort((a, b) =>
-    a.name.localeCompare(b.name, "cs"),
-  );
+  return [...rows].sort((a, b) => compareByLocale(a.name, b.name));
 }
 
 function tryWebsiteHost(url: string): string {

@@ -170,12 +170,11 @@ function RatePeriodFormSheet({
       <SheetContent className="overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle>
-            {isEdit ? "Edit rate period" : "Add rate period"}
+            {isEdit ? "Edit fixed-rate period" : "Add fixed-rate period"}
           </SheetTitle>
           <SheetDescription>
-            Each period fixes the annual rate and monthly payment for due dates
-            in its date range. Later months use the calculated tail at the last
-            period’s rate.
+            The rate and payment apply until the end date, then the schedule
+            uses the contract rate.
           </SheetDescription>
         </SheetHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-6 px-4 pb-4">
@@ -326,14 +325,10 @@ export function MortgageRatePeriodsSection({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          Rate periods override the contract rate and set a fixed installment
-          until the calculated tail.
-        </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
         <Button type="button" size="sm" onClick={openCreate}>
           <PlusIcon data-icon="inline-start" />
-          Add rate period
+          Add fixed-rate period
         </Button>
       </div>
 
@@ -427,10 +422,20 @@ export function MortgageRatePeriodsSection({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete rate period?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {deleteTarget !== null
+                ? `Delete fixed-rate period ${formatMortgageDate(
+                    deleteTarget.effective_from,
+                  )}–${formatMortgageDate(deleteTarget.effective_until)}?`
+                : "Delete fixed-rate period?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This removes the rate period from the mortgage. The schedule will
-              recalculate on the server.
+              {deleteTarget !== null ? (
+                <>
+                  This period will be removed and the schedule will recalculate.
+                  This action cannot be undone.
+                </>
+              ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -438,6 +443,7 @@ export function MortgageRatePeriodsSection({
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               disabled={deletePending}
               onClick={(event) => {
                 event.preventDefault();

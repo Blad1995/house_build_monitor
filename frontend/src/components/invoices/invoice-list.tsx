@@ -2,7 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ExternalLinkIcon, FileTextIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  ExternalLinkIcon,
+  FileTextIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 
 import { InvoiceFilterBar } from "@/components/invoices/invoice-filter-bar";
 import { SortableHead } from "@/components/invoices/sortable-head";
@@ -44,21 +49,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { apiDelete, apiGet, ApiError } from "@/lib/api";
-import {
-  formatPaymentDate,
-  paidStatusLabel,
-} from "@/lib/invoice-display";
+import { formatPaymentDate, paidStatusLabel } from "@/lib/invoice-display";
 import {
   sortInvoices,
   type InvoiceSort,
   type InvoiceSortKey,
 } from "@/lib/invoice-view";
 import { type Invoice, isInvoiceList } from "@/lib/invoices";
+import { compareByLocale } from "@/lib/locale";
 import { formatCzk, subtractAmounts } from "@/lib/money";
 
 function distinctCategories(invoices: Invoice[]): string[] {
   return [...new Set(invoices.map((invoice) => invoice.category))].sort(
-    (a, b) => a.localeCompare(b, "cs"),
+    (a, b) => compareByLocale(a, b),
   );
 }
 
@@ -76,7 +79,12 @@ const SORT_LABEL: Record<InvoiceSortKey, string> = {
 };
 
 function defaultSortDirection(key: InvoiceSortKey): InvoiceSort["direction"] {
-  if (key === "name" || key === "category" || key === "paid_status" || key === "mortgage") {
+  if (
+    key === "name" ||
+    key === "category" ||
+    key === "paid_status" ||
+    key === "mortgage"
+  ) {
     return "asc";
   }
   return "desc";
@@ -92,18 +100,28 @@ function nextSort(current: InvoiceSort, key: InvoiceSortKey): InvoiceSort {
 function sortDescription(sort: InvoiceSort): string {
   const label = SORT_LABEL[sort.key];
   if (sort.key === "payment_date") {
-    return `Sorted by ${label}, ${sort.direction === "desc" ? "newest first" : "oldest first"}`;
+    return `Sorted by ${label}, ${
+      sort.direction === "desc" ? "newest first" : "oldest first"
+    }`;
   }
   if (sort.key === "gross" || sort.key === "paid" || sort.key === "remaining") {
-    return `Sorted by ${label}, ${sort.direction === "desc" ? "highest first" : "lowest first"}`;
+    return `Sorted by ${label}, ${
+      sort.direction === "desc" ? "highest first" : "lowest first"
+    }`;
   }
   if (sort.key === "paid_status") {
-    return `Sorted by ${label}, ${sort.direction === "asc" ? "unpaid first" : "paid first"}`;
+    return `Sorted by ${label}, ${
+      sort.direction === "asc" ? "unpaid first" : "paid first"
+    }`;
   }
   if (sort.key === "mortgage") {
-    return `Sorted by ${label}, ${sort.direction === "asc" ? "no then yes" : "yes then no"}`;
+    return `Sorted by ${label}, ${
+      sort.direction === "asc" ? "no then yes" : "yes then no"
+    }`;
   }
-  return `Sorted by ${label}, ${sort.direction === "asc" ? "A to Z" : "Z to A"}`;
+  return `Sorted by ${label}, ${
+    sort.direction === "asc" ? "A to Z" : "Z to A"
+  }`;
 }
 
 function ListTableSkeleton() {
@@ -151,7 +169,9 @@ export function InvoiceList() {
     try {
       const data = await apiGet<unknown>(path);
       if (!isInvoiceList(data)) {
-        setDataError("The API returned invoice data with invalid money fields.");
+        setDataError(
+          "The API returned invoice data with invalid money fields.",
+        );
         setInvoices([]);
         return;
       }
@@ -209,8 +229,8 @@ export function InvoiceList() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
           <p className="text-sm text-muted-foreground">
-            Manage house-build invoices. Filter the list, open a row for lines and
-            header edits, or create a new invoice header.
+            Manage house-build invoices. Filter the list, open a row for lines
+            and header edits, or create a new invoice header.
           </p>
         </div>
         <Button
@@ -297,55 +317,73 @@ export function InvoiceList() {
                       label="Name"
                       sortKey="name"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={(key) =>
+                        setSort((current) => nextSort(current, key))
+                      }
                     />
                     <SortableHead
                       label="Category"
                       sortKey="category"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={(key) =>
+                        setSort((current) => nextSort(current, key))
+                      }
                     />
                     <SortableHead
                       label="Payment date"
                       sortKey="payment_date"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={(key) =>
+                        setSort((current) => nextSort(current, key))
+                      }
                     />
                     <SortableHead
                       label="Gross"
                       sortKey="gross"
                       align="right"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={(key) =>
+                        setSort((current) => nextSort(current, key))
+                      }
                     />
                     <SortableHead
                       label="Paid"
                       sortKey="paid"
                       align="right"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={(key) =>
+                        setSort((current) => nextSort(current, key))
+                      }
                     />
                     <SortableHead
                       label="Remaining"
                       sortKey="remaining"
                       align="right"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={(key) =>
+                        setSort((current) => nextSort(current, key))
+                      }
                     />
                     <SortableHead
                       label="Paid status"
                       sortKey="paid_status"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={(key) =>
+                        setSort((current) => nextSort(current, key))
+                      }
                     />
                     <SortableHead
                       label="Mortgage"
                       sortKey="mortgage"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={(key) =>
+                        setSort((current) => nextSort(current, key))
+                      }
                     />
                     <TableHead>Supplier</TableHead>
-                    <TableHead className="w-[100px] text-right">Actions</TableHead>
+                    <TableHead className="w-[100px] text-right">
+                      Actions
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -383,7 +421,9 @@ export function InvoiceList() {
                         <TableCell>
                           <Badge
                             variant={
-                              invoice.mortgage_can_cover ? "default" : "secondary"
+                              invoice.mortgage_can_cover
+                                ? "default"
+                                : "secondary"
                             }
                           >
                             {invoice.mortgage_can_cover ? "Yes" : "No"}
@@ -391,7 +431,9 @@ export function InvoiceList() {
                         </TableCell>
                         <TableCell>
                           {invoice.supplier?.name ?? (
-                            <span className="text-muted-foreground">No supplier</span>
+                            <span className="text-muted-foreground">
+                              No supplier
+                            </span>
                           )}
                         </TableCell>
                         <TableCell className="text-right">
@@ -401,9 +443,7 @@ export function InvoiceList() {
                               size="icon-sm"
                               aria-label={`Open ${invoice.name}`}
                               nativeButton={false}
-                              render={
-                                <Link href={`/invoices/${invoice.id}`} />
-                              }
+                              render={<Link href={`/invoices/${invoice.id}`} />}
                             >
                               <ExternalLinkIcon />
                             </Button>

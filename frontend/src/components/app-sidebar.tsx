@@ -28,7 +28,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
 } from "@/components/ui/sidebar";
 import { apiGet, logout, type SessionResponse } from "@/lib/api";
 
@@ -79,7 +78,6 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Application</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
@@ -92,6 +90,13 @@ export function AppSidebar() {
                   <span>Dashboard</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>Money</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   render={<Link href="/invoices" />}
@@ -107,6 +112,18 @@ export function AppSidebar() {
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
+                  render={<Link href="/budget" />}
+                  isActive={
+                    pathname === "/budget" || pathname.startsWith("/budget/")
+                  }
+                  tooltip="Budget"
+                >
+                  <WalletIcon />
+                  <span>Budget</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
                   render={<Link href="/mortgages" />}
                   isActive={
                     pathname === "/mortgages" ||
@@ -118,18 +135,13 @@ export function AppSidebar() {
                   <span>Mortgages</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  render={<Link href="/budget" />}
-                  isActive={
-                    pathname === "/budget" || pathname.startsWith("/budget/")
-                  }
-                  tooltip="Budget"
-                >
-                  <WalletIcon />
-                  <span>Budget</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>Build</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   render={<Link href="/schedule" />}
@@ -156,6 +168,12 @@ export function AppSidebar() {
                   <span>Equipment</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   render={<Link href="/suppliers" />}
@@ -194,7 +212,6 @@ export function AppSidebar() {
         ) : null}
         <ApiHealthStatus />
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   );
 }

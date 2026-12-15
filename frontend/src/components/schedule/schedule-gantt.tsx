@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useTheme } from "next-themes";
 import {
   Timeline,
   type GanttRow,
@@ -11,7 +10,23 @@ import {
 import "frappe-gantt/timeline.css";
 
 import { Button } from "@/components/ui/button";
-import type { SchedulePhase } from "@/lib/schedule";
+import { weekStartDay } from "@/lib/locale";
+import type { ScheduleFormDraft, SchedulePhase } from "@/lib/schedule";
+import type { ScheduleFormTarget } from "@/components/schedule/schedule-form";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PREVIEW_PHASE_ID = -1;
+const PREVIEW_TRADE_ID = -1;
+const DEFAULT_ZOOM: GanttZoom = "Week";
+const PHASE_COLOR_COUNT = 5;
+
+const PHASE_BAR_COLORS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+] as const;
 
 function escapeHtml(text: string): string {
   return text
@@ -22,16 +37,162 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function draftHasPlannedRange(draft: ScheduleFormDraft): boolean {
+  return ISO_DATE.test(draft.planned_start) && ISO_DATE.test(draft.planned_end);
+}
+
+function applyDraftOverlay(
+  phases: SchedulePhase[],
+  target: ScheduleFormTarget,
+  draft: ScheduleFormDraft,
+): SchedulePhase[] {
+  if (target.kind === "none" || !draftHasPlannedRange(draft)) {
+    return phases;
+  }
+
+  const name = draft.name.trim() || "Untitled";
+
+  if (target.kind === "new-phase") {
+    return [
+      ...phases,
+      {
+        id: PREVIEW_PHASE_ID,
+        name,
+        sort_order: 0,
+        planned_start: draft.planned_start,
+        planned_end: draft.planned_end,
+        actual_start: null,
+        actual_end: null,
+        status: draft.status,
+        budget_links: [],
+        trades: [],
+      },
+    ];
+  }
+
+  if (target.kind === "phase") {
+    return phases.map((phase) =>
+      phase.id === target.phase.id
+        ? {
+            ...phase,
+            name,
+            planned_start: draft.planned_start,
+            planned_end: draft.planned_end,
+            status: draft.status,
+          }
+        : phase,
+    );
+  }
+
+  if (target.kind === "new-trade") {
+    return phases.map((phase) => {
+      if (phase.id !== target.phaseId) {
+        return phase;
+      }
+      return {
+        ...phase,
+        trades: [
+          ...phase.trades,
+          {
+            id: PREVIEW_TRADE_ID,
+            phase_id: phase.id,
+            name,
+            sort_order: 0,
+            planned_start: draft.planned_start,
+            planned_end: draft.planned_end,
+            actual_start: null,
+            actual_end: null,
+            status: draft.status,
+            budget_links: [],
+          },
+        ],
+      };
+    });
+  }
+
+  if (target.kind === "trade") {
+    return phases.map((phase) => ({
+      ...phase,
+      trades: phase.trades.map((trade) =>
+        trade.id === target.trade.id
+          ? {
+              ...trade,
+              name,
+              planned_start: draft.planned_start,
+              planned_end: draft.planned_end,
+              status: draft.status,
+            }
+          : trade,
+      ),
+    }));
+  }
+
+  return phases;
+}
+
+function collectScheduleDates(phases: SchedulePhase[]): string[] {
+  const dates: string[] = [];
+  for (const phase of phases) {
+    dates.push(phase.planned_start, phase.planned_end);
+    for (const trade of phase.trades) {
+      dates.push(trade.planned_start, trade.planned_end);
+    }
+  }
+  return dates;
+}
+
+function centerIsoDate(dates: string[]): string | undefined {
+  if (dates.length === 0) {
+    return undefined;
+  }
+  const sorted = [...dates].sort();
+  const min = sorted[0];
+  const max = sorted[sorted.length - 1];
+  if (min === undefined || max === undefined) {
+    return undefined;
+  }
+  if (min === max) {
+    return min;
+  }
+  const minMs = Date.parse(`${min}T00:00:00`);
+  const maxMs = Date.parse(`${max}T00:00:00`);
+  const mid = new Date((minMs + maxMs) / 2);
+  const year = mid.getFullYear();
+  const month = String(mid.getMonth() + 1).padStart(2, "0");
+  const day = String(mid.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function phaseColorClass(phaseIndex: number): string {
+  return `color-phase phase-${phaseIndex % PHASE_COLOR_COUNT}`;
+}
+
+function paintPhaseLines(parent: HTMLElement) {
+  const groups = parent.querySelectorAll(".gantt-group-row");
+  groups.forEach((row, index) => {
+    const color = PHASE_BAR_COLORS[index % PHASE_BAR_COLORS.length];
+    row.querySelectorAll(".gantt-rollup").forEach((bar) => {
+      if (bar instanceof HTMLElement) {
+        bar.style.background = color;
+      }
+    });
+  });
+}
+
 function buildTasks(phases: SchedulePhase[]): GanttTask[] {
   const tasks: GanttTask[] = [];
-  for (const phase of phases) {
+  for (const [phaseIndex, phase] of phases.entries()) {
     for (const trade of phase.trades) {
-      const task: GanttTask = {
+      const task: GanttTask & { custom_class?: string } = {
         id: `trade-${trade.id}`,
         name: trade.name,
         start: trade.planned_start,
         end: trade.planned_end,
+        custom_class: phaseColorClass(phaseIndex),
       };
+      if (trade.id === PREVIEW_TRADE_ID) {
+        (task as GanttTask & { state: string }).state = "draft";
+      }
       if (trade.status === "in_progress") {
         task.tone = "blue";
       }
@@ -45,20 +206,29 @@ function buildTasks(phases: SchedulePhase[]): GanttTask[] {
   return tasks;
 }
 
-function buildRows(phases: SchedulePhase[], tasks: GanttTask[]): GanttRow[] {
+function buildRows(
+  phases: SchedulePhase[],
+  tasks: GanttTask[],
+  collapsedPhaseIds: ReadonlySet<number>,
+): GanttRow[] {
   const taskById = new Map(tasks.map((task) => [task.id, task]));
   const rows: GanttRow[] = [];
   for (const phase of phases) {
+    const key = `phase-${phase.id}`;
+    const open = !collapsedPhaseIds.has(phase.id);
     rows.push({
       type: "group",
-      key: `phase-${phase.id}`,
-      open: true,
+      key,
+      open,
       label_html: escapeHtml(phase.name),
       span: {
         start: phase.planned_start,
         end: phase.planned_end,
       },
     });
+    if (!open) {
+      continue;
+    }
     for (const trade of phase.trades) {
       const task = taskById.get(`trade-${trade.id}`);
       if (task !== undefined) {
@@ -73,120 +243,136 @@ function buildRows(phases: SchedulePhase[], tasks: GanttTask[]): GanttRow[] {
   return rows;
 }
 
-const DARK_GANTT_VARS: Record<string, string> = {
-  "--bg-color": "#1a1f1c",
-  "--border-color": "#3d4540",
-  "--ink-gray-3": "#a8b0ab",
-  "--ink-gray-4": "#8f9792",
-  "--ink-gray-5": "#7a827d",
-  "--ink-gray-6": "#c4cbc6",
-  "--ink-gray-7": "#d8deda",
-  "--ink-gray-8": "#e8ece9",
-  "--ink-gray-9": "#f4f6f5",
-  "--surface-gray-1": "#222825",
-  "--surface-gray-2": "#2a302c",
-  "--surface-gray-3": "#333a36",
-  "--surface-gray-4": "#3d4540",
-  "--surface-gray-5": "#4a534e",
-  "--outline-gray-3": "#4a534e",
-  "--outline-gray-4": "#5c6660",
-  "--ink-blue-6": "#8ec5f7",
-  "--surface-blue-3": "#243e5c",
-  "--surface-blue-4": "#1d4f86",
-  "--surface-blue-5": "#2f6fad",
-  "--surface-blue-7": "#7eb6ef",
-  "--outline-blue-5": "#5aa7e8",
-  "--ink-green-6": "#8ee0c0",
-  "--surface-green-3": "#1e4634",
-  "--surface-green-4": "#1f6b45",
-  "--surface-green-5": "#2d8a5a",
-  "--surface-green-7": "#7ddeb4",
-  "--outline-green-5": "#4cba86",
-  "--ink-amber-9": "#f0c56e",
-  "--surface-amber-2": "#3a3018",
-  "--surface-amber-4": "#6b4e12",
-  "--surface-amber-5": "#8a6418",
-  "--surface-amber-7": "#e0b15a",
-  "--outline-amber-5": "#d39a32",
-  "--outline-amber-6": "#e0b15a",
-  "--ink-red-5": "#f0a0a0",
-  "--ink-red-7": "#f0b4b4",
-  "--surface-red-4": "#6e2a2a",
-  "--surface-red-5": "#8f3838",
-  "--surface-red-7": "#f09090",
-  "--outline-red-5": "#e06060",
+type TimelineRenderOptions = Parameters<Timeline["render"]>[0] & {
+  keep_scroll?: boolean;
 };
+
+function phaseIdFromGroupKey(key: string): number | null {
+  if (!key.startsWith("phase-")) {
+    return null;
+  }
+  const phaseId = Number(key.slice("phase-".length));
+  return Number.isFinite(phaseId) ? phaseId : null;
+}
 
 type ScheduleGanttProps = {
   phases: SchedulePhase[];
+  formTarget: ScheduleFormTarget;
+  draft: ScheduleFormDraft;
   onSelectTrade: (tradeId: number) => void;
 };
 
-export function ScheduleGantt({ phases, onSelectTrade }: ScheduleGanttProps) {
+export function ScheduleGantt({
+  phases,
+  formTarget,
+  draft,
+  onSelectTrade,
+}: ScheduleGanttProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const timelineRef = React.useRef<Timeline | null>(null);
   const phasesRef = React.useRef(phases);
+  const formTargetRef = React.useRef(formTarget);
+  const draftRef = React.useRef(draft);
   const onSelectRef = React.useRef(onSelectTrade);
-  const [zoom, setZoom] = React.useState<GanttZoom>("Month");
-  const { resolvedTheme } = useTheme();
+  const collapsedRef = React.useRef<Set<number>>(new Set());
+  const [zoom, setZoom] = React.useState<GanttZoom>(DEFAULT_ZOOM);
 
-  phasesRef.current = phases;
+  const displayPhases = React.useMemo(
+    () => applyDraftOverlay(phases, formTarget, draft),
+    [phases, formTarget, draft],
+  );
+
+  phasesRef.current = displayPhases;
+  formTargetRef.current = formTarget;
+  draftRef.current = draft;
   onSelectRef.current = onSelectTrade;
 
-  React.useEffect(() => {
-    const parent = containerRef.current;
-    if (parent === null) {
-      return;
-    }
-
-    const dark = resolvedTheme === "dark";
-    parent.style.background = dark ? DARK_GANTT_VARS["--bg-color"] : "";
-    for (const [key, value] of Object.entries(DARK_GANTT_VARS)) {
-      if (dark) {
-        parent.style.setProperty(key, value);
-      } else {
-        parent.style.removeProperty(key);
-      }
-    }
-  }, [resolvedTheme]);
+  const showDate = React.useMemo(
+    () => centerIsoDate(collectScheduleDates(displayPhases)),
+    [displayPhases],
+  );
 
   React.useEffect(() => {
     const parent = containerRef.current;
-    if (parent === null) {
+    if (parent === null || displayPhases.length === 0) {
       return;
     }
 
-    const tasks = buildTasks(phases);
+    const tasks = buildTasks(displayPhases);
     const rows = () =>
-      buildRows(phasesRef.current, buildTasks(phasesRef.current));
+      buildRows(
+        phasesRef.current,
+        buildTasks(phasesRef.current),
+        collapsedRef.current,
+      );
+
+    const renderShow =
+      showDate !== undefined
+        ? { date: showDate, where: "center" as const }
+        : undefined;
 
     if (timelineRef.current === null) {
       const timeline = new Timeline({
         parent,
         tasks,
-        zoom: "Month",
+        zoom: DEFAULT_ZOOM,
         column_label: "Work",
-        week_start: 1,
+        week_start: weekStartDay(),
         show_links: false,
         get_rows: rows,
         get_empty: () => "No phases yet",
+        on_toggle_group: (key: string) => {
+          const phaseId = phaseIdFromGroupKey(key);
+          if (phaseId === null) {
+            return;
+          }
+          const collapsed = collapsedRef.current;
+          if (collapsed.has(phaseId)) {
+            collapsed.delete(phaseId);
+          } else {
+            collapsed.add(phaseId);
+          }
+          redrawCollapsed();
+        },
+        on_toggle_all: () => {
+          const phaseIds = phasesRef.current.map((phase) => phase.id);
+          const allOpen = phaseIds.every(
+            (phaseId) => !collapsedRef.current.has(phaseId),
+          );
+          collapsedRef.current = new Set(allOpen ? phaseIds : []);
+          redrawCollapsed();
+        },
         on_select: (task) => {
           if (!task.id.startsWith("trade-")) {
             return;
           }
           const tradeId = Number(task.id.slice("trade-".length));
-          if (Number.isFinite(tradeId)) {
-            onSelectRef.current(tradeId);
+          if (!Number.isFinite(tradeId) || tradeId === PREVIEW_TRADE_ID) {
+            return;
           }
+          onSelectRef.current(tradeId);
         },
-      });
-      timeline.render({ show: { date: tasks[0]?.start } });
+      } as ConstructorParameters<typeof Timeline>[0]);
+      timeline.render(renderShow !== undefined ? { show: renderShow } : {});
       timelineRef.current = timeline;
     } else {
       timelineRef.current.set_tasks(tasks);
-      timelineRef.current.render({ show: { date: tasks[0]?.start } });
+      timelineRef.current.render(
+        renderShow !== undefined ? { show: renderShow } : {},
+      );
     }
-  }, [phases]);
+    paintPhaseLines(parent);
+  }, [displayPhases, showDate]);
+
+  function redrawCollapsed() {
+    const timeline = timelineRef.current;
+    const parent = containerRef.current;
+    if (timeline === null || parent === null) {
+      return;
+    }
+    timeline.render({ keep_scroll: true } as TimelineRenderOptions);
+    paintPhaseLines(parent);
+  }
 
   React.useEffect(() => {
     return () => {
@@ -198,6 +384,14 @@ export function ScheduleGantt({ phases, onSelectTrade }: ScheduleGanttProps) {
   function changeZoom(next: GanttZoom) {
     setZoom(next);
     timelineRef.current?.set_zoom(next);
+    const parent = containerRef.current;
+    if (parent !== null) {
+      requestAnimationFrame(() => paintPhaseLines(parent));
+    }
+  }
+
+  if (displayPhases.length === 0) {
+    return null;
   }
 
   return (
@@ -220,7 +414,7 @@ export function ScheduleGantt({ phases, onSelectTrade }: ScheduleGanttProps) {
       </div>
       <div
         ref={containerRef}
-        className="min-h-96 w-full flex-1 rounded-lg border bg-background"
+        className="schedule-gantt min-h-96 w-full flex-1 rounded-lg border bg-background"
         style={{ height: "24rem", width: "100%" }}
       />
     </div>
