@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -57,6 +57,10 @@ class Invoice(Base):
         back_populates="invoice",
         cascade="all, delete-orphan",
     )
+    budget_links: Mapped[list[BudgetItemLink]] = relationship(
+        back_populates="invoice",
+        cascade="all, delete-orphan",
+    )
 
 
 class InvoiceLine(Base):
@@ -71,6 +75,64 @@ class InvoiceLine(Base):
     label: Mapped[str] = mapped_column(String(200))
     price_without_vat: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     invoice: Mapped[Invoice] = relationship(back_populates="lines")
+    budget_links: Mapped[list[BudgetItemLink]] = relationship(
+        back_populates="invoice_line",
+        cascade="all, delete-orphan",
+    )
+
+
+class BudgetItem(Base):
+    __tablename__ = "budget_items"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="ck_budget_items_name_not_blank"),
+        CheckConstraint(
+            "length(trim(category)) > 0",
+            name="ck_budget_items_category_not_blank",
+        ),
+        CheckConstraint("planned_price >= 0", name="ck_budget_items_planned_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(200))
+    note: Mapped[str | None] = mapped_column(String(2000))
+    planned_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    links: Mapped[list[BudgetItemLink]] = relationship(
+        back_populates="budget_item",
+        cascade="all, delete-orphan",
+    )
+
+
+class BudgetItemLink(Base):
+    __tablename__ = "budget_item_links"
+    __table_args__ = (
+        Index(
+            "uq_budget_links_line",
+            "invoice_line_id",
+            unique=True,
+            sqlite_where=text("invoice_line_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_budget_links_header",
+            "invoice_id",
+            unique=True,
+            sqlite_where=text("invoice_line_id IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    budget_item_id: Mapped[int] = mapped_column(
+        ForeignKey("budget_items.id", ondelete="CASCADE"),
+    )
+    invoice_id: Mapped[int] = mapped_column(
+        ForeignKey("invoices.id", ondelete="CASCADE"),
+    )
+    invoice_line_id: Mapped[int | None] = mapped_column(
+        ForeignKey("invoice_lines.id", ondelete="CASCADE"),
+    )
+    budget_item: Mapped[BudgetItem] = relationship(back_populates="links")
+    invoice: Mapped[Invoice] = relationship(back_populates="budget_links")
+    invoice_line: Mapped[InvoiceLine | None] = relationship(back_populates="budget_links")
 
 
 class EquipmentItem(Base):

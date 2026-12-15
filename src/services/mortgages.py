@@ -28,6 +28,7 @@ from models.mortgage import (
     RatePeriodUpdate,
     ScheduleRow,
     UnmatchedPaidMark,
+    drawn_percent,
     month_index,
     schedule_due_date,
 )
@@ -294,6 +295,10 @@ def _finalize_mortgage_schedule(
 
     summary = MortgageSummary(
         drawn_amount=drawn_amount,
+        drawn_percent=drawn_percent(
+            drawn_amount=drawn_amount,
+            contract_principal=contract_principal,
+        ),
         undrawn_amount=quantize_price(contract_principal - drawn_amount),
         interest_paid=interest_paid,
         principal_paid=principal_paid,

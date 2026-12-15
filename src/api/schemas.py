@@ -6,7 +6,16 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
-from models import EquipmentItem, EquipmentStatus, Invoice, Room, Supplier
+from models import (
+    BudgetItemLinkView,
+    BudgetItemListView,
+    BudgetItemView,
+    EquipmentItem,
+    EquipmentStatus,
+    Invoice,
+    Room,
+    Supplier,
+)
 from models.mortgage import (
     MonthlyPayment,
     MortgageDetail,
@@ -116,6 +125,7 @@ def _monthly_payment_response(detail: MortgageDetail) -> MonthlyPaymentResponse 
 
 class MortgageSummaryResponse(BaseModel):
     drawn_amount: Decimal
+    drawn_percent: Decimal
     undrawn_amount: Decimal
     interest_paid: Decimal
     principal_paid: Decimal
@@ -129,6 +139,7 @@ class MortgageSummaryResponse(BaseModel):
     def from_summary(cls, summary: MortgageSummary) -> MortgageSummaryResponse:
         return cls(
             drawn_amount=summary.drawn_amount,
+            drawn_percent=summary.drawn_percent,
             undrawn_amount=summary.undrawn_amount,
             interest_paid=summary.interest_paid,
             principal_paid=summary.principal_paid,
@@ -258,6 +269,68 @@ class EquipmentResponse(BaseModel):
             status=item.status,
             note=item.note,
             item_type=item.item_type,
+        )
+
+
+class BudgetItemLinkResponse(BaseModel):
+    id: int
+    budget_item_id: int
+    invoice_id: int
+    invoice_line_id: int | None = None
+    invoice_name: str
+    line_label: str | None = None
+    net: Decimal
+    vat_rate_percent: Decimal
+    gross: Decimal
+
+    @classmethod
+    def from_link_view(cls, link: BudgetItemLinkView) -> BudgetItemLinkResponse:
+        return cls(
+            id=link.id,
+            budget_item_id=link.budget_item_id,
+            invoice_id=link.invoice_id,
+            invoice_line_id=link.invoice_line_id,
+            invoice_name=link.invoice_name,
+            line_label=link.line_label,
+            net=link.net,
+            vat_rate_percent=link.vat_rate_percent,
+            gross=link.gross,
+        )
+
+
+class BudgetItemResponse(BaseModel):
+    id: int
+    name: str
+    category: str
+    note: str | None = None
+    planned_price: Decimal
+    real_price: Decimal | None = None
+    links: list[BudgetItemLinkResponse] = Field(default_factory=list)
+
+    @classmethod
+    def from_view(cls, item: BudgetItemView) -> BudgetItemResponse:
+        return cls(
+            id=item.id,
+            name=item.name,
+            category=item.category,
+            note=item.note,
+            planned_price=item.planned_price,
+            real_price=item.real_price,
+            links=[BudgetItemLinkResponse.from_link_view(link) for link in item.links],
+        )
+
+
+class BudgetItemListResponse(BaseModel):
+    items: list[BudgetItemResponse] = Field(default_factory=list)
+    total_planned: Decimal
+    total_real: Decimal
+
+    @classmethod
+    def from_list_view(cls, data: BudgetItemListView) -> BudgetItemListResponse:
+        return cls(
+            items=[BudgetItemResponse.from_view(item) for item in data.items],
+            total_planned=data.total_planned,
+            total_real=data.total_real,
         )
 
 

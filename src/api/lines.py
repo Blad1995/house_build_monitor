@@ -11,6 +11,7 @@ from api.invoices import _raise_invoice_service_error
 from api.schemas import InvoiceResponse
 from models import InvoiceLineUpdate, NewInvoiceLine
 from services.invoices import (
+    InvoiceBudgetHeaderLinkedError,
     InvoiceLineNotFoundError,
     InvoiceNetDerivedError,
     InvoiceNotFoundError,
@@ -49,7 +50,11 @@ async def post_line(
     log = logger.bind(invoice_id=invoice_id)
     try:
         saved = await add_line(session, invoice_id, data)
-    except (InvoiceNotFoundError, InvoiceNetDerivedError) as exc:
+    except (
+        InvoiceNotFoundError,
+        InvoiceNetDerivedError,
+        InvoiceBudgetHeaderLinkedError,
+    ) as exc:
         _raise_invoice_service_error(exc, log, event_prefix="add_line")
     return InvoiceResponse.from_invoice(saved)
 

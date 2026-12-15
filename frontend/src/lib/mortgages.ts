@@ -3,6 +3,7 @@ import { addAmounts, formatCzk } from "@/lib/money";
 
 export type MortgageSummary = {
   drawn_amount: string;
+  drawn_percent: string;
   undrawn_amount: string;
   interest_paid: string;
   principal_paid: string;

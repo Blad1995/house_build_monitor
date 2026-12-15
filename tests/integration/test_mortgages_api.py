@@ -98,6 +98,7 @@ async def test_drawdown_sum_over_contract_returns_409_and_sum_unchanged(
     assert detail.status_code == 200
     body = detail.json()
     assert body["summary"]["drawn_amount"] == "1000000.00"
+    assert body["summary"]["drawn_percent"] == "100.000"
     drawn_sum = sum(Decimal(d["amount"]) for d in body["drawdowns"])
     assert drawn_sum == Decimal("1000000.00")
 
@@ -371,6 +372,7 @@ async def test_summary_uses_drawdowns_on_or_before_as_of(client: AsyncClient) ->
     assert drawn.status_code == 201
     summary = drawn.json()["summary"]
     assert summary["drawn_amount"] == "0.00"
+    assert summary["drawn_percent"] == "0.000"
     assert summary["undrawn_amount"] == "1000000.00"
     assert summary["remaining_principal_actual"] == "0.00"
 

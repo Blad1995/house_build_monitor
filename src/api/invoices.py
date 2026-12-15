@@ -11,6 +11,7 @@ from api.deps import get_db_connection, get_db_transaction, require_user
 from api.schemas import InvoiceResponse
 from models import InvoiceListFilters, InvoiceUpdate, NewInvoice
 from services.invoices import (
+    InvoiceBudgetHeaderLinkedError,
     InvoiceNetDerivedError,
     InvoiceNotFoundError,
     create_invoice,
@@ -34,6 +35,9 @@ def _raise_invoice_service_error(exc: Exception, log: Any, *, event_prefix: str)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if isinstance(exc, InvoiceNetDerivedError):
         log.warning(f"{event_prefix}.net_derived_from_lines")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if isinstance(exc, InvoiceBudgetHeaderLinkedError):
+        log.warning(f"{event_prefix}.budget_header_linked")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if isinstance(exc, SupplierNotFoundError):
         log.warning(f"{event_prefix}.supplier_not_found")
