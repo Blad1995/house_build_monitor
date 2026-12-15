@@ -149,6 +149,10 @@ class Mortgage(Base):
         back_populates="mortgage",
         cascade="all, delete-orphan",
     )
+    rate_periods: Mapped[list[MortgageRatePeriod]] = relationship(
+        back_populates="mortgage",
+        cascade="all, delete-orphan",
+    )
     payments: Mapped[list[MortgagePayment]] = relationship(
         back_populates="mortgage",
         cascade="all, delete-orphan",
@@ -167,6 +171,34 @@ class MortgageDrawdown(Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     note: Mapped[str | None] = mapped_column(String(2000))
     mortgage: Mapped[Mortgage] = relationship(back_populates="drawdowns")
+
+
+class MortgageRatePeriod(Base):
+    __tablename__ = "mortgage_rate_periods"
+    __table_args__ = (
+        CheckConstraint(
+            "effective_from <= effective_until",
+            name="ck_mortgage_rate_periods_date_order",
+        ),
+        CheckConstraint(
+            "annual_interest_percent >= 0 AND annual_interest_percent <= 100",
+            name="ck_mortgage_rate_periods_annual_interest_range",
+        ),
+        CheckConstraint(
+            "fixed_monthly_payment > 0",
+            name="ck_mortgage_rate_periods_payment_positive",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mortgage_id: Mapped[int] = mapped_column(
+        ForeignKey("mortgages.id", ondelete="CASCADE"),
+    )
+    effective_from: Mapped[date]
+    effective_until: Mapped[date]
+    annual_interest_percent: Mapped[Decimal] = mapped_column(Numeric(6, 3))
+    fixed_monthly_payment: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    mortgage: Mapped[Mortgage] = relationship(back_populates="rate_periods")
 
 
 class MortgagePayment(Base):

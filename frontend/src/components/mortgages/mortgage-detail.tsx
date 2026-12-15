@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 
 import { MortgageContractForm } from "@/components/mortgages/mortgage-contract-form";
 import { MortgageDrawdownsSection } from "@/components/mortgages/mortgage-drawdowns-section";
+import { MortgageRatePeriodsSection } from "@/components/mortgages/mortgage-rate-periods-section";
 import { MortgageScheduleChart } from "@/components/mortgages/mortgage-schedule-chart";
 import {
   MortgageScheduleTable,
+  NextPaymentShortcut,
   UnmatchedPaidDatesAlert,
 } from "@/components/mortgages/mortgage-schedule-table";
 import { MortgageSummaryCards } from "@/components/mortgages/mortgage-summary-cards";
@@ -46,6 +48,7 @@ import {
   formatInterestPercent,
   formatMortgageDate,
   getMortgageDetail,
+  monthsVersusScheduleLabel,
   mortgageDraftFromDetail,
   phaseLabel,
   updateMortgage,
@@ -88,6 +91,43 @@ function MonthlyPaymentCard({
         <p className="text-3xl font-semibold tabular-nums tracking-tight">
           {payment ? formatCzk(payment.amount) : "—"}
         </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PayoffVersusScheduleCard({
+  scheduledEndDate,
+  payoffDate,
+  monthsVersusSchedule,
+}: {
+  scheduledEndDate: string;
+  payoffDate: string | null;
+  monthsVersusSchedule: number | null;
+}) {
+  const status = monthsVersusScheduleLabel(monthsVersusSchedule);
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle>Payoff versus schedule</CardTitle>
+        <CardDescription>
+          Compared to the original annuity term end on{" "}
+          {formatMortgageDate(scheduledEndDate)}.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="text-muted-foreground">Scheduled end</dt>
+          <dd className="tabular-nums">
+            {formatMortgageDate(scheduledEndDate)}
+          </dd>
+          <dt className="text-muted-foreground">Payoff date</dt>
+          <dd className="tabular-nums">
+            {payoffDate !== null ? formatMortgageDate(payoffDate) : "—"}
+          </dd>
+        </dl>
+        <p className="text-lg font-semibold tracking-tight">{status}</p>
       </CardContent>
     </Card>
   );
@@ -260,6 +300,9 @@ export function MortgageDetailView({
     }
   }
 
+  const nextUnpaid =
+    detail?.schedule.find((row) => row.paid_on === null) ?? null;
+
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
       <div className="flex flex-col gap-1">
@@ -319,6 +362,14 @@ export function MortgageDetailView({
                 Delete mortgage
               </Button>
             </div>
+            {nextUnpaid ? (
+              <NextPaymentShortcut
+                mortgageId={detail.id}
+                row={nextUnpaid}
+                summary={detail.summary}
+                onDetailUpdated={handleDetailUpdated}
+              />
+            ) : null}
           </>
         ) : (
           <h1 className="text-2xl font-semibold tracking-tight">Mortgage</h1>
@@ -349,10 +400,17 @@ export function MortgageDetailView({
             onDetailUpdated={handleDetailUpdated}
           />
 
-          <MonthlyPaymentCard
-            payment={detail.monthly_payment}
-            hasSchedule={detail.schedule.length > 0}
-          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <MonthlyPaymentCard
+              payment={detail.monthly_payment}
+              hasSchedule={detail.schedule.length > 0}
+            />
+            <PayoffVersusScheduleCard
+              scheduledEndDate={detail.scheduled_end_date}
+              payoffDate={detail.payoff_date}
+              monthsVersusSchedule={detail.months_versus_schedule}
+            />
+          </div>
 
           <MortgageSummaryCards summary={detail.summary} />
 
@@ -370,6 +428,22 @@ export function MortgageDetailView({
               </CardContent>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Rate periods</CardTitle>
+              <CardDescription>
+                Fixation windows with a fixed rate and monthly payment.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <MortgageRatePeriodsSection
+                mortgageId={detail.id}
+                ratePeriods={detail.rate_periods}
+                onDetailUpdated={handleDetailUpdated}
+              />
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader>
@@ -393,14 +467,17 @@ export function MortgageDetailView({
             <CardHeader>
               <CardTitle>Schedule</CardTitle>
               <CardDescription>
-                Mark the next unpaid month above the schedule. Paid totals count
-                marked months only.
+                The table shows the last paid month and the next six months.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <MortgageScheduleTable
+                key={`${detail.id}:${
+                  [...detail.schedule]
+                    .reverse()
+                    .find((row) => row.paid_on !== null)?.period_date ?? "none"
+                }`}
                 mortgageId={detail.id}
-                summary={detail.summary}
                 schedule={detail.schedule}
                 onDetailUpdated={handleDetailUpdated}
               />

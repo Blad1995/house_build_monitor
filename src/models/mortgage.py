@@ -155,6 +155,62 @@ class NewDrawdown(BaseModel):
         return quantize_price(Decimal(str(value)))
 
 
+class NewRatePeriod(BaseModel):
+    effective_from: date
+    effective_until: date
+    annual_interest_percent: Decimal = Field(ge=0, le=100)
+    fixed_monthly_payment: Decimal = Field(gt=0)
+
+    @field_validator("annual_interest_percent", mode="before")
+    @classmethod
+    def quantize_rate(cls, value: object) -> Decimal:
+        return quantize_interest_rate(Decimal(str(value)))
+
+    @field_validator("fixed_monthly_payment", mode="before")
+    @classmethod
+    def quantize_payment(cls, value: object) -> Decimal:
+        return quantize_price(Decimal(str(value)))
+
+    @model_validator(mode="after")
+    def date_order(self) -> NewRatePeriod:
+        if self.effective_from > self.effective_until:
+            msg = "effective_from must be on or before effective_until"
+            raise ValueError(msg)
+        return self
+
+
+class RatePeriodUpdate(BaseModel):
+    effective_from: date | None = None
+    effective_until: date | None = None
+    annual_interest_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    fixed_monthly_payment: Decimal | None = Field(default=None, gt=0)
+
+    @field_validator("annual_interest_percent", mode="before")
+    @classmethod
+    def quantize_optional_rate(cls, value: object | None) -> Decimal | None:
+        if value is None:
+            return None
+        return quantize_interest_rate(Decimal(str(value)))
+
+    @field_validator("fixed_monthly_payment", mode="before")
+    @classmethod
+    def quantize_optional_payment(cls, value: object | None) -> Decimal | None:
+        if value is None:
+            return None
+        return quantize_price(Decimal(str(value)))
+
+    @model_validator(mode="after")
+    def date_order(self) -> RatePeriodUpdate:
+        if (
+            self.effective_from is not None
+            and self.effective_until is not None
+            and self.effective_from > self.effective_until
+        ):
+            msg = "effective_from must be on or before effective_until"
+            raise ValueError(msg)
+        return self
+
+
 class DrawdownUpdate(BaseModel):
     drawn_on: date | None = None
     amount: Decimal | None = Field(default=None, gt=0)
@@ -191,6 +247,15 @@ class MortgageDrawdown(BaseModel):
     note: str | None = None
 
 
+class MortgageRatePeriod(BaseModel):
+    id: int
+    mortgage_id: int
+    effective_from: date
+    effective_until: date
+    annual_interest_percent: Decimal
+    fixed_monthly_payment: Decimal
+
+
 class MortgagePaymentMark(BaseModel):
     id: int
     mortgage_id: int
@@ -209,6 +274,7 @@ class Mortgage(BaseModel):
     term_months: int
     note: str | None = None
     drawdowns: list[MortgageDrawdown] = Field(default_factory=list)
+    rate_periods: list[MortgageRatePeriod] = Field(default_factory=list)
     payment_marks: list[MortgagePaymentMark] = Field(default_factory=list)
 
 
@@ -257,3 +323,6 @@ class MortgageSchedule(BaseModel):
 class MortgageDetail(BaseModel):
     mortgage: Mortgage
     schedule: MortgageSchedule
+    scheduled_end_date: date
+    payoff_date: date | None = None
+    months_versus_schedule: int | None = None

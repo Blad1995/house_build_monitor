@@ -389,3 +389,181 @@ async def test_patch_contract_below_drawdowns_returns_409(
     detail = await client.get(f"/mortgages/{mortgage_id}")
     assert detail.status_code == 200
     assert detail.json()["contract_principal"] == "1000000.00"
+
+
+async def test_rate_period_fixed_payment_until_period_end_then_calculated_tail(
+    client: AsyncClient,
+) -> None:
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "Rate period tail",
+            "lender": "Test Bank",
+            "contract_principal": "100000.00",
+            "annual_interest_percent": "6.000",
+            "start_date": "2026-01-15",
+            "repayment_start_date": "2026-01-15",
+            "term_months": 4,
+        },
+    )
+    assert created.status_code == 201
+    mortgage_id = created.json()["id"]
+    assert created.json()["scheduled_end_date"] == "2026-04-15"
+
+    drawn = await client.post(
+        f"/mortgages/{mortgage_id}/drawdowns",
+        json={"drawn_on": "2026-01-10", "amount": "100000.00"},
+    )
+    assert drawn.status_code == 201
+
+    with_period = await client.post(
+        f"/mortgages/{mortgage_id}/rate-periods",
+        json={
+            "effective_from": "2026-01-15",
+            "effective_until": "2026-02-20",
+            "annual_interest_percent": "6.000",
+            "fixed_monthly_payment": "8000.00",
+        },
+    )
+    assert with_period.status_code == 201
+    body = with_period.json()
+    assert body["scheduled_end_date"] == "2026-04-15"
+    assert len(body["rate_periods"]) == 1
+
+    schedule = body["schedule"]
+    jan = _schedule_row(schedule, "2026-01-15")
+    feb = _schedule_row(schedule, "2026-02-15")
+    mar = _schedule_row(schedule, "2026-03-15")
+
+    assert jan["payment"] == "8000.00"
+    assert feb["payment"] == "8000.00"
+    assert mar["payment"] != "8000.00"
+    assert Decimal(mar["payment"]) > Decimal("8000.00")
+
+
+async def test_overlapping_rate_periods_return_422(client: AsyncClient) -> None:
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "Overlap periods",
+            "lender": "Test Bank",
+            "contract_principal": "100000.00",
+            "annual_interest_percent": "6.000",
+            "start_date": "2026-01-15",
+            "repayment_start_date": "2026-01-15",
+            "term_months": 4,
+        },
+    )
+    assert created.status_code == 201
+    mortgage_id = created.json()["id"]
+
+    first = await client.post(
+        f"/mortgages/{mortgage_id}/rate-periods",
+        json={
+            "effective_from": "2026-01-15",
+            "effective_until": "2026-06-15",
+            "annual_interest_percent": "6.000",
+            "fixed_monthly_payment": "5000.00",
+        },
+    )
+    assert first.status_code == 201
+
+    overlapping = await client.post(
+        f"/mortgages/{mortgage_id}/rate-periods",
+        json={
+            "effective_from": "2026-03-01",
+            "effective_until": "2026-12-31",
+            "annual_interest_percent": "5.000",
+            "fixed_monthly_payment": "4000.00",
+        },
+    )
+    assert overlapping.status_code == 422
+
+
+async def test_interest_only_month_inside_rate_period_has_zero_principal(
+    client: AsyncClient,
+) -> None:
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "IO inside period",
+            "lender": "Test Bank",
+            "contract_principal": "1000000.00",
+            "annual_interest_percent": "6.000",
+            "start_date": "2026-01-15",
+            "repayment_start_date": "2026-04-15",
+            "term_months": 2,
+        },
+    )
+    assert created.status_code == 201
+    mortgage_id = created.json()["id"]
+
+    drawn = await client.post(
+        f"/mortgages/{mortgage_id}/drawdowns",
+        json={"drawn_on": "2026-01-10", "amount": "400000.00"},
+    )
+    assert drawn.status_code == 201
+
+    with_period = await client.post(
+        f"/mortgages/{mortgage_id}/rate-periods",
+        json={
+            "effective_from": "2026-01-01",
+            "effective_until": "2026-12-31",
+            "annual_interest_percent": "6.000",
+            "fixed_monthly_payment": "50000.00",
+        },
+    )
+    assert with_period.status_code == 201
+    schedule = with_period.json()["schedule"]
+
+    for period_date in ("2026-01-15", "2026-02-15", "2026-03-15"):
+        row = _schedule_row(schedule, period_date)
+        assert row["principal_part"] == "0.00"
+        assert Decimal(row["payment"]) < Decimal("50000.00")
+
+
+async def test_large_fixed_payment_pays_off_early_with_months_versus_schedule(
+    client: AsyncClient,
+) -> None:
+    created = await client.post(
+        "/mortgages",
+        json={
+            "name": "Early payoff",
+            "lender": "Test Bank",
+            "contract_principal": "50000.00",
+            "annual_interest_percent": "6.000",
+            "start_date": "2026-01-15",
+            "repayment_start_date": "2026-01-15",
+            "term_months": 12,
+        },
+    )
+    assert created.status_code == 201
+    mortgage_id = created.json()["id"]
+    assert created.json()["scheduled_end_date"] == "2026-12-15"
+
+    drawn = await client.post(
+        f"/mortgages/{mortgage_id}/drawdowns",
+        json={"drawn_on": "2026-01-10", "amount": "50000.00"},
+    )
+    assert drawn.status_code == 201
+
+    with_period = await client.post(
+        f"/mortgages/{mortgage_id}/rate-periods",
+        json={
+            "effective_from": "2026-01-15",
+            "effective_until": "2026-12-31",
+            "annual_interest_percent": "6.000",
+            "fixed_monthly_payment": "10000.00",
+        },
+    )
+    assert with_period.status_code == 201
+    body = with_period.json()
+    assert body["scheduled_end_date"] == "2026-12-15"
+    assert body["months_versus_schedule"] is not None
+    assert body["months_versus_schedule"] > 0
+    assert body["payoff_date"] is not None
+    assert body["payoff_date"] < body["scheduled_end_date"]
+
+    payoff_row = _schedule_row(body["schedule"], body["payoff_date"])
+    assert Decimal(payoff_row["payment"]) < Decimal("10000.00")
+    assert payoff_row["balance_actual_after"] == "0.00"
