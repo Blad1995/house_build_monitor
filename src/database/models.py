@@ -143,7 +143,7 @@ class BudgetItemLink(Base):
     invoice_line: Mapped[InvoiceLine | None] = relationship(back_populates="budget_links")
 
 
-_SCHEDULE_DATE_CHECKS = (
+_SCHEDULE_TABLE_ARGS = (
     CheckConstraint("length(trim(name)) > 0", name="ck_schedule_name_not_blank"),
     CheckConstraint("sort_order >= 0", name="ck_schedule_sort_order_non_negative"),
     CheckConstraint(
@@ -163,7 +163,7 @@ _SCHEDULE_DATE_CHECKS = (
 
 class SchedulePhase(Base):
     __tablename__ = "schedule_phases"
-    __table_args__ = _SCHEDULE_DATE_CHECKS
+    __table_args__ = _SCHEDULE_TABLE_ARGS
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
@@ -186,7 +186,7 @@ class SchedulePhase(Base):
 
 class ScheduleTrade(Base):
     __tablename__ = "schedule_trades"
-    __table_args__ = _SCHEDULE_DATE_CHECKS
+    __table_args__ = _SCHEDULE_TABLE_ARGS
 
     id: Mapped[int] = mapped_column(primary_key=True)
     phase_id: Mapped[int] = mapped_column(

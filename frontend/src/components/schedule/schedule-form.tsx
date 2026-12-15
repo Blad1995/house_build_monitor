@@ -23,16 +23,17 @@ import {
 import { ApiError } from "@/lib/api";
 import type { BudgetItem } from "@/lib/budget";
 import {
-  buildNewPhaseBody,
-  buildNewTradeBody,
   buildScheduleRowPatch,
+  buildScheduleWriteBody,
   createSchedulePhase,
   createScheduleTrade,
   emptyScheduleDraft,
-  scheduleDraftFromPhase,
-  scheduleDraftFromTrade,
-  syncPhaseBudgetLinks,
-  syncTradeBudgetLinks,
+  linkPhaseBudget,
+  linkTradeBudget,
+  scheduleDraftFromRow,
+  syncBudgetLinks,
+  unlinkPhaseBudget,
+  unlinkTradeBudget,
   updateSchedulePhase,
   updateScheduleTrade,
   validateScheduleDraft,
@@ -127,33 +128,49 @@ export function ScheduleForm({
     setSubmitError(null);
     try {
       if (target.kind === "new-phase") {
-        const created = await createSchedulePhase(buildNewPhaseBody(draft));
-        await syncPhaseBudgetLinks(created.id, [], draft.budgetItemIds);
-      } else if (target.kind === "phase") {
-        const patch = buildScheduleRowPatch(target.phase, draft);
-        if (Object.keys(patch).length > 0) {
-          await updateSchedulePhase(target.phase.id, patch);
-        }
-        await syncPhaseBudgetLinks(
-          target.phase.id,
-          target.phase.budget_links,
+        const created = await createSchedulePhase(
+          buildScheduleWriteBody(draft),
+        );
+        await syncBudgetLinks(
+          [],
           draft.budgetItemIds,
+          (budgetItemId) => linkPhaseBudget(created.id, budgetItemId),
+          (budgetItemId) => unlinkPhaseBudget(created.id, budgetItemId),
+        );
+      } else if (target.kind === "phase") {
+        const phase = target.phase;
+        const patch = buildScheduleRowPatch(phase, draft);
+        if (Object.keys(patch).length > 0) {
+          await updateSchedulePhase(phase.id, patch);
+        }
+        await syncBudgetLinks(
+          phase.budget_links,
+          draft.budgetItemIds,
+          (budgetItemId) => linkPhaseBudget(phase.id, budgetItemId),
+          (budgetItemId) => unlinkPhaseBudget(phase.id, budgetItemId),
         );
       } else if (target.kind === "new-trade") {
         const created = await createScheduleTrade(
           target.phaseId,
-          buildNewTradeBody(draft),
+          buildScheduleWriteBody(draft),
         );
-        await syncTradeBudgetLinks(created.id, [], draft.budgetItemIds);
-      } else if (target.kind === "trade") {
-        const patch = buildScheduleRowPatch(target.trade, draft);
-        if (Object.keys(patch).length > 0) {
-          await updateScheduleTrade(target.trade.id, patch);
-        }
-        await syncTradeBudgetLinks(
-          target.trade.id,
-          target.trade.budget_links,
+        await syncBudgetLinks(
+          [],
           draft.budgetItemIds,
+          (budgetItemId) => linkTradeBudget(created.id, budgetItemId),
+          (budgetItemId) => unlinkTradeBudget(created.id, budgetItemId),
+        );
+      } else if (target.kind === "trade") {
+        const trade = target.trade;
+        const patch = buildScheduleRowPatch(trade, draft);
+        if (Object.keys(patch).length > 0) {
+          await updateScheduleTrade(trade.id, patch);
+        }
+        await syncBudgetLinks(
+          trade.budget_links,
+          draft.budgetItemIds,
+          (budgetItemId) => linkTradeBudget(trade.id, budgetItemId),
+          (budgetItemId) => unlinkTradeBudget(trade.id, budgetItemId),
         );
       }
       await onSaved();
@@ -360,10 +377,10 @@ export function ScheduleForm({
 
 export function draftForTarget(target: ScheduleFormTarget): ScheduleFormDraft {
   if (target.kind === "phase") {
-    return scheduleDraftFromPhase(target.phase);
+    return scheduleDraftFromRow(target.phase);
   }
   if (target.kind === "trade") {
-    return scheduleDraftFromTrade(target.trade);
+    return scheduleDraftFromRow(target.trade);
   }
   return emptyScheduleDraft();
 }
