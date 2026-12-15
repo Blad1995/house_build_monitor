@@ -14,24 +14,31 @@ from models.mortgage import (
     NewDrawdown,
     NewMortgage,
     NewMortgagePayment,
+    NewRatePeriod,
+    RatePeriodUpdate,
 )
 from services.mortgages import (
     DrawdownExceedsContractError,
     DrawdownNotFoundError,
     InvalidMortgageDatesError,
+    InvalidRatePeriodsError,
     MortgageNotFoundError,
     PaymentMarkNotFoundError,
+    RatePeriodNotFoundError,
     UnknownScheduleDateError,
     add_drawdown,
+    add_rate_period,
     clear_payment_paid,
     create_mortgage,
     delete_drawdown,
     delete_mortgage,
+    delete_rate_period,
     get_mortgage,
     list_mortgages,
     mark_payment_paid,
     update_drawdown,
     update_mortgage,
+    update_rate_period,
 )
 
 router = APIRouter(
@@ -44,14 +51,22 @@ router = APIRouter(
 def _raise_mortgage_service_error(exc: Exception, log: Any, *, event_prefix: str) -> None:
     if isinstance(
         exc,
-        (MortgageNotFoundError, DrawdownNotFoundError, PaymentMarkNotFoundError),
+        (
+            MortgageNotFoundError,
+            DrawdownNotFoundError,
+            PaymentMarkNotFoundError,
+            RatePeriodNotFoundError,
+        ),
     ):
         log.warning(f"{event_prefix}.not_found")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if isinstance(exc, DrawdownExceedsContractError):
         log.warning(f"{event_prefix}.drawdown_exceeds_contract")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    if isinstance(exc, (InvalidMortgageDatesError, UnknownScheduleDateError)):
+    if isinstance(
+        exc,
+        (InvalidMortgageDatesError, InvalidRatePeriodsError, UnknownScheduleDateError),
+    ):
         log.warning(f"{event_prefix}.invalid_dates")
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -207,6 +222,80 @@ async def delete_drawdown_by_id(
         )
     except (MortgageNotFoundError, DrawdownNotFoundError) as exc:
         _raise_mortgage_service_error(exc, log, event_prefix="delete_drawdown")
+    return MortgageDetailResponse.from_detail(detail)
+
+
+@router.post(
+    "/{mortgage_id}/rate-periods",
+    status_code=status.HTTP_201_CREATED,
+    response_model=MortgageDetailResponse,
+)
+async def post_rate_period(
+    mortgage_id: int,
+    data: NewRatePeriod,
+    session: Annotated[AsyncSession, Depends(get_db_transaction)],
+) -> MortgageDetailResponse:
+    """Append a rate period and return the updated mortgage detail."""
+    log = logger.bind(mortgage_id=mortgage_id)
+    try:
+        detail = await add_rate_period(session, mortgage_id, data)
+    except (MortgageNotFoundError, InvalidRatePeriodsError) as exc:
+        _raise_mortgage_service_error(exc, log, event_prefix="add_rate_period")
+    return MortgageDetailResponse.from_detail(detail)
+
+
+@router.patch(
+    "/{mortgage_id}/rate-periods/{period_id}",
+    response_model=MortgageDetailResponse,
+)
+async def patch_rate_period(
+    mortgage_id: int,
+    period_id: int,
+    data: RatePeriodUpdate,
+    session: Annotated[AsyncSession, Depends(get_db_transaction)],
+) -> MortgageDetailResponse:
+    """Update one rate period and return the updated mortgage detail."""
+    log = logger.bind(mortgage_id=mortgage_id)
+    if not data.model_fields_set:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="pass at least one field to update",
+        )
+    try:
+        detail = await update_rate_period(
+            session,
+            mortgage_id=mortgage_id,
+            period_id=period_id,
+            data=data,
+        )
+    except (
+        MortgageNotFoundError,
+        RatePeriodNotFoundError,
+        InvalidRatePeriodsError,
+    ) as exc:
+        _raise_mortgage_service_error(exc, log, event_prefix="update_rate_period")
+    return MortgageDetailResponse.from_detail(detail)
+
+
+@router.delete(
+    "/{mortgage_id}/rate-periods/{period_id}",
+    response_model=MortgageDetailResponse,
+)
+async def delete_rate_period_by_id(
+    mortgage_id: int,
+    period_id: int,
+    session: Annotated[AsyncSession, Depends(get_db_transaction)],
+) -> MortgageDetailResponse:
+    """Remove one rate period and return the updated mortgage detail."""
+    log = logger.bind(mortgage_id=mortgage_id)
+    try:
+        detail = await delete_rate_period(
+            session,
+            mortgage_id=mortgage_id,
+            period_id=period_id,
+        )
+    except (MortgageNotFoundError, RatePeriodNotFoundError) as exc:
+        _raise_mortgage_service_error(exc, log, event_prefix="delete_rate_period")
     return MortgageDetailResponse.from_detail(detail)
 
 

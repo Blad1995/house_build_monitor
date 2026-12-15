@@ -15,7 +15,6 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -30,6 +29,7 @@ import {
   formatMortgageDate,
   markPaymentPaid,
   paidTotalChangeSentences,
+  periodOnOrAfterToday,
   phaseLabel,
   todayIsoDate,
   type MortgageDetail,
@@ -42,9 +42,143 @@ import { compareAmounts, formatCzk } from "@/lib/money";
 export const MORTGAGE_SCHEDULE_EMPTY_MESSAGE =
   "Payments appear after a drawdown on or before the first due date.";
 
+const UNPAID_PREVIEW = 6;
+const REVEAL_STEP = 12;
+
+type GapSide = "earlier" | "later";
+
+type DisplayEntry =
+  | { type: "row"; index: number }
+  | { type: "gap"; side: GapSide; hiddenIndexes: number[] };
+
+function recentPaymentIndexes(schedule: ScheduleRow[]): number[] {
+  let lastPaid = -1;
+  for (let index = 0; index < schedule.length; index += 1) {
+    if (schedule[index].paid_on !== null) {
+      lastPaid = index;
+    }
+  }
+  if (lastPaid < 0) {
+    const end = Math.min(schedule.length, UNPAID_PREVIEW);
+    return Array.from({ length: end }, (_, index) => index);
+  }
+  const end = Math.min(schedule.length - 1, lastPaid + UNPAID_PREVIEW);
+  const indexes: number[] = [];
+  for (let index = lastPaid; index <= end; index += 1) {
+    indexes.push(index);
+  }
+  return indexes;
+}
+
+function previewIndexes(
+  schedule: ScheduleRow[],
+  extra: ReadonlySet<number>,
+): number[] {
+  const indexes = new Set<number>([
+    ...recentPaymentIndexes(schedule),
+    ...extra,
+  ]);
+  return [...indexes]
+    .filter((index) => index >= 0 && index < schedule.length)
+    .sort((left, right) => left - right);
+}
+
+function recentBounds(
+  schedule: ScheduleRow[],
+): { start: number; end: number } | null {
+  const recent = recentPaymentIndexes(schedule);
+  if (recent.length === 0) {
+    return null;
+  }
+  return { start: recent[0], end: recent[recent.length - 1] };
+}
+
+function gapSide(
+  hiddenIndexes: number[],
+  bounds: { start: number; end: number } | null,
+): GapSide {
+  if (bounds === null || hiddenIndexes.length === 0) {
+    return "later";
+  }
+  const lastHidden = hiddenIndexes[hiddenIndexes.length - 1];
+  if (lastHidden < bounds.start) {
+    return "earlier";
+  }
+  return "later";
+}
+
+function displayEntries(
+  schedule: ScheduleRow[],
+  extra: ReadonlySet<number>,
+): DisplayEntry[] {
+  const shown = previewIndexes(schedule, extra);
+  const bounds = recentBounds(schedule);
+  const entries: DisplayEntry[] = [];
+  let previous = -1;
+  for (const index of shown) {
+    if (index > previous + 1) {
+      const hiddenIndexes: number[] = [];
+      for (let hidden = previous + 1; hidden < index; hidden += 1) {
+        hiddenIndexes.push(hidden);
+      }
+      entries.push({
+        type: "gap",
+        side: gapSide(hiddenIndexes, bounds),
+        hiddenIndexes,
+      });
+    }
+    entries.push({ type: "row", index });
+    previous = index;
+  }
+  if (shown.length > 0 && shown[shown.length - 1] < schedule.length - 1) {
+    const hiddenIndexes: number[] = [];
+    for (
+      let hidden = shown[shown.length - 1] + 1;
+      hidden < schedule.length;
+      hidden += 1
+    ) {
+      hiddenIndexes.push(hidden);
+    }
+    entries.push({
+      type: "gap",
+      side: "later",
+      hiddenIndexes,
+    });
+  }
+  return entries;
+}
+
+function indexesClosestToRecent(
+  hiddenIndexes: number[],
+  bounds: { start: number; end: number } | null,
+): number[] {
+  const ranked = [...hiddenIndexes].sort((left, right) => {
+    const leftDistance =
+      bounds === null
+        ? left
+        : left < bounds.start
+          ? bounds.start - left
+          : left - bounds.end;
+    const rightDistance =
+      bounds === null
+        ? right
+        : right < bounds.start
+          ? bounds.start - right
+          : right - bounds.end;
+    return leftDistance - rightDistance || left - right;
+  });
+  return ranked.slice(0, REVEAL_STEP);
+}
+
+function gapButtonLabel(side: GapSide, hiddenCount: number): string {
+  const count = Math.min(REVEAL_STEP, hiddenCount);
+  const direction = side === "earlier" ? "earlier" : "later";
+  const noun = count === 1 ? "month" : "months";
+  return `Show ${count} ${direction} ${noun}`;
+}
+
 type MortgageScheduleTableProps = {
   mortgageId: number;
-  summary: MortgageSummary;
   schedule: ScheduleRow[];
   onDetailUpdated: (detail: MortgageDetail) => void;
 };
@@ -135,7 +269,7 @@ function ClearPaidRow({
   );
 }
 
-function MarkNextUnpaidMonth({
+export function NextPaymentShortcut({
   mortgageId,
   row,
   summary,
@@ -146,10 +280,6 @@ function MarkNextUnpaidMonth({
   summary: MortgageSummary;
   onDetailUpdated: (detail: MortgageDetail) => void;
 }) {
-  const today = todayIsoDate();
-  const isFuture = row.period_date > today;
-  const [earlyOpen, setEarlyOpen] = React.useState(false);
-  const [paidOn, setPaidOn] = React.useState(row.period_date);
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
   const [markSuccess, setMarkSuccess] = React.useState<MarkPaidSuccess | null>(
@@ -158,15 +288,12 @@ function MarkNextUnpaidMonth({
 
   React.useEffect(() => {
     setMarkSuccess(null);
+    setError(null);
   }, [mortgageId]);
 
-  React.useEffect(() => {
-    setPaidOn(row.period_date);
-    setEarlyOpen(false);
-    setError(null);
-  }, [row.period_date]);
-
   async function handleMark() {
+    const today = todayIsoDate();
+    const paidOn = row.period_date > today ? today : row.period_date;
     setError(null);
     setMarkSuccess(null);
     setPending(true);
@@ -193,53 +320,29 @@ function MarkNextUnpaidMonth({
     }
   }
 
-  const showForm = !isFuture || earlyOpen;
-
   return (
-    <div className="flex flex-col gap-3 rounded-lg border p-4">
-      <p className="text-sm">
-        <span className="text-muted-foreground">Next unpaid month: </span>
-        <span className="font-medium tabular-nums">
-          {formatMortgageDate(row.period_date)}
-        </span>
-      </p>
-      {isFuture && !earlyOpen ? (
+    <div className="mt-4 flex flex-col gap-3 rounded-lg border px-3 py-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm">
+          <span className="text-muted-foreground">Next payment </span>
+          <span className="font-semibold tabular-nums">
+            {formatCzk(row.payment)}
+          </span>
+          <span className="text-muted-foreground"> due </span>
+          <span className="font-medium tabular-nums">
+            {formatMortgageDate(row.period_date)}
+          </span>
+        </p>
         <Button
           type="button"
-          variant="outline"
+          size="sm"
           className="w-full sm:w-auto"
-          onClick={() => setEarlyOpen(true)}
+          disabled={pending}
+          onClick={() => void handleMark()}
         >
-          Record this payment early
+          {pending ? "Saving…" : "Mark paid"}
         </Button>
-      ) : null}
-      {showForm ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="mark-next-paid-on"
-              className="text-sm text-muted-foreground"
-            >
-              Paid on
-            </label>
-            <Input
-              id="mark-next-paid-on"
-              type="date"
-              value={paidOn}
-              onChange={(event) => setPaidOn(event.target.value)}
-              disabled={pending}
-            />
-          </div>
-          <Button
-            type="button"
-            className="w-full sm:w-auto"
-            disabled={pending || paidOn === ""}
-            onClick={() => void handleMark()}
-          >
-            {pending ? "Saving…" : "Mark the next unpaid month"}
-          </Button>
-        </div>
-      ) : null}
+      </div>
       {markSuccess ? (
         <Alert>
           <AlertTitle>Payment marked</AlertTitle>
@@ -265,10 +368,20 @@ function MarkNextUnpaidMonth({
 
 export function MortgageScheduleTable({
   mortgageId,
-  summary,
   schedule,
   onDetailUpdated,
 }: MortgageScheduleTableProps) {
+  const [extraIndexes, setExtraIndexes] = React.useState<number[]>([]);
+  const lastPaidDate =
+    [...schedule].reverse().find((row) => row.paid_on !== null)?.period_date ??
+    "none";
+  const extraKey = `${mortgageId}:${lastPaidDate}:${schedule.length}`;
+  const [extraKeySeen, setExtraKeySeen] = React.useState(extraKey);
+  if (extraKey !== extraKeySeen) {
+    setExtraKeySeen(extraKey);
+    setExtraIndexes([]);
+  }
+
   if (schedule.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -277,81 +390,101 @@ export function MortgageScheduleTable({
     );
   }
 
-  const nextUnpaid = schedule.find((row) => row.paid_on === null);
+  const extra = new Set(extraIndexes);
+  const bounds = recentBounds(schedule);
+  const entries = displayEntries(schedule, extra);
+  const todayPeriod = periodOnOrAfterToday(schedule, todayIsoDate());
+
+  function revealGap(hiddenIndexes: number[]) {
+    const next = indexesClosestToRecent(hiddenIndexes, bounds);
+    setExtraIndexes((current) => [...new Set([...current, ...next])]);
+  }
 
   return (
-    <div className="flex flex-col gap-4">
-      {nextUnpaid ? (
-        <MarkNextUnpaidMonth
-          mortgageId={mortgageId}
-          row={nextUnpaid}
-          summary={summary}
-          onDetailUpdated={onDetailUpdated}
-        />
-      ) : null}
-      <details className="group">
-        <summary className="cursor-pointer text-sm font-medium list-none [&::-webkit-details-marker]:hidden">
-          Show all months ({schedule.length})
-        </summary>
-        <div className="mt-3 overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Due date</TableHead>
-                <TableHead>Phase</TableHead>
-                <TableHead className="text-right">Drawn</TableHead>
-                <TableHead className="text-right">Interest</TableHead>
-                <TableHead className="text-right">Principal</TableHead>
-                <TableHead className="text-right">Payment</TableHead>
-                <TableHead className="text-right">Balance (actual)</TableHead>
-                <TableHead>Paid</TableHead>
+    <div className="overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Due date</TableHead>
+            <TableHead>Phase</TableHead>
+            <TableHead className="text-right">Drawn</TableHead>
+            <TableHead className="text-right">Interest</TableHead>
+            <TableHead className="text-right">Principal</TableHead>
+            <TableHead className="text-right">Payment</TableHead>
+            <TableHead className="text-right">Balance (actual)</TableHead>
+            <TableHead>Paid</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {entries.map((entry) => {
+            if (entry.type === "gap") {
+              return (
+                <TableRow key={`gap-${entry.hiddenIndexes[0]}`}>
+                  <TableCell colSpan={8}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto px-0 text-muted-foreground"
+                      onClick={() => revealGap(entry.hiddenIndexes)}
+                    >
+                      {gapButtonLabel(entry.side, entry.hiddenIndexes.length)}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            }
+            const row = schedule[entry.index];
+            const showDrawn =
+              entry.index === 0 ||
+              compareAmounts(
+                row.drawn_amount,
+                schedule[entry.index - 1].drawn_amount,
+              ) !== 0;
+            const isToday = row.period_date === todayPeriod;
+            return (
+              <TableRow
+                key={row.period_date}
+                className={isToday ? "bg-muted/70" : undefined}
+              >
+                <TableCell className="whitespace-nowrap tabular-nums">
+                  {formatMortgageDate(row.period_date)}
+                  {isToday ? (
+                    <Badge className="ml-2" variant="secondary">
+                      Today
+                    </Badge>
+                  ) : null}
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline">{phaseLabel(row.phase)}</Badge>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {showDrawn ? formatCzk(row.drawn_amount) : null}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCzk(row.interest)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCzk(row.principal_part)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCzk(row.payment)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCzk(row.balance_actual_after)}
+                </TableCell>
+                <TableCell>
+                  <ClearPaidRow
+                    mortgageId={mortgageId}
+                    row={row}
+                    onDetailUpdated={onDetailUpdated}
+                  />
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {schedule.map((row, index) => {
-                const showDrawn =
-                  index === 0 ||
-                  compareAmounts(
-                    row.drawn_amount,
-                    schedule[index - 1].drawn_amount,
-                  ) !== 0;
-                return (
-                  <TableRow key={row.period_date}>
-                    <TableCell className="whitespace-nowrap tabular-nums">
-                      {formatMortgageDate(row.period_date)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{phaseLabel(row.phase)}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {showDrawn ? formatCzk(row.drawn_amount) : null}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCzk(row.interest)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCzk(row.principal_part)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCzk(row.payment)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCzk(row.balance_actual_after)}
-                    </TableCell>
-                    <TableCell>
-                      <ClearPaidRow
-                        mortgageId={mortgageId}
-                        row={row}
-                        onDetailUpdated={onDetailUpdated}
-                      />
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </details>
+            );
+          })}
+        </TableBody>
+      </Table>
     </div>
   );
 }

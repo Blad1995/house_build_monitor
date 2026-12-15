@@ -34,6 +34,15 @@ export type Drawdown = {
   note: string | null;
 };
 
+export type RatePeriod = {
+  id: number;
+  mortgage_id: number;
+  effective_from: string;
+  effective_until: string;
+  annual_interest_percent: string;
+  fixed_monthly_payment: string;
+};
+
 export type MortgageScalars = {
   id: number;
   name: string;
@@ -56,6 +65,9 @@ export type MortgageListItem = MortgageScalars & {
   summary: MortgageSummary;
   next_unpaid_period_date: string | null;
   monthly_payment: MonthlyPayment | null;
+  scheduled_end_date: string;
+  payoff_date: string | null;
+  months_versus_schedule: number | null;
 };
 
 export type UnmatchedPaidDate = {
@@ -65,6 +77,7 @@ export type UnmatchedPaidDate = {
 
 export type MortgageDetail = MortgageListItem & {
   drawdowns: Drawdown[];
+  rate_periods: RatePeriod[];
   schedule: ScheduleRow[];
   unmatched_paid_dates: UnmatchedPaidDate[];
 };
@@ -87,6 +100,15 @@ export type NewDrawdownBody = {
 };
 
 export type DrawdownPatch = Partial<NewDrawdownBody>;
+
+export type NewRatePeriodBody = {
+  effective_from: string;
+  effective_until: string;
+  annual_interest_percent: string;
+  fixed_monthly_payment: string;
+};
+
+export type RatePeriodPatch = Partial<NewRatePeriodBody>;
 
 export type NewPaymentBody = {
   period_date: string;
@@ -138,6 +160,15 @@ export type DrawdownFormDraft = {
 
 export type DrawdownFormField = keyof DrawdownFormDraft;
 
+export type RatePeriodFormDraft = {
+  effective_from: string;
+  effective_until: string;
+  annual_interest_percent: string;
+  fixed_monthly_payment: string;
+};
+
+export type RatePeriodFormField = keyof RatePeriodFormDraft;
+
 const MONEY = /^\d+(\.\d{1,2})?$/;
 const RATE = /^\d+(\.\d{1,3})?$/;
 
@@ -167,6 +198,26 @@ export function drawdownDraftFromItem(item: Drawdown): DrawdownFormDraft {
     drawn_on: item.drawn_on,
     amount: item.amount,
     note: item.note ?? "",
+  };
+}
+
+export function emptyRatePeriodDraft(): RatePeriodFormDraft {
+  return {
+    effective_from: "",
+    effective_until: "",
+    annual_interest_percent: "",
+    fixed_monthly_payment: "",
+  };
+}
+
+export function ratePeriodDraftFromItem(item: RatePeriod): RatePeriodFormDraft {
+  return {
+    effective_from: item.effective_from,
+    effective_until: item.effective_until,
+    annual_interest_percent: interestPercentInputValue(
+      item.annual_interest_percent,
+    ),
+    fixed_monthly_payment: item.fixed_monthly_payment,
   };
 }
 
@@ -385,6 +436,96 @@ export function buildNewDrawdownBody(
   };
 }
 
+export function validateRatePeriodDraft(
+  draft: RatePeriodFormDraft,
+): Partial<Record<RatePeriodFormField, string>> {
+  const errors: Partial<Record<RatePeriodFormField, string>> = {};
+  if (draft.effective_from === "") {
+    errors.effective_from = "Effective from date is required.";
+  }
+  if (draft.effective_until === "") {
+    errors.effective_until = "Effective until date is required.";
+  }
+  if (
+    draft.effective_from !== "" &&
+    draft.effective_until !== "" &&
+    draft.effective_until < draft.effective_from
+  ) {
+    errors.effective_until =
+      "Effective until must be on or after effective from.";
+  }
+  const rate = draft.annual_interest_percent.trim();
+  if (rate === "") {
+    errors.annual_interest_percent = "Annual interest is required.";
+  } else if (!RATE.test(rate)) {
+    errors.annual_interest_percent = "Enter a valid rate (e.g. 3.74 or 6).";
+  }
+  const payment = draft.fixed_monthly_payment.trim();
+  if (payment === "") {
+    errors.fixed_monthly_payment = "Monthly payment is required.";
+  } else if (!MONEY.test(payment)) {
+    errors.fixed_monthly_payment =
+      "Enter a valid amount (e.g. 21872 or 21872.00).";
+  } else if (payment === "0" || payment === "0.0" || payment === "0.00") {
+    errors.fixed_monthly_payment = "Monthly payment must be greater than zero.";
+  }
+  return errors;
+}
+
+export function buildNewRatePeriodBody(
+  draft: RatePeriodFormDraft,
+): NewRatePeriodBody {
+  return {
+    effective_from: draft.effective_from,
+    effective_until: draft.effective_until,
+    annual_interest_percent: draft.annual_interest_percent.trim(),
+    fixed_monthly_payment: draft.fixed_monthly_payment.trim(),
+  };
+}
+
+export function buildRatePeriodPatch(
+  item: RatePeriod,
+  draft: RatePeriodFormDraft,
+): RatePeriodPatch {
+  const body = buildNewRatePeriodBody(draft);
+  const patch: RatePeriodPatch = {};
+  if (body.effective_from !== item.effective_from) {
+    patch.effective_from = body.effective_from;
+  }
+  if (body.effective_until !== item.effective_until) {
+    patch.effective_until = body.effective_until;
+  }
+  if (
+    !interestRatesEqual(
+      item.annual_interest_percent,
+      body.annual_interest_percent,
+    )
+  ) {
+    patch.annual_interest_percent = body.annual_interest_percent;
+  }
+  if (body.fixed_monthly_payment !== item.fixed_monthly_payment) {
+    patch.fixed_monthly_payment = body.fixed_monthly_payment;
+  }
+  return patch;
+}
+
+export function monthsVersusScheduleLabel(
+  monthsVersusSchedule: number | null,
+): string {
+  if (monthsVersusSchedule === null) {
+    return "Not within 600 months";
+  }
+  if (monthsVersusSchedule === 0) {
+    return "On schedule";
+  }
+  if (monthsVersusSchedule > 0) {
+    const n = monthsVersusSchedule;
+    return `${n} ${n === 1 ? "month" : "months"} early`;
+  }
+  const n = -monthsVersusSchedule;
+  return `${n} ${n === 1 ? "month" : "months"} late`;
+}
+
 export function buildDrawdownPatch(
   item: Drawdown,
   draft: DrawdownFormDraft,
@@ -462,6 +603,17 @@ export function todayIsoDate(): string {
   return `${year}-${month}-${day}`;
 }
 
+export function periodOnOrAfterToday(
+  schedule: ScheduleRow[],
+  today: string,
+): string | null {
+  const upcoming = schedule.find((row) => row.period_date >= today);
+  if (upcoming !== undefined) {
+    return upcoming.period_date;
+  }
+  return schedule[schedule.length - 1]?.period_date ?? null;
+}
+
 export async function listMortgages(): Promise<MortgageListItem[]> {
   return apiGet<MortgageListItem[]>("/mortgages");
 }
@@ -510,6 +662,42 @@ export async function updateDrawdown(
     `/mortgages/${mortgageId}/drawdowns/${drawdownId}`,
     body,
   );
+}
+
+export async function addRatePeriod(
+  mortgageId: number,
+  body: NewRatePeriodBody,
+): Promise<MortgageDetail> {
+  return apiSend<MortgageDetail>(
+    "POST",
+    `/mortgages/${mortgageId}/rate-periods`,
+    body,
+  );
+}
+
+export async function updateRatePeriod(
+  mortgageId: number,
+  periodId: number,
+  body: RatePeriodPatch,
+): Promise<MortgageDetail> {
+  return apiSend<MortgageDetail>(
+    "PATCH",
+    `/mortgages/${mortgageId}/rate-periods/${periodId}`,
+    body,
+  );
+}
+
+export async function deleteRatePeriod(
+  mortgageId: number,
+  periodId: number,
+): Promise<MortgageDetail> {
+  const detail = await apiDelete<MortgageDetail>(
+    `/mortgages/${mortgageId}/rate-periods/${periodId}`,
+  );
+  if (detail === undefined) {
+    throw new Error("Rate period delete did not return mortgage detail.");
+  }
+  return detail;
 }
 
 export async function deleteDrawdown(

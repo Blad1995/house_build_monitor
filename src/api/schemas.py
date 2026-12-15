@@ -11,6 +11,7 @@ from models.mortgage import (
     MonthlyPayment,
     MortgageDetail,
     MortgageDrawdown,
+    MortgageRatePeriod,
     MortgageSummary,
     ScheduleRow,
     UnmatchedPaidMark,
@@ -34,6 +35,26 @@ class DrawdownResponse(BaseModel):
             drawn_on=drawdown.drawn_on,
             amount=drawdown.amount,
             note=drawdown.note,
+        )
+
+
+class RatePeriodResponse(BaseModel):
+    id: int
+    mortgage_id: int
+    effective_from: date
+    effective_until: date
+    annual_interest_percent: Decimal
+    fixed_monthly_payment: Decimal
+
+    @classmethod
+    def from_period(cls, period: MortgageRatePeriod) -> RatePeriodResponse:
+        return cls(
+            id=period.id,
+            mortgage_id=period.mortgage_id,
+            effective_from=period.effective_from,
+            effective_until=period.effective_until,
+            annual_interest_percent=period.annual_interest_percent,
+            fixed_monthly_payment=period.fixed_monthly_payment,
         )
 
 
@@ -132,6 +153,9 @@ class MortgageResponse(BaseModel):
     summary: MortgageSummaryResponse
     next_unpaid_period_date: date | None
     monthly_payment: MonthlyPaymentResponse | None
+    scheduled_end_date: date
+    payoff_date: date | None
+    months_versus_schedule: int | None
 
     @classmethod
     def from_detail(cls, detail: MortgageDetail) -> MortgageResponse:
@@ -149,6 +173,9 @@ class MortgageResponse(BaseModel):
             summary=MortgageSummaryResponse.from_summary(detail.schedule.summary),
             next_unpaid_period_date=first_unpaid_period_date(detail.schedule),
             monthly_payment=_monthly_payment_response(detail),
+            scheduled_end_date=detail.scheduled_end_date,
+            payoff_date=detail.payoff_date,
+            months_versus_schedule=detail.months_versus_schedule,
         )
 
 
@@ -163,10 +190,14 @@ class MortgageDetailResponse(BaseModel):
     term_months: int
     note: str | None
     drawdowns: list[DrawdownResponse]
+    rate_periods: list[RatePeriodResponse]
     schedule: list[ScheduleRowResponse]
     summary: MortgageSummaryResponse
     unmatched_paid_dates: list[UnmatchedPaidDateResponse]
     monthly_payment: MonthlyPaymentResponse | None
+    scheduled_end_date: date
+    payoff_date: date | None
+    months_versus_schedule: int | None
 
     @classmethod
     def from_detail(cls, detail: MortgageDetail) -> MortgageDetailResponse:
@@ -183,12 +214,16 @@ class MortgageDetailResponse(BaseModel):
             term_months=mortgage.term_months,
             note=mortgage.note,
             drawdowns=[DrawdownResponse.from_drawdown(item) for item in mortgage.drawdowns],
+            rate_periods=[RatePeriodResponse.from_period(item) for item in mortgage.rate_periods],
             schedule=[ScheduleRowResponse.from_row(row) for row in schedule.rows],
             summary=MortgageSummaryResponse.from_summary(schedule.summary),
             unmatched_paid_dates=[
                 UnmatchedPaidDateResponse.from_mark(mark) for mark in schedule.unmatched_paid_dates
             ],
             monthly_payment=_monthly_payment_response(detail),
+            scheduled_end_date=detail.scheduled_end_date,
+            payoff_date=detail.payoff_date,
+            months_versus_schedule=detail.months_versus_schedule,
         )
 
 

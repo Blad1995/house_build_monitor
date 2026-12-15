@@ -3,7 +3,12 @@ from sqlalchemy.orm.exc import DetachedInstanceError
 
 from database import models as db
 from models import EquipmentItem, EquipmentStatus, Invoice, InvoiceLine, Room, Supplier, User
-from models.mortgage import Mortgage, MortgageDrawdown, MortgagePaymentMark
+from models.mortgage import (
+    Mortgage,
+    MortgageDrawdown,
+    MortgagePaymentMark,
+    MortgageRatePeriod,
+)
 
 
 def user_from_row(row: db.User) -> User:
@@ -85,6 +90,17 @@ def drawdown_to_domain(row: db.MortgageDrawdown) -> MortgageDrawdown:
     )
 
 
+def rate_period_to_domain(row: db.MortgageRatePeriod) -> MortgageRatePeriod:
+    return MortgageRatePeriod(
+        id=row.id,
+        mortgage_id=row.mortgage_id,
+        effective_from=row.effective_from,
+        effective_until=row.effective_until,
+        annual_interest_percent=row.annual_interest_percent,
+        fixed_monthly_payment=row.fixed_monthly_payment,
+    )
+
+
 def payment_mark_to_domain(row: db.MortgagePayment) -> MortgagePaymentMark:
     return MortgagePaymentMark(
         id=row.id,
@@ -95,6 +111,10 @@ def payment_mark_to_domain(row: db.MortgagePayment) -> MortgagePaymentMark:
 
 
 def mortgage_to_domain(row: db.Mortgage) -> Mortgage:
+    sorted_rate_periods = sorted(
+        row.rate_periods,
+        key=lambda period: (period.effective_from, period.id),
+    )
     return Mortgage(
         id=row.id,
         name=row.name,
@@ -106,5 +126,6 @@ def mortgage_to_domain(row: db.Mortgage) -> Mortgage:
         term_months=row.term_months,
         note=row.note,
         drawdowns=[drawdown_to_domain(drawdown) for drawdown in row.drawdowns],
+        rate_periods=[rate_period_to_domain(period) for period in sorted_rate_periods],
         payment_marks=[payment_mark_to_domain(mark) for mark in row.payments],
     )
