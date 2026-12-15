@@ -1,3 +1,4 @@
+import { compareByLocale } from "@/lib/locale";
 import type { Invoice, PaidStatus } from "@/lib/invoices";
 import {
   centsToAmount,
@@ -112,7 +113,7 @@ const PAID_STATUS_RANK: Record<PaidStatus, number> = {
 };
 
 function compareText(a: string, b: string): number {
-  return a.localeCompare(b, "cs");
+  return compareByLocale(a, b);
 }
 
 function comparePaymentDates(
@@ -156,9 +157,14 @@ function compareInvoices(a: Invoice, b: Invoice, sort: InvoiceSort): number {
         ) * factor
       );
     case "paid_status":
-      return (PAID_STATUS_RANK[a.paid_status] - PAID_STATUS_RANK[b.paid_status]) * factor;
+      return (
+        (PAID_STATUS_RANK[a.paid_status] - PAID_STATUS_RANK[b.paid_status]) *
+        factor
+      );
     case "mortgage":
-      return (Number(a.mortgage_can_cover) - Number(b.mortgage_can_cover)) * factor;
+      return (
+        (Number(a.mortgage_can_cover) - Number(b.mortgage_can_cover)) * factor
+      );
   }
 }
 

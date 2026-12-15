@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, apiDelete, apiGet, apiSend } from "@/lib/api";
+import { compareByLocale } from "@/lib/locale";
 import type {
   Invoice,
   InvoicePatch,
@@ -31,7 +32,7 @@ import type {
 
 function distinctCategories(invoices: Invoice[]): string[] {
   return [...new Set(invoices.map((row) => row.category))].sort((a, b) =>
-    a.localeCompare(b, "cs"),
+    compareByLocale(a, b),
   );
 }
 
@@ -202,8 +203,7 @@ export function InvoiceDetail({ invoiceId }: InvoiceDetailProps) {
   }
 
   const supplierLabel =
-    invoice?.supplier?.name ??
-    (loading ? null : "No supplier");
+    invoice?.supplier?.name ?? (loading ? null : "No supplier");
 
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
@@ -310,10 +310,7 @@ export function InvoiceDetail({ invoiceId }: InvoiceDetailProps) {
             </CardContent>
           </Card>
 
-          <InvoiceLinesEditor
-            invoice={invoice}
-            onInvoiceUpdated={setInvoice}
-          />
+          <InvoiceLinesEditor invoice={invoice} onInvoiceUpdated={setInvoice} />
         </>
       ) : null}
 

@@ -71,12 +71,8 @@ function MonthlyPaymentCard({
 }) {
   const description = payment
     ? payment.phase === "interest_only"
-      ? `Interest only, due ${formatMortgageDate(
-          payment.period_date,
-        )}. Later months can change after a drawdown.`
-      : `${phaseLabel(payment.phase)}, due ${formatMortgageDate(
-          payment.period_date,
-        )}.`
+      ? "Interest only. Later months can change after a drawdown."
+      : `${phaseLabel(payment.phase)}.`
     : hasSchedule
       ? "This schedule has no installment left."
       : "No monthly payment until the first drawdown.";
@@ -146,11 +142,13 @@ function ContractEditSheet({
   open,
   onOpenChange,
   onDetailUpdated,
+  onRequestDelete,
 }: {
   detail: MortgageDetail;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDetailUpdated: (detail: MortgageDetail) => void;
+  onRequestDelete: () => void;
 }) {
   const formDraft = React.useMemo(
     () => mortgageDraftFromDetail(detail),
@@ -214,6 +212,18 @@ function ContractEditSheet({
             }}
             onCancel={() => onOpenChange(false)}
           />
+          <Button
+            type="button"
+            variant="destructive"
+            className="w-full"
+            disabled={pending}
+            onClick={() => {
+              onOpenChange(false);
+              onRequestDelete();
+            }}
+          >
+            Delete mortgage
+          </Button>
         </div>
       </SheetContent>
     </Sheet>
@@ -353,14 +363,6 @@ export function MortgageDetailView({
               >
                 Edit contract
               </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => setDeleteOpen(true)}
-              >
-                Delete mortgage
-              </Button>
             </div>
             {nextUnpaid ? (
               <NextPaymentShortcut
@@ -379,7 +381,19 @@ export function MortgageDetailView({
       {loadError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load mortgage</AlertTitle>
-          <AlertDescription>{loadError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{loadError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadDetail();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -431,9 +445,10 @@ export function MortgageDetailView({
 
           <Card>
             <CardHeader>
-              <CardTitle>Rate periods</CardTitle>
+              <CardTitle>Fixed-rate periods</CardTitle>
               <CardDescription>
-                Fixation windows with a fixed rate and monthly payment.
+                The rate and payment apply until the end date, then the schedule
+                uses the contract rate.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -500,6 +515,7 @@ export function MortgageDetailView({
             open={editOpen}
             onOpenChange={setEditOpen}
             onDetailUpdated={handleDetailUpdated}
+            onRequestDelete={() => setDeleteOpen(true)}
           />
 
           <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
@@ -507,7 +523,8 @@ export function MortgageDetailView({
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete {detail.name}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This removes the contract, its drawdowns, and its paid marks.
+                  This permanently removes the contract, its drawdowns, and its
+                  paid marks. This action cannot be undone.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -515,6 +532,7 @@ export function MortgageDetailView({
                   Cancel
                 </AlertDialogCancel>
                 <AlertDialogAction
+                  variant="destructive"
                   disabled={deletePending}
                   onClick={(event) => {
                     event.preventDefault();

@@ -75,8 +75,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "cn";
 import { ApiError, apiGet } from "@/lib/api";
 import {
+  anyBudgetItemHasLinks,
+  budgetItemHasLinks,
+  budgetSpendComparison,
   buildBudgetItemPatch,
   buildNewBudgetItemBody,
   budgetDraftFromItem,
@@ -84,6 +88,7 @@ import {
   createBudgetItem,
   deleteBudgetItem,
   emptyBudgetDraft,
+  focusFirstBudgetFieldError,
   linkBudgetItem,
   linkedInvoiceNames,
   listBudgetItems,
@@ -96,12 +101,8 @@ import {
   type BudgetItemLink,
 } from "@/lib/budget";
 import { type Invoice, isInvoiceList } from "@/lib/invoices";
+import { compareByLocale } from "@/lib/locale";
 import { formatCzk } from "@/lib/money";
-import {
-  formatInterestPercent,
-  listMortgages,
-  type MortgageListItem,
-} from "@/lib/mortgages";
 
 function BudgetTableSkeleton() {
   return (
@@ -126,12 +127,86 @@ function linkLabel(link: BudgetItemLink): string {
   return link.invoice_name;
 }
 
+type BudgetCategoryComboboxProps = {
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+  disabled: boolean;
+  invalid: boolean;
+};
+
+function BudgetCategoryCombobox({
+  value,
+  onChange,
+  options,
+  disabled,
+  invalid,
+}: BudgetCategoryComboboxProps) {
+  const [open, setOpen] = React.useState(false);
+  const listId = React.useId();
+  const trimmedQuery = value.trim().toLowerCase();
+  const filtered =
+    trimmedQuery === ""
+      ? options
+      : options.filter((option) => option.toLowerCase().includes(trimmedQuery));
+
+  function selectOption(option: string) {
+    onChange(option);
+    setOpen(false);
+  }
+
+  return (
+    <div className="relative">
+      <Input
+        id="budget-category"
+        value={value}
+        disabled={disabled}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-invalid={invalid ? true : undefined}
+        autoComplete="off"
+        onChange={(event) => {
+          onChange(event.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => {
+          window.setTimeout(() => setOpen(false), 150);
+        }}
+      />
+      {open && filtered.length > 0 ? (
+        <ul
+          id={listId}
+          role="listbox"
+          className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+        >
+          {filtered.map((option) => (
+            <li key={option} role="presentation">
+              <button
+                type="button"
+                role="option"
+                className="flex w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => selectOption(option)}
+              >
+                {option}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 type BudgetItemFormProps = {
   item: BudgetItem | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categoryOptions: string[];
-  onSuccess: () => void;
+  onSuccess: (detail: { created: boolean }) => void;
 };
 
 function BudgetItemForm({
@@ -177,6 +252,7 @@ function BudgetItemForm({
     const errors = validateBudgetDraft(draft);
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
+      focusFirstBudgetFieldError(errors);
       return;
     }
     if (patchEmpty) {
@@ -189,10 +265,11 @@ function BudgetItemForm({
     try {
       if (item === null) {
         await createBudgetItem(buildNewBudgetItemBody(draft));
+        onSuccess({ created: true });
       } else {
         await updateBudgetItem(item.id, patch ?? {});
+        onSuccess({ created: false });
       }
-      onSuccess();
       onOpenChange(false);
     } catch (error) {
       if (error instanceof ApiError) {
@@ -213,8 +290,8 @@ function BudgetItemForm({
             {isEdit ? "Edit budget item" : "New budget item"}
           </SheetTitle>
           <SheetDescription>
-            Planned price is gross (with VAT). Real price comes from linked
-            invoices.
+            Planned amount is gross (with VAT). Real spend comes from invoices
+            you link to this item.
           </SheetDescription>
         </SheetHeader>
         <form className="flex flex-col gap-6 px-4 pb-4" onSubmit={handleSubmit}>
@@ -240,19 +317,13 @@ function BudgetItemForm({
 
             <Field data-invalid={fieldErrors.category !== undefined}>
               <FieldLabel htmlFor="budget-category">Category</FieldLabel>
-              <Input
-                id="budget-category"
-                list="budget-categories"
+              <BudgetCategoryCombobox
                 value={draft.category}
+                options={categoryOptions}
                 disabled={pending}
-                aria-invalid={fieldErrors.category ? true : undefined}
-                onChange={(event) => setField("category", event.target.value)}
+                invalid={fieldErrors.category !== undefined}
+                onChange={(value) => setField("category", value)}
               />
-              <datalist id="budget-categories">
-                {categoryOptions.map((option) => (
-                  <option key={option} value={option} />
-                ))}
-              </datalist>
               <FieldError>{fieldErrors.category}</FieldError>
             </Field>
 
@@ -289,7 +360,15 @@ function BudgetItemForm({
               <FieldError>{fieldErrors.note}</FieldError>
             </Field>
           </FieldGroup>
-          <SheetFooter className="px-0">
+          <SheetFooter className="flex-row justify-end gap-2 px-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
             <Button type="submit" disabled={pending || patchEmpty}>
               {pending ? "Saving…" : isEdit ? "Save changes" : "Create item"}
             </Button>
@@ -343,7 +422,7 @@ function BudgetLinkSheet({
   }, [invoiceId, invoices]);
 
   const sortedInvoices = React.useMemo(
-    () => [...invoices].sort((a, b) => a.name.localeCompare(b.name)),
+    () => [...invoices].sort((a, b) => compareByLocale(a.name, b.name)),
     [invoices],
   );
 
@@ -425,7 +504,7 @@ function BudgetLinkSheet({
           <SheetTitle>Links</SheetTitle>
           <SheetDescription>
             {item
-              ? `Invoice links for ${item.name}. Gross amounts come from the API after linking.`
+              ? `Invoice links for ${item.name}. Linked invoice lines set real spend for this item.`
               : ""}
           </SheetDescription>
         </SheetHeader>
@@ -557,8 +636,8 @@ export function BudgetPage() {
   const [items, setItems] = React.useState<BudgetItem[]>([]);
   const [totalPlanned, setTotalPlanned] = React.useState("0.00");
   const [totalReal, setTotalReal] = React.useState("0.00");
-  const [mortgages, setMortgages] = React.useState<MortgageListItem[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
+  const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
 
   const [loading, setLoading] = React.useState(true);
   const [fetchError, setFetchError] = React.useState<string | null>(null);
@@ -576,17 +655,13 @@ export function BudgetPage() {
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   const reload = React.useCallback(async () => {
-    const [budget, mortgageRows, invoiceData] = await Promise.all([
+    const [budget, invoiceData] = await Promise.all([
       listBudgetItems(),
-      listMortgages(),
       apiGet<unknown>("/invoices"),
     ]);
     setItems(budget.items);
     setTotalPlanned(budget.total_planned);
     setTotalReal(budget.total_real);
-    setMortgages(
-      [...mortgageRows].sort((a, b) => a.name.localeCompare(b.name)),
-    );
     if (isInvoiceList(invoiceData)) {
       setInvoices(invoiceData);
     } else {
@@ -607,9 +682,8 @@ export function BudgetPage() {
       setLoading(true);
       setFetchError(null);
       try {
-        const [budget, mortgageRows, invoiceData] = await Promise.all([
+        const [budget, invoiceData] = await Promise.all([
           listBudgetItems(),
-          listMortgages(),
           apiGet<unknown>("/invoices"),
         ]);
         if (cancelled) {
@@ -618,9 +692,6 @@ export function BudgetPage() {
         setItems(budget.items);
         setTotalPlanned(budget.total_planned);
         setTotalReal(budget.total_real);
-        setMortgages(
-          [...mortgageRows].sort((a, b) => a.name.localeCompare(b.name)),
-        );
         if (isInvoiceList(invoiceData)) {
           setInvoices(invoiceData);
         }
@@ -654,7 +725,10 @@ export function BudgetPage() {
 
   const showContent = !loading && fetchError === null;
 
+  const showRealTotal = anyBudgetItemHasLinks(items);
+
   function openCreate() {
+    setSaveMessage(null);
     setEditingItem(null);
     setFormOpen(true);
   }
@@ -706,8 +780,8 @@ export function BudgetPage() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Budget</h1>
           <p className="text-sm text-muted-foreground">
-            Planned gross per build item, real gross from linked invoices, and
-            mortgage draw progress.
+            Set planned amounts per build item and compare them to real spend
+            from linked invoices.
           </p>
         </div>
         {showContent ? (
@@ -732,43 +806,24 @@ export function BudgetPage() {
         </Alert>
       ) : null}
 
+      {saveMessage ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {saveMessage}
+        </p>
+      ) : null}
+
       {loading ? <BudgetTableSkeleton /> : null}
 
       {showContent ? (
         <>
-          {mortgages.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium">Mortgages</p>
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                {mortgages.map((mortgage) => (
-                  <Card
-                    key={mortgage.id}
-                    className="sm:min-w-[12rem] sm:flex-1"
-                  >
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-base">
-                        {mortgage.name}
-                      </CardTitle>
-                      <CardDescription>{mortgage.lender}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="text-sm text-muted-foreground">Drawn</p>
-                      <p className="text-lg font-semibold tabular-nums">
-                        {formatInterestPercent(mortgage.summary.drawn_percent)}
-                      </p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-4">
               <div>
                 <CardTitle>Items</CardTitle>
                 <CardDescription>
-                  Totals use API sums for planned and real gross.
+                  Planned total adds each item&apos;s planned amount. Real total
+                  adds spend from linked invoices once at least one item is
+                  linked.
                 </CardDescription>
               </div>
               <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
@@ -781,7 +836,7 @@ export function BudgetPage() {
                 <div className="flex gap-2">
                   <dt className="text-muted-foreground">Real total</dt>
                   <dd className="tabular-nums font-medium">
-                    {formatCzk(totalReal)}
+                    {showRealTotal ? formatCzk(totalReal) : "—"}
                   </dd>
                 </div>
               </dl>
@@ -821,8 +876,16 @@ export function BudgetPage() {
                   <TableBody>
                     {items.map((item) => {
                       const invoiceNames = linkedInvoiceNames(item);
+                      const hasLinks = budgetItemHasLinks(item);
+                      const spendComparison = budgetSpendComparison(item);
                       return (
-                        <TableRow key={item.id}>
+                        <TableRow
+                          key={item.id}
+                          className={cn(
+                            spendComparison === "over" &&
+                              "bg-destructive/5 hover:bg-destructive/10",
+                          )}
+                        >
                           <TableCell className="font-medium">
                             {item.name}
                           </TableCell>
@@ -830,13 +893,27 @@ export function BudgetPage() {
                           <TableCell className="text-right tabular-nums">
                             {formatCzk(item.planned_price)}
                           </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {item.real_price !== null
-                              ? formatCzk(item.real_price)
-                              : ""}
+                          <TableCell className="text-right">
+                            <div className="flex flex-col items-end gap-0.5 tabular-nums">
+                              <span>
+                                {hasLinks && item.real_price !== null
+                                  ? formatCzk(item.real_price)
+                                  : "—"}
+                              </span>
+                              {spendComparison === "over" ? (
+                                <span className="text-xs font-medium text-destructive">
+                                  Over planned
+                                </span>
+                              ) : null}
+                              {spendComparison === "under" ? (
+                                <span className="text-xs text-muted-foreground">
+                                  Under planned
+                                </span>
+                              ) : null}
+                            </div>
                           </TableCell>
                           <TableCell className="max-w-[14rem] truncate text-muted-foreground">
-                            {invoiceNames !== "" ? invoiceNames : "—"}
+                            {hasLinks ? invoiceNames : "Not linked"}
                           </TableCell>
                           <TableCell>
                             <div className="flex justify-end gap-1">
@@ -885,7 +962,12 @@ export function BudgetPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         categoryOptions={categoryOptions}
-        onSuccess={() => void reload()}
+        onSuccess={({ created }) => {
+          void reload();
+          if (created) {
+            setSaveMessage("Item saved");
+          }
+        }}
       />
 
       <BudgetLinkSheet

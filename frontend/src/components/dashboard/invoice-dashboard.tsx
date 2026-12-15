@@ -1,13 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { FileTextIcon } from "lucide-react";
 import Link from "next/link";
 
@@ -52,10 +46,8 @@ import {
   type InvoiceSort,
   type InvoiceSortKey,
 } from "@/lib/invoice-view";
-import {
-  formatPaymentDate,
-  paidStatusLabel,
-} from "@/lib/invoice-display";
+import { formatPaymentDate, paidStatusLabel } from "@/lib/invoice-display";
+import { browserLocale, compareByLocale } from "@/lib/locale";
 import { type Invoice, isInvoiceList } from "@/lib/invoices";
 import {
   centsToAmount,
@@ -89,14 +81,14 @@ function chartValueToCzk(value: number): string {
 function formatMonthTick(month: string): string {
   const [year, monthNum] = month.split("-");
   return new Date(Number(year), Number(monthNum) - 1, 1).toLocaleDateString(
-    "cs-CZ",
+    browserLocale(),
     { month: "short", year: "numeric" },
   );
 }
 
 function distinctCategories(invoices: Invoice[]): string[] {
   return [...new Set(invoices.map((invoice) => invoice.category))].sort(
-    (a, b) => a.localeCompare(b),
+    (a, b) => compareByLocale(a, b),
   );
 }
 
@@ -114,7 +106,12 @@ const SORT_LABEL: Record<InvoiceSortKey, string> = {
 };
 
 function defaultSortDirection(key: InvoiceSortKey): InvoiceSort["direction"] {
-  if (key === "name" || key === "category" || key === "paid_status" || key === "mortgage") {
+  if (
+    key === "name" ||
+    key === "category" ||
+    key === "paid_status" ||
+    key === "mortgage"
+  ) {
     return "asc";
   }
   return "desc";
@@ -130,18 +127,28 @@ function nextSort(current: InvoiceSort, key: InvoiceSortKey): InvoiceSort {
 function sortDescription(sort: InvoiceSort): string {
   const label = SORT_LABEL[sort.key];
   if (sort.key === "payment_date") {
-    return `Sorted by ${label}, ${sort.direction === "desc" ? "newest first" : "oldest first"}`;
+    return `Sorted by ${label}, ${
+      sort.direction === "desc" ? "newest first" : "oldest first"
+    }`;
   }
   if (sort.key === "gross" || sort.key === "paid" || sort.key === "remaining") {
-    return `Sorted by ${label}, ${sort.direction === "desc" ? "highest first" : "lowest first"}`;
+    return `Sorted by ${label}, ${
+      sort.direction === "desc" ? "highest first" : "lowest first"
+    }`;
   }
   if (sort.key === "paid_status") {
-    return `Sorted by ${label}, ${sort.direction === "asc" ? "unpaid first" : "paid first"}`;
+    return `Sorted by ${label}, ${
+      sort.direction === "asc" ? "unpaid first" : "paid first"
+    }`;
   }
   if (sort.key === "mortgage") {
-    return `Sorted by ${label}, ${sort.direction === "asc" ? "no then yes" : "yes then no"}`;
+    return `Sorted by ${label}, ${
+      sort.direction === "asc" ? "no then yes" : "yes then no"
+    }`;
   }
-  return `Sorted by ${label}, ${sort.direction === "asc" ? "A to Z" : "Z to A"}`;
+  return `Sorted by ${label}, ${
+    sort.direction === "asc" ? "A to Z" : "Z to A"
+  }`;
 }
 
 export function InvoiceDashboard() {
@@ -210,10 +217,7 @@ export function InvoiceDashboard() {
     };
   }, [queryString]);
 
-  const summary = React.useMemo(
-    () => summarizeInvoices(invoices),
-    [invoices],
-  );
+  const summary = React.useMemo(() => summarizeInvoices(invoices), [invoices]);
   const sortedInvoices = React.useMemo(
     () => sortInvoices(invoices, sort),
     [invoices, sort],
@@ -283,7 +287,8 @@ export function InvoiceDashboard() {
               <CardHeader>
                 <CardTitle>Total gross</CardTitle>
                 <CardDescription>
-                  {summary.count} invoice{summary.count === 1 ? "" : "s"} in view
+                  {summary.count} invoice{summary.count === 1 ? "" : "s"} in
+                  view
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -335,11 +340,15 @@ export function InvoiceDashboard() {
               </CardHeader>
               <CardContent>
                 {categoryChartData.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No data to chart.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No data to chart.
+                  </p>
                 ) : (
                   <ChartContainer
                     config={categoryChartConfig}
-                    className={categoryVertical ? "w-full" : "aspect-video w-full"}
+                    className={
+                      categoryVertical ? "w-full" : "aspect-video w-full"
+                    }
                     style={
                       categoryVertical
                         ? { height: categoryChartHeight }
@@ -413,7 +422,9 @@ export function InvoiceDashboard() {
               </CardHeader>
               <CardContent className="flex flex-col gap-2">
                 {monthChartData.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No dated invoices.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No dated invoices.
+                  </p>
                 ) : (
                   <ChartContainer
                     config={monthChartConfig}
@@ -429,7 +440,9 @@ export function InvoiceDashboard() {
                       />
                       <YAxis
                         width={112}
-                        tickFormatter={(value: number) => chartValueToCzk(value)}
+                        tickFormatter={(value: number) =>
+                          chartValueToCzk(value)
+                        }
                       />
                       <ChartTooltip
                         content={
@@ -456,7 +469,8 @@ export function InvoiceDashboard() {
                 {summary.undatedCount > 0 ? (
                   <p className="text-sm text-muted-foreground">
                     {summary.undatedCount} invoice
-                    {summary.undatedCount === 1 ? " has" : "s have"} no payment date.
+                    {summary.undatedCount === 1 ? " has" : "s have"} no payment
+                    date.
                   </p>
                 ) : null}
               </CardContent>
@@ -506,52 +520,68 @@ export function InvoiceDashboard() {
                         label="Name"
                         sortKey="name"
                         sort={sort}
-                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                        onSort={(key) =>
+                          setSort((current) => nextSort(current, key))
+                        }
                       />
                       <SortableHead
                         label="Category"
                         sortKey="category"
                         sort={sort}
-                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                        onSort={(key) =>
+                          setSort((current) => nextSort(current, key))
+                        }
                       />
                       <SortableHead
                         label="Payment date"
                         sortKey="payment_date"
                         sort={sort}
-                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                        onSort={(key) =>
+                          setSort((current) => nextSort(current, key))
+                        }
                       />
                       <SortableHead
                         label="Gross"
                         sortKey="gross"
                         align="right"
                         sort={sort}
-                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                        onSort={(key) =>
+                          setSort((current) => nextSort(current, key))
+                        }
                       />
                       <SortableHead
                         label="Paid"
                         sortKey="paid"
                         align="right"
                         sort={sort}
-                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                        onSort={(key) =>
+                          setSort((current) => nextSort(current, key))
+                        }
                       />
                       <SortableHead
                         label="Remaining"
                         sortKey="remaining"
                         align="right"
                         sort={sort}
-                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                        onSort={(key) =>
+                          setSort((current) => nextSort(current, key))
+                        }
                       />
                       <SortableHead
                         label="Paid status"
                         sortKey="paid_status"
                         sort={sort}
-                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                        onSort={(key) =>
+                          setSort((current) => nextSort(current, key))
+                        }
                       />
                       <SortableHead
                         label="Mortgage"
                         sortKey="mortgage"
                         sort={sort}
-                        onSort={(key) => setSort((current) => nextSort(current, key))}
+                        onSort={(key) =>
+                          setSort((current) => nextSort(current, key))
+                        }
                       />
                     </TableRow>
                   </TableHeader>
@@ -590,7 +620,9 @@ export function InvoiceDashboard() {
                           <TableCell>
                             <Badge
                               variant={
-                                invoice.mortgage_can_cover ? "default" : "secondary"
+                                invoice.mortgage_can_cover
+                                  ? "default"
+                                  : "secondary"
                               }
                             >
                               {invoice.mortgage_can_cover ? "Yes" : "No"}

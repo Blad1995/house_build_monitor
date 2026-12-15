@@ -1,4 +1,10 @@
 import { apiDelete, apiGet, apiSend } from "@/lib/api";
+import { compareByLocale } from "@/lib/locale";
+import {
+  compareAmounts,
+  formatMoneyForInput,
+  parseMoneyInput,
+} from "@/lib/money";
 
 export type BudgetItemLink = {
   id: number;
@@ -70,7 +76,21 @@ export type BudgetFormDraft = {
 
 export type BudgetFormField = keyof BudgetFormDraft;
 
-const MONEY = /^\d+(\.\d{1,2})?$/;
+export const BUDGET_FORM_FOCUS_ORDER: BudgetFormField[] = [
+  "name",
+  "category",
+  "planned_price",
+  "note",
+];
+
+const BUDGET_FIELD_ELEMENT_ID: Record<BudgetFormField, string> = {
+  name: "budget-name",
+  category: "budget-category",
+  planned_price: "budget-planned",
+  note: "budget-note",
+};
+
+export type BudgetSpendComparison = "over" | "under";
 
 function optionalNote(value: string): string | null {
   const trimmed = value.trim();
@@ -91,7 +111,7 @@ export function budgetDraftFromItem(item: BudgetItem): BudgetFormDraft {
     name: item.name,
     category: item.category,
     note: item.note ?? "",
-    planned_price: item.planned_price,
+    planned_price: formatMoneyForInput(item.planned_price),
   };
 }
 
@@ -103,7 +123,7 @@ export function distinctCategoriesFromItems(items: BudgetItem[]): string[] {
       seen.add(category);
     }
   }
-  return [...seen].sort((a, b) => a.localeCompare(b));
+  return [...seen].sort((a, b) => compareByLocale(a, b));
 }
 
 export function categorySuggestions(items: BudgetItem[]): string[] {
@@ -111,7 +131,7 @@ export function categorySuggestions(items: BudgetItem[]): string[] {
   for (const category of distinctCategoriesFromItems(items)) {
     merged.add(category);
   }
-  return [...merged].sort((a, b) => a.localeCompare(b));
+  return [...merged].sort((a, b) => compareByLocale(a, b));
 }
 
 export function linkedInvoiceNames(item: BudgetItem): string {
@@ -124,6 +144,41 @@ export function linkedInvoiceNames(item: BudgetItem): string {
     }
   }
   return names.join(", ");
+}
+
+export function budgetItemHasLinks(item: BudgetItem): boolean {
+  return item.links.length > 0;
+}
+
+export function anyBudgetItemHasLinks(items: BudgetItem[]): boolean {
+  return items.some(budgetItemHasLinks);
+}
+
+export function budgetSpendComparison(
+  item: BudgetItem,
+): BudgetSpendComparison | null {
+  if (item.real_price === null) {
+    return null;
+  }
+  const compared = compareAmounts(item.real_price, item.planned_price);
+  if (compared > 0) {
+    return "over";
+  }
+  if (compared < 0) {
+    return "under";
+  }
+  return null;
+}
+
+export function focusFirstBudgetFieldError(
+  errors: Partial<Record<BudgetFormField, string>>,
+): void {
+  for (const field of BUDGET_FORM_FOCUS_ORDER) {
+    if (errors[field] !== undefined) {
+      document.getElementById(BUDGET_FIELD_ELEMENT_ID[field])?.focus();
+      return;
+    }
+  }
 }
 
 export function validateBudgetDraft(
@@ -148,8 +203,8 @@ export function validateBudgetDraft(
   const planned = draft.planned_price.trim();
   if (planned === "") {
     errors.planned_price = "Planned price is required.";
-  } else if (!MONEY.test(planned)) {
-    errors.planned_price = "Enter a valid amount (e.g. 1000 or 1000.50).";
+  } else if (parseMoneyInput(planned) === null) {
+    errors.planned_price = "Enter a valid amount.";
   }
 
   if (draft.note.trim().length > 2000) {
@@ -166,7 +221,8 @@ export function buildNewBudgetItemBody(
     name: draft.name.trim(),
     category: draft.category.trim(),
     note: optionalNote(draft.note),
-    planned_price: draft.planned_price.trim(),
+    planned_price:
+      parseMoneyInput(draft.planned_price.trim()) ?? draft.planned_price.trim(),
   };
 }
 

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { format } from "date-fns";
-import { cs } from "date-fns/locale";
 import { CalendarIcon, ChevronDownIcon, FilterXIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +30,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { apiGet } from "@/lib/api";
+import { dateFnsLocale, compareByLocale, weekStartDay } from "@/lib/locale";
 import { formatPaymentDate } from "@/lib/invoice-display";
 import {
   PAID_STATUS_OPTIONS,
@@ -47,7 +47,7 @@ function toggleGroupValue<T extends string>(current: T, values: T[]): T {
 }
 
 function sortedSuppliers(suppliers: Supplier[]): Supplier[] {
-  return [...suppliers].sort((a, b) => a.name.localeCompare(b.name, "cs"));
+  return [...suppliers].sort((a, b) => compareByLocale(a.name, b.name));
 }
 
 export type InvoiceFilterBarProps = {
@@ -300,7 +300,8 @@ function PaymentDateBound({
           <div className="flex flex-col gap-2 p-2">
             <Calendar
               mode="single"
-              locale={cs}
+              locale={dateFnsLocale()}
+              weekStartsOn={weekStartDay()}
               selected={selected}
               onSelect={(date) => {
                 onChange(date ? format(date, "yyyy-MM-dd") : "");

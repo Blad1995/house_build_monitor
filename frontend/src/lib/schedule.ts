@@ -74,6 +74,25 @@ export type ScheduleFormDraft = {
 
 export type ScheduleFormField = keyof Omit<ScheduleFormDraft, "budgetItemIds">;
 
+export const SCHEDULE_FORM_FOCUS_ORDER: ScheduleFormField[] = [
+  "name",
+  "planned_start",
+  "planned_end",
+  "actual_start",
+  "actual_end",
+  "sort_order",
+];
+
+const SCHEDULE_FIELD_ELEMENT_ID: Record<ScheduleFormField, string> = {
+  name: "schedule-name",
+  planned_start: "schedule-planned-start",
+  planned_end: "schedule-planned-end",
+  actual_start: "schedule-actual-start",
+  actual_end: "schedule-actual-end",
+  status: "schedule-status",
+  sort_order: "schedule-sort",
+};
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function todayIso(): string {
@@ -148,6 +167,13 @@ export function validateScheduleDraft(
   if (!ISO_DATE.test(draft.planned_end)) {
     errors.planned_end = "Enter a valid planned end date.";
   }
+  if (
+    errors.planned_start === undefined &&
+    errors.planned_end === undefined &&
+    draft.planned_end < draft.planned_start
+  ) {
+    errors.planned_end = "Planned end is before planned start.";
+  }
 
   const actualStart = draft.actual_start.trim();
   const actualEnd = draft.actual_end.trim();
@@ -167,6 +193,17 @@ export function validateScheduleDraft(
   }
 
   return errors;
+}
+
+export function focusFirstScheduleFieldError(
+  errors: Partial<Record<ScheduleFormField, string>>,
+): void {
+  for (const field of SCHEDULE_FORM_FOCUS_ORDER) {
+    if (errors[field] !== undefined) {
+      document.getElementById(SCHEDULE_FIELD_ELEMENT_ID[field])?.focus();
+      return;
+    }
+  }
 }
 
 export function buildScheduleWriteBody(

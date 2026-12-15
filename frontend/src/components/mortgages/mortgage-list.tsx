@@ -37,10 +37,11 @@ import {
   type MonthlyPayment,
   type MortgageListItem,
 } from "@/lib/mortgages";
-import { formatCzk } from "@/lib/money";
+import { compareByLocale } from "@/lib/locale";
+import { compareAmounts, formatCzk } from "@/lib/money";
 
 function sortMortgages(rows: MortgageListItem[]): MortgageListItem[] {
-  return [...rows].sort((a, b) => a.name.localeCompare(b.name));
+  return [...rows].sort((a, b) => compareByLocale(a.name, b.name));
 }
 
 function formatNextUnpaidLabel(date: string | null): string {
@@ -118,41 +119,34 @@ export function MortgageList() {
   const [loading, setLoading] = React.useState(true);
   const [fetchError, setFetchError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      setLoading(true);
-      setFetchError(null);
-      try {
-        const data = await listMortgages();
-        if (!cancelled) {
-          setMortgages(sortMortgages(data));
-        }
-      } catch (error) {
-        if (!cancelled) {
-          if (error instanceof ApiError) {
-            setFetchError(error.message || "Request failed.");
-          } else {
-            setFetchError("Request failed.");
-          }
-          setMortgages([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+  const loadMortgages = React.useCallback(async () => {
+    setLoading(true);
+    setFetchError(null);
+    try {
+      const data = await listMortgages();
+      setMortgages(sortMortgages(data));
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setFetchError(error.message || "Request failed.");
+      } else {
+        setFetchError("Request failed.");
       }
+      setMortgages([]);
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
+  React.useEffect(() => {
+    void loadMortgages();
+  }, [loadMortgages]);
+
   const showHeaderNewButton = mortgages.length > 0 || fetchError !== null;
+  const showFullRemaining =
+    mortgages.length > 0 &&
+    mortgages.some(
+      (mortgage) => compareAmounts(mortgage.summary.undrawn_amount, "0") !== 0,
+    );
 
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
@@ -174,7 +168,19 @@ export function MortgageList() {
       {fetchError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load mortgages</AlertTitle>
-          <AlertDescription>{fetchError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{fetchError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadMortgages();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -236,11 +242,15 @@ export function MortgageList() {
                     <TableHead className="text-right">Contract</TableHead>
                     <TableHead className="text-right">Drawn</TableHead>
                     <TableHead className="text-right">
-                      Remaining (actual)
+                      {showFullRemaining
+                        ? "Remaining (actual)"
+                        : "Remaining principal"}
                     </TableHead>
-                    <TableHead className="text-right">
-                      Remaining (full)
-                    </TableHead>
+                    {showFullRemaining ? (
+                      <TableHead className="text-right">
+                        Remaining (full)
+                      </TableHead>
+                    ) : null}
                     <TableHead className="text-right">
                       Monthly payment
                     </TableHead>
@@ -263,9 +273,11 @@ export function MortgageList() {
                       <TableCell className="text-right tabular-nums">
                         {formatCzk(mortgage.summary.remaining_principal_actual)}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCzk(mortgage.summary.remaining_principal_full)}
-                      </TableCell>
+                      {showFullRemaining ? (
+                        <TableCell className="text-right tabular-nums">
+                          {formatCzk(mortgage.summary.remaining_principal_full)}
+                        </TableCell>
+                      ) : null}
                       <TableCell className="text-right tabular-nums">
                         {formatMonthlyPaymentLabel(mortgage.monthly_payment)}
                       </TableCell>

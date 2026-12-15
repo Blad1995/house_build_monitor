@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { format } from "date-fns";
-import { cs } from "date-fns/locale";
 import {
   CalendarIcon,
   CircleCheckIcon,
@@ -49,6 +48,7 @@ import type {
   PaidStatus,
   Supplier,
 } from "@/lib/invoices";
+import { compareByLocale, dateFnsLocale, weekStartDay } from "@/lib/locale";
 import { formatCzk } from "@/lib/money";
 
 const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/;
@@ -112,13 +112,7 @@ function MoneyInput({
 
 type FieldErrors = Partial<
   Record<
-    | "name"
-    | "category"
-    | "note"
-    | "net"
-    | "vatRate"
-    | "paidAmount"
-    | "form",
+    "name" | "category" | "note" | "net" | "vatRate" | "paidAmount" | "form",
     string
   >
 >;
@@ -134,7 +128,7 @@ export type InvoiceHeaderFormProps = {
 };
 
 function sortedSuppliers(suppliers: Supplier[]): Supplier[] {
-  return [...suppliers].sort((a, b) => a.name.localeCompare(b.name, "cs"));
+  return [...suppliers].sort((a, b) => compareByLocale(a.name, b.name));
 }
 
 export function InvoiceHeaderForm({
@@ -150,9 +144,7 @@ export function InvoiceHeaderForm({
   const [category, setCategory] = React.useState(initial?.category ?? "");
   const [note, setNote] = React.useState(initial?.note ?? "");
   const [net, setNet] = React.useState(initial?.price_without_vat ?? "");
-  const [vatRate, setVatRate] = React.useState(
-    initial?.vat_rate_percent ?? "",
-  );
+  const [vatRate, setVatRate] = React.useState(initial?.vat_rate_percent ?? "");
   const [paidAmount, setPaidAmount] = React.useState(
     initial?.paid_amount ?? "0.00",
   );
@@ -168,9 +160,7 @@ export function InvoiceHeaderForm({
   const [errors, setErrors] = React.useState<FieldErrors>({});
 
   const paymentSelected =
-    paymentDate === ""
-      ? undefined
-      : new Date(`${paymentDate}T12:00:00`);
+    paymentDate === "" ? undefined : new Date(`${paymentDate}T12:00:00`);
 
   function validate(): FieldErrors {
     const next: FieldErrors = {};
@@ -402,7 +392,8 @@ export function InvoiceHeaderForm({
               <div className="flex flex-col gap-2 p-2">
                 <Calendar
                   mode="single"
-                  locale={cs}
+                  locale={dateFnsLocale()}
+                  weekStartsOn={weekStartDay()}
                   selected={paymentSelected}
                   onSelect={(date) => {
                     setPaymentDate(date ? format(date, "yyyy-MM-dd") : "");

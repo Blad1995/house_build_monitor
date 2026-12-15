@@ -3,6 +3,8 @@
 import * as React from "react";
 import {
   CalendarDaysIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -32,6 +34,7 @@ import {
   ScheduleForm,
   draftForTarget,
   type ScheduleFormTarget,
+  type ScheduleSavedResult,
 } from "@/components/schedule/schedule-form";
 import { ScheduleGantt } from "@/components/schedule/schedule-gantt";
 import { ApiError } from "@/lib/api";
@@ -88,12 +91,19 @@ export function SchedulePage() {
   const [selectedTradeId, setSelectedTradeId] = React.useState<number | null>(
     null,
   );
+  const [collapsedListPhaseIds, setCollapsedListPhaseIds] = React.useState<
+    ReadonlySet<number>
+  >(() => new Set());
+  const [collapsedPhaseIds, setCollapsedPhaseIds] = React.useState<
+    ReadonlySet<number>
+  >(() => new Set());
 
   const [deleteTarget, setDeleteTarget] = React.useState<DeleteTarget | null>(
     null,
   );
   const [deletePending, setDeletePending] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
 
   const reloadSchedule = React.useCallback(async () => {
     const schedule = await getSchedule();
@@ -111,48 +121,35 @@ export function SchedulePage() {
     return schedule.phases;
   }, []);
 
-  React.useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      setLoading(true);
-      setFetchError(null);
-      try {
-        const [schedule, budget] = await Promise.all([
-          getSchedule(),
-          listBudgetItems(),
-        ]);
-        if (cancelled) {
-          return;
-        }
-        setPhases(schedule.phases);
-        setBudgetItems(budget.items);
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof ApiError) {
-          setFetchError(error.message);
-        } else {
-          setFetchError("Request failed.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+  const loadPage = React.useCallback(async () => {
+    setLoading(true);
+    setFetchError(null);
+    try {
+      const [schedule, budget] = await Promise.all([
+        getSchedule(),
+        listBudgetItems(),
+      ]);
+      setPhases(schedule.phases);
+      setBudgetItems(budget.items);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setFetchError(error.message);
+      } else {
+        setFetchError("Request failed.");
       }
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  React.useEffect(() => {
+    void loadPage();
+  }, [loadPage]);
 
   const showContent = !loading && fetchError === null;
 
   function openNewPhase() {
+    setSaveMessage(null);
     setFormTarget({ kind: "new-phase" });
     setDraft(emptyScheduleDraft());
     setSelectedPhaseId(null);
@@ -160,6 +157,7 @@ export function SchedulePage() {
   }
 
   function openEditPhase(phase: SchedulePhase) {
+    setSaveMessage(null);
     setFormTarget({ kind: "phase", phase });
     setDraft(draftForTarget({ kind: "phase", phase }));
     setSelectedPhaseId(phase.id);
@@ -167,6 +165,7 @@ export function SchedulePage() {
   }
 
   function openNewTrade(phase: SchedulePhase) {
+    setSaveMessage(null);
     setFormTarget({ kind: "new-trade", phaseId: phase.id });
     setDraft(emptyScheduleDraft());
     setSelectedPhaseId(phase.id);
@@ -174,6 +173,7 @@ export function SchedulePage() {
   }
 
   function openEditTrade(trade: ScheduleTrade) {
+    setSaveMessage(null);
     setFormTarget({ kind: "trade", trade });
     setDraft(draftForTarget({ kind: "trade", trade }));
     setSelectedPhaseId(trade.phase_id);
@@ -190,39 +190,26 @@ export function SchedulePage() {
     }
   }
 
-  async function handleSaved() {
+  async function handleSaved(result: ScheduleSavedResult) {
     const nextPhases = await reloadAll();
-    if (formTarget.kind === "new-phase" || formTarget.kind === "new-trade") {
-      setFormTarget({ kind: "none" });
-      setDraft(emptyScheduleDraft());
-      setSelectedPhaseId(null);
-      setSelectedTradeId(null);
-      return;
-    }
-    if (formTarget.kind === "phase") {
-      const refreshed = nextPhases.find(
-        (row) => row.id === formTarget.phase.id,
-      );
+    setSaveMessage(result.kind === "phase" ? "Phase saved" : "Trade saved");
+
+    const rowId = result.row.id;
+    if (result.kind === "phase") {
+      const refreshed = nextPhases.find((row) => row.id === rowId);
       if (refreshed !== undefined) {
         setFormTarget({ kind: "phase", phase: refreshed });
         setDraft(draftForTarget({ kind: "phase", phase: refreshed }));
         setSelectedPhaseId(refreshed.id);
+        setSelectedTradeId(null);
       }
+      return;
     }
-    if (formTarget.kind === "trade") {
-      for (const phase of nextPhases) {
-        const refreshed = phase.trades.find(
-          (row) => row.id === formTarget.trade.id,
-        );
-        if (refreshed !== undefined) {
-          setFormTarget({ kind: "trade", trade: refreshed });
-          setDraft(draftForTarget({ kind: "trade", trade: refreshed }));
-          setSelectedTradeId(refreshed.id);
-          setSelectedPhaseId(refreshed.phase_id);
-          break;
-        }
-      }
-    }
+
+    setFormTarget({ kind: "none" });
+    setDraft(emptyScheduleDraft());
+    setSelectedPhaseId(null);
+    setSelectedTradeId(null);
   }
 
   async function confirmDelete() {
@@ -278,8 +265,8 @@ export function SchedulePage() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Schedule</h1>
           <p className="text-sm text-muted-foreground">
-            Phases and trades with planned dates. The timeline is read-only;
-            edit rows in the form.
+            The chart is a read-only view of phases and trades. Add and edit
+            rows in the form.
           </p>
         </div>
         {showContent ? (
@@ -293,8 +280,26 @@ export function SchedulePage() {
       {fetchError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load schedule</AlertTitle>
-          <AlertDescription>{fetchError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{fetchError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadPage();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
+      ) : null}
+
+      {saveMessage ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {saveMessage}
+        </p>
       ) : null}
 
       {deleteError ? (
@@ -307,8 +312,8 @@ export function SchedulePage() {
       {loading ? <ScheduleListSkeleton /> : null}
 
       {showContent ? (
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-stretch">
-          <div className="flex min-w-0 flex-1 flex-col gap-6">
+        <div className="flex flex-col gap-6">
+          <div className="flex min-w-0 flex-col gap-6">
             <section className="flex flex-col gap-3">
               <p className="text-sm font-medium">Phases and trades</p>
               {phases.length === 0 ? (
@@ -331,6 +336,7 @@ export function SchedulePage() {
                 <ul className="flex flex-col gap-2">
                   {phases.map((phase) => {
                     const phaseSelected = selectedPhaseId === phase.id;
+                    const phaseCollapsed = collapsedListPhaseIds.has(phase.id);
                     return (
                       <li key={phase.id} className="flex flex-col gap-1">
                         <div
@@ -340,6 +346,34 @@ export function SchedulePage() {
                               : ""
                           }`}
                         >
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-expanded={!phaseCollapsed}
+                            aria-label={
+                              phaseCollapsed
+                                ? `Show trades in ${phase.name}`
+                                : `Hide trades in ${phase.name}`
+                            }
+                            onClick={() => {
+                              setCollapsedListPhaseIds((current) => {
+                                const next = new Set(current);
+                                if (next.has(phase.id)) {
+                                  next.delete(phase.id);
+                                } else {
+                                  next.add(phase.id);
+                                }
+                                return next;
+                              });
+                            }}
+                          >
+                            {phaseCollapsed ? (
+                              <ChevronRightIcon />
+                            ) : (
+                              <ChevronDownIcon />
+                            )}
+                          </Button>
                           <button
                             type="button"
                             className="min-w-0 flex-1 text-left text-sm font-medium"
@@ -382,7 +416,7 @@ export function SchedulePage() {
                             </Button>
                           </div>
                         </div>
-                        {phase.trades.length > 0 ? (
+                        {!phaseCollapsed && phase.trades.length > 0 ? (
                           <ul className="ml-4 flex flex-col gap-1 border-l pl-3">
                             {phase.trades.map((trade) => {
                               const tradeSelected =
@@ -444,26 +478,31 @@ export function SchedulePage() {
               )}
             </section>
 
-            <section className="rounded-lg border p-4">
-              <ScheduleForm
-                target={formTarget}
-                draft={draft}
-                onDraftChange={setDraft}
-                budgetItems={budgetItems}
-                onSaved={handleSaved}
-                onCancel={() => {
-                  setFormTarget({ kind: "none" });
-                  setDraft(emptyScheduleDraft());
-                  setSelectedPhaseId(null);
-                  setSelectedTradeId(null);
-                }}
-              />
-            </section>
+            {formTarget.kind !== "none" || phases.length === 0 ? (
+              <section className="rounded-lg border p-4">
+                <ScheduleForm
+                  target={formTarget}
+                  draft={draft}
+                  onDraftChange={setDraft}
+                  budgetItems={budgetItems}
+                  onSaved={handleSaved}
+                  onCancel={() => {
+                    setSaveMessage(null);
+                    setFormTarget({ kind: "none" });
+                    setDraft(emptyScheduleDraft());
+                    setSelectedPhaseId(null);
+                    setSelectedTradeId(null);
+                  }}
+                />
+              </section>
+            ) : null}
           </div>
 
-          <div className="flex min-h-96 min-w-0 flex-1 flex-col xl:max-w-[55%]">
+          <div className="flex min-h-96 min-w-0 flex-col">
             <ScheduleGantt
               phases={phases}
+              formTarget={formTarget}
+              draft={draft}
               onSelectTrade={selectTradeFromGantt}
             />
           </div>

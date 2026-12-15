@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, apiGet, apiSend } from "@/lib/api";
+import { compareByLocale } from "@/lib/locale";
 import type {
   Invoice,
   InvoicePatch,
@@ -24,7 +25,7 @@ import type {
 
 function distinctCategories(invoices: Invoice[]): string[] {
   return [...new Set(invoices.map((invoice) => invoice.category))].sort(
-    (a, b) => a.localeCompare(b, "cs"),
+    (a, b) => compareByLocale(a, b),
   );
 }
 

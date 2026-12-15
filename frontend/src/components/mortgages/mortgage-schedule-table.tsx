@@ -37,7 +37,7 @@ import {
   type ScheduleRow,
   type UnmatchedPaidDate,
 } from "@/lib/mortgages";
-import { compareAmounts, formatCzk } from "@/lib/money";
+import { formatCzk } from "@/lib/money";
 
 export const MORTGAGE_SCHEDULE_EMPTY_MESSAGE =
   "Payments appear after a drawdown on or before the first due date.";
@@ -292,8 +292,7 @@ export function NextPaymentShortcut({
   }, [mortgageId]);
 
   async function handleMark() {
-    const today = todayIsoDate();
-    const paidOn = row.period_date > today ? today : row.period_date;
+    const paidOn = row.period_date;
     setError(null);
     setMarkSuccess(null);
     setPending(true);
@@ -407,7 +406,6 @@ export function MortgageScheduleTable({
           <TableRow>
             <TableHead>Due date</TableHead>
             <TableHead>Phase</TableHead>
-            <TableHead className="text-right">Drawn</TableHead>
             <TableHead className="text-right">Interest</TableHead>
             <TableHead className="text-right">Principal</TableHead>
             <TableHead className="text-right">Payment</TableHead>
@@ -416,16 +414,15 @@ export function MortgageScheduleTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {entries.map((entry) => {
+          {entries.map((entry, entryIndex) => {
             if (entry.type === "gap") {
               return (
                 <TableRow key={`gap-${entry.hiddenIndexes[0]}`}>
-                  <TableCell colSpan={8}>
+                  <TableCell colSpan={7}>
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
-                      className="h-auto px-0 text-muted-foreground"
                       onClick={() => revealGap(entry.hiddenIndexes)}
                     >
                       {gapButtonLabel(entry.side, entry.hiddenIndexes.length)}
@@ -435,12 +432,12 @@ export function MortgageScheduleTable({
               );
             }
             const row = schedule[entry.index];
-            const showDrawn =
-              entry.index === 0 ||
-              compareAmounts(
-                row.drawn_amount,
-                schedule[entry.index - 1].drawn_amount,
-              ) !== 0;
+            const previous =
+              entryIndex > 0 ? entries[entryIndex - 1] : undefined;
+            const showPhase =
+              previous === undefined ||
+              previous.type !== "row" ||
+              schedule[previous.index].phase !== row.phase;
             const isToday = row.period_date === todayPeriod;
             return (
               <TableRow
@@ -455,11 +452,8 @@ export function MortgageScheduleTable({
                     </Badge>
                   ) : null}
                 </TableCell>
-                <TableCell>
-                  <Badge variant="outline">{phaseLabel(row.phase)}</Badge>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {showDrawn ? formatCzk(row.drawn_amount) : null}
+                <TableCell className="text-muted-foreground">
+                  {showPhase ? phaseLabel(row.phase) : null}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatCzk(row.interest)}
