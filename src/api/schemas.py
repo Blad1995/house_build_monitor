@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -30,6 +30,7 @@ from models.mortgage import (
     ScheduleRow,
     UnmatchedPaidMark,
 )
+from models.photo import MediaKind, Photo
 from services.invoices import invoice_paid_status, price_with_vat
 from services.mortgages import current_monthly_payment, first_unpaid_period_date
 
@@ -274,6 +275,40 @@ class EquipmentResponse(BaseModel):
             status=item.status,
             note=item.note,
             item_type=item.item_type,
+        )
+
+
+class PhotoResponse(BaseModel):
+    id: int
+    kind: MediaKind
+    name: str
+    description: str | None
+    place: str | None
+    phase_id: int | None
+    trade_id: int | None
+    phase_name: str | None
+    trade_name: str | None
+    content_type: str
+    display_width: int
+    display_height: int
+    created_at: datetime
+
+    @classmethod
+    def from_photo(cls, photo: Photo) -> PhotoResponse:
+        return cls(
+            id=photo.id,
+            kind=photo.kind,
+            name=photo.name,
+            description=photo.description,
+            place=photo.place,
+            phase_id=photo.phase_id,
+            trade_id=photo.trade_id,
+            phase_name=photo.phase_name,
+            trade_name=photo.trade_name,
+            content_type=photo.content_type,
+            display_width=photo.display_width,
+            display_height=photo.display_height,
+            created_at=photo.created_at,
         )
 
 

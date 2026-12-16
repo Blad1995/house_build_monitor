@@ -19,6 +19,7 @@ from models.mortgage import (
     MortgagePaymentMark,
     MortgageRatePeriod,
 )
+from models.photo import MediaKind, Photo
 from models.schedule import ScheduleBudgetRef, SchedulePhase, ScheduleStatus, ScheduleTrade
 
 
@@ -166,6 +167,28 @@ def _schedule_budget_ref_from_budget_row(row: db.BudgetItem) -> ScheduleBudgetRe
     return ScheduleBudgetRef(
         budget_item_id=row.id,
         name=row.name,
+    )
+
+
+def photo_from_row(row: db.Photo) -> Photo:
+    phase_name = row.phase.name if row.phase is not None else None
+    trade_name = row.trade.name if row.trade is not None else None
+    return Photo(
+        id=row.id,
+        kind=MediaKind(row.kind),
+        name=row.name,
+        description=row.description,
+        place=row.place,
+        phase_id=row.phase_id,
+        trade_id=row.trade_id,
+        phase_name=phase_name,
+        trade_name=trade_name,
+        original_key=row.original_key,
+        display_key=row.display_key,
+        content_type=row.content_type,
+        display_width=row.display_width,
+        display_height=row.display_height,
+        created_at=row.created_at,
     )
 
 

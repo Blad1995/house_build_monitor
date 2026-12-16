@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -25,6 +25,18 @@ def async_database_url() -> str:
     return get_settings().async_database_url()
 
 
+def enable_sqlite_foreign_keys(engine: Engine) -> None:
+    """Run PRAGMA foreign_keys=ON on each new SQLite connection from this engine."""
+    if engine.dialect.name != "sqlite":
+        return
+
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_foreign_keys(dbapi_connection, connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
 def _ensure_sqlite_parent(url: str) -> None:
     prefix = "sqlite+aiosqlite:///"
     if not url.startswith(prefix):
@@ -40,14 +52,18 @@ def create_db_engine(url: str | None = None) -> Engine:
     connect_args: dict[str, bool] = {}
     if resolved.startswith("sqlite:"):
         connect_args["check_same_thread"] = False
-    return create_engine(resolved, connect_args=connect_args)
+    sync_engine = create_engine(resolved, connect_args=connect_args)
+    enable_sqlite_foreign_keys(sync_engine)
+    return sync_engine
 
 
 def create_async_db_engine(url: str | None = None) -> AsyncEngine:
     """Build the async engine used by the API, services, and CLI."""
     resolved = url or async_database_url()
     _ensure_sqlite_parent(resolved)
-    return create_async_engine(resolved)
+    async_engine = create_async_engine(resolved)
+    enable_sqlite_foreign_keys(async_engine.sync_engine)
+    return async_engine
 
 
 class SessionManager:

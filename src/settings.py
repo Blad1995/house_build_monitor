@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Self
 
 from pydantic import Field, field_validator, model_validator
@@ -43,6 +44,8 @@ class Settings(BaseSettings):
     log_level: LogLevel = Field(default=LogLevel.INFO)
     environment: Environment = Field(default=Environment.LOCAL)
     session_secret: str = Field(default="")
+    media_root: Path = Field(default=Path("data/media"))
+    media_max_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
 
     @field_validator("database_url")
     @classmethod

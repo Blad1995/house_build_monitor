@@ -1,9 +1,19 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, UniqueConstraint, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -246,6 +256,66 @@ class ScheduleTradeBudgetLink(Base):
     )
     trade: Mapped[ScheduleTrade] = relationship(back_populates="budget_links")
     budget_item: Mapped[BudgetItem] = relationship(back_populates="schedule_trade_links")
+
+
+class Photo(Base):
+    __tablename__ = "photos"
+    __table_args__ = (
+        CheckConstraint("kind IN ('photo')", name="ck_photos_kind"),
+        CheckConstraint("length(trim(name)) > 0", name="ck_photos_name_not_blank"),
+        CheckConstraint(
+            "description IS NULL OR length(trim(description)) > 0",
+            name="ck_photos_description_not_blank",
+        ),
+        CheckConstraint(
+            "place IS NULL OR length(trim(place)) > 0",
+            name="ck_photos_place_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(original_key)) > 0",
+            name="ck_photos_original_key_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(display_key)) > 0",
+            name="ck_photos_display_key_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(content_type)) > 0",
+            name="ck_photos_content_type_not_blank",
+        ),
+        CheckConstraint("display_width > 0", name="ck_photos_display_width_positive"),
+        CheckConstraint("display_height > 0", name="ck_photos_display_height_positive"),
+        CheckConstraint(
+            "trade_id IS NULL OR phase_id IS NOT NULL",
+            name="ck_photos_trade_requires_phase",
+        ),
+        Index("ix_photos_phase_id", "phase_id"),
+        Index("ix_photos_trade_id", "trade_id"),
+        Index("ix_photos_place", "place"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(String(2000))
+    place: Mapped[str | None] = mapped_column(String(100))
+    phase_id: Mapped[int | None] = mapped_column(
+        ForeignKey("schedule_phases.id", ondelete="RESTRICT"),
+    )
+    trade_id: Mapped[int | None] = mapped_column(
+        ForeignKey("schedule_trades.id", ondelete="SET NULL"),
+    )
+    original_key: Mapped[str] = mapped_column(Text)
+    display_key: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(100))
+    display_width: Mapped[int]
+    display_height: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=False),
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+    phase: Mapped[SchedulePhase | None] = relationship()
+    trade: Mapped[ScheduleTrade | None] = relationship()
 
 
 class EquipmentItem(Base):
