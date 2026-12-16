@@ -16,7 +16,7 @@
 - `POST /auth/login`, `POST /auth/logout`, and `GET /auth/session` live on the auth router. Invoice, line, supplier, and equipment routers depend on `require_user` in `src/api/deps.py`.
 - When `HOUSE_BUILD_MONITOR_ENVIRONMENT` is `local` (the default), the API skips auth and the UI does not redirect to `/login`. Docker Compose sets `sandbox` on `api`, which requires login and a `HOUSE_BUILD_MONITOR_SESSION_SECRET` of at least 16 characters.
 
-The runtime uses SQLAlchemy asyncio (`sqlalchemy[asyncio]`, `aiosqlite`). `database.connection.session_manager` owns the async engine and session factory for the API and CLI. Alembic keeps the sync URL from `database_url()`.
+The runtime uses SQLAlchemy asyncio (`sqlalchemy[asyncio]`, `aiosqlite` for SQLite, `psycopg` for PostgreSQL). `database.connection.session_manager` owns the async engine and session factory for the API and CLI. Alembic keeps the sync URL from `database_url()`.
 
 `GET` routes depend on `get_db_connection` in `src/api/deps.py`. That dependency does not commit. `POST`, `PATCH`, and `DELETE` routes depend on `get_db_transaction`. That dependency commits the whole request once. Routes and invoice services are `async def` and use `AsyncSession`. `price_with_vat` is computed in response mapping. It is not stored.
 
@@ -29,7 +29,7 @@ The database layer does not compute price with VAT. It does not check that subit
 ## Configuration
 
 - `src/settings.py` — Pydantic Settings (`pydantic-settings`); env prefix `HOUSE_BUILD_MONITOR_`.
-- Database URL, API host, and API port load from environment or `.env`; SQLite URLs are validated at load time.
+- Database URL, API host, and API port load from environment or `.env`. The URL must be SQLite (`sqlite://` or `sqlite+aiosqlite://`) or PostgreSQL (`postgresql://`, `postgresql+psycopg://`, or `postgresql+asyncpg://`).
 - `HOUSE_BUILD_MONITOR_LOG_LEVEL` (default `INFO`) and `HOUSE_BUILD_MONITOR_ENVIRONMENT` (`local`, `sandbox`, or `production`; default `local`). `local` uses human/color stderr logs; other values use JSON.
 
 ## Logging
@@ -44,8 +44,9 @@ The database layer does not compute price with VAT. It does not check that subit
 ## Database
 
 - Engine URL defaults to `sqlite:///data/house.db` (`settings.DEFAULT_SQLITE_URL`).
-- Override with `HOUSE_BUILD_MONITOR_DATABASE_URL`.
+- Override with `HOUSE_BUILD_MONITOR_DATABASE_URL`. For PostgreSQL use `postgresql+psycopg://...`, then `uv run alembic upgrade head` on an empty database. Changing engines does not migrate the SQLite file or `data/media`.
 - Sync tooling uses `get_settings().sync_database_url()`; the runtime uses `async_database_url()`.
+- SQLite enables `PRAGMA foreign_keys=ON` on connect. PostgreSQL enforces foreign keys by default.
 - Apply migrations: `uv run alembic upgrade head`
 - New revision (when models change): `uv run alembic revision --autogenerate -m "message"`
 

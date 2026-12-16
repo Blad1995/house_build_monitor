@@ -10,6 +10,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "email-validator>=2.0.0",
     "aiosqlite>=0.21.0",
+    "psycopg[binary]>=3.2",
     "sqlalchemy[asyncio]>=2.1.10",
     "typer>=0.29.3",
     "uvicorn>=0.38.0",
