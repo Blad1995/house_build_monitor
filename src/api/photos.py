@@ -207,7 +207,7 @@ async def patch_photo_by_id(
     session: Annotated[AsyncSession, Depends(get_db_connection)],
     storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> PhotoResponse:
-    """Replace photo metadata; phase or place changes relocate stored files."""
+    """Replace photo metadata; a phase change relocates stored files."""
     log = logger.bind(photo_id=photo_id, phase_id=payload.phase_id, trade_id=payload.trade_id)
     pending_move = None
     try:

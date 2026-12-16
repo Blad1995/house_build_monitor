@@ -81,20 +81,22 @@ def _photo_keys(
     *,
     photo_id: int,
     phase_name: str | None,
-    place: str | None,
     original_extension: str,
 ) -> tuple[str, str]:
     phase_slug = "~unassigned" if phase_name is None else storage_slug(phase_name)
-    place_slug = "~unplaced" if place is None else storage_slug(place)
-    base = PurePosixPath("photos") / phase_slug / place_slug / str(photo_id)
-    original_key = str(base / f"original{original_extension}")
-    display_key = str(base / "display.jpg")
+    directory = PurePosixPath("photos") / phase_slug
+    original_key = str(directory / f"{photo_id}-original{original_extension}")
+    display_key = str(directory / f"{photo_id}-display.jpg")
     return original_key, display_key
 
 
 def _incoming_keys(incoming_id: uuid.UUID, *, original_extension: str) -> tuple[str, str]:
-    base = PurePosixPath("photos") / "incoming" / str(incoming_id)
-    return str(base / f"original{original_extension}"), str(base / "display.jpg")
+    directory = PurePosixPath("photos") / "incoming"
+    stem = str(incoming_id)
+    return (
+        str(directory / f"{stem}-original{original_extension}"),
+        str(directory / f"{stem}-display.jpg"),
+    )
 
 
 def _process_image(body: bytes) -> tuple[bytes, bytes, str, str, int, int]:
@@ -246,7 +248,6 @@ async def create_photo(
         final_original_key, final_display_key = _photo_keys(
             photo_id=row.id,
             phase_name=phase_name,
-            place=place,
             original_extension=extension,
         )
         storage.move(source_key=incoming_original_key, dest_key=final_original_key)
@@ -353,7 +354,7 @@ async def update_photo(
     photo_id: int,
     data: PhotoUpdate,
 ) -> tuple[Photo, PendingPhotoMove | None]:
-    """Update photo metadata and relocate stored files when phase or place changes."""
+    """Update photo metadata and relocate stored files when the phase changes."""
     log = logger.bind(photo_id=photo_id, phase_id=data.phase_id, trade_id=data.trade_id)
     row = await _load_photo_row(session, photo_id)
 
@@ -379,7 +380,6 @@ async def update_photo(
         new_original_key, new_display_key = _photo_keys(
             photo_id=row.id,
             phase_name=phase_name,
-            place=place,
             original_extension=extension,
         )
         old_original_key = row.original_key
@@ -459,7 +459,6 @@ async def detach_phase_photos(
             new_original_key, new_display_key = _photo_keys(
                 photo_id=row.id,
                 phase_name=None,
-                place=row.place,
                 original_extension=extension,
             )
             pending_move = _copy_photo_objects(
@@ -500,7 +499,6 @@ async def relocate_phase_photos(
             new_original_key, new_display_key = _photo_keys(
                 photo_id=row.id,
                 phase_name=new_phase_name,
-                place=row.place,
                 original_extension=extension,
             )
             pending_move = _copy_photo_objects(

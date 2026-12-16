@@ -198,21 +198,43 @@ async def test_list_filters(photo_client: AsyncClient) -> None:
     assert {row["name"] for row in by_query.json()} == {"Garage door"}
 
 
-async def test_delete_removes_row_and_files(photo_client: AsyncClient, tmp_path: Path) -> None:
+async def test_delete_removes_row_files_and_empty_directories(
+    photo_client: AsyncClient,
+    tmp_path: Path,
+) -> None:
     client = photo_client
-    created = await _post_photo(client, _image_bytes(), data={"name": "Delete me"})
+    phase = await _create_phase(client, name="Site Work")
+    created = await _post_photo(
+        client,
+        _image_bytes(),
+        data={"name": "Delete me", "phase_id": phase["id"]},
+    )
     assert created.status_code == 201
     photo_id = created.json()["id"]
-    detail = await client.get(f"/photos/{photo_id}")
-    assert detail.status_code == 200
+    sibling = await _post_photo(
+        client,
+        _image_bytes(),
+        data={"name": "Keep me", "phase_id": phase["id"]},
+    )
+    assert sibling.status_code == 201
+    sibling_id = sibling.json()["id"]
+    sibling_original, sibling_display = _photo_keys(
+        photo_id=sibling_id,
+        phase_name="Site Work",
+        original_extension=".jpg",
+    )
 
     removed = await client.delete(f"/photos/{photo_id}")
     assert removed.status_code == 204
+    assert (await client.get(f"/photos/{photo_id}")).status_code == 404
+    assert _storage_path(tmp_path, sibling_original).is_file()
+    assert _storage_path(tmp_path, sibling_display).is_file()
+    empty_dirs = [path for path in tmp_path.rglob("*") if path.is_dir() and not any(path.iterdir())]
+    assert empty_dirs == []
 
-    missing = await client.get(f"/photos/{photo_id}")
-    assert missing.status_code == 404
-
-    assert not any(path.is_file() for path in tmp_path.rglob("*"))
+    removed_sibling = await client.delete(f"/photos/{sibling_id}")
+    assert removed_sibling.status_code == 204
+    assert list(tmp_path.rglob("*")) == []
 
 
 async def test_place_path_traversal_stays_in_media_root(
@@ -250,7 +272,6 @@ async def test_patch_moves_files_when_phase_and_place_change(
     original_key, display_key = _photo_keys(
         photo_id=photo_id,
         phase_name=None,
-        place=None,
         original_extension=".jpg",
     )
     assert _storage_path(tmp_path, display_key).is_file()
@@ -273,14 +294,12 @@ async def test_patch_moves_files_when_phase_and_place_change(
     new_original_key, new_display_key = _photo_keys(
         photo_id=photo_id,
         phase_name="Site Work",
-        place="Living Room",
         original_extension=".jpg",
     )
-    assert new_original_key.startswith(
-        f"photos/{storage_slug('Site Work')}/{storage_slug('Living Room')}/{photo_id}/"
-    )
+    assert new_original_key == f"photos/{storage_slug('Site Work')}/{photo_id}-original.jpg"
     assert not _storage_path(tmp_path, original_key).exists()
     assert not _storage_path(tmp_path, display_key).exists()
+    assert not _storage_path(tmp_path, original_key).parent.exists()
     assert _storage_path(tmp_path, new_original_key).is_file()
     assert _storage_path(tmp_path, new_display_key).is_file()
 
@@ -298,12 +317,12 @@ async def test_patch_moves_files_when_phase_and_place_change(
     unassigned_original, unassigned_display = _photo_keys(
         photo_id=photo_id,
         phase_name=None,
-        place=None,
         original_extension=".jpg",
     )
-    assert unassigned_original.startswith(f"photos/~unassigned/~unplaced/{photo_id}/")
+    assert unassigned_original == f"photos/~unassigned/{photo_id}-original.jpg"
     assert not _storage_path(tmp_path, new_original_key).exists()
     assert not _storage_path(tmp_path, new_display_key).exists()
+    assert not _storage_path(tmp_path, new_original_key).parent.exists()
     assert _storage_path(tmp_path, unassigned_original).is_file()
     assert _storage_path(tmp_path, unassigned_display).is_file()
 
@@ -330,7 +349,6 @@ async def test_phase_rename_relocates_photo_files(
     old_original, old_display = _photo_keys(
         photo_id=photo_id,
         phase_name="Rough In",
-        place="Garage",
         original_extension=".jpg",
     )
     assert _storage_path(tmp_path, old_display).is_file()
@@ -344,12 +362,12 @@ async def test_phase_rename_relocates_photo_files(
     new_original, new_display = _photo_keys(
         photo_id=photo_id,
         phase_name="Finishing",
-        place="Garage",
         original_extension=".jpg",
     )
-    assert new_original.startswith(f"photos/{storage_slug('Finishing')}/")
+    assert new_original == f"photos/{storage_slug('Finishing')}/{photo_id}-original.jpg"
     assert not _storage_path(tmp_path, old_original).exists()
     assert not _storage_path(tmp_path, old_display).exists()
+    assert not _storage_path(tmp_path, old_original).parent.exists()
     assert _storage_path(tmp_path, new_original).is_file()
     assert _storage_path(tmp_path, new_display).is_file()
 
@@ -371,12 +389,12 @@ async def test_phase_rename_relocates_photo_files(
     detached_original, detached_display = _photo_keys(
         photo_id=photo_id,
         phase_name=None,
-        place="Garage",
         original_extension=".jpg",
     )
-    assert detached_original.startswith(f"photos/~unassigned/{storage_slug('Garage')}/{photo_id}/")
+    assert detached_original == f"photos/~unassigned/{photo_id}-original.jpg"
     assert not _storage_path(tmp_path, new_original).exists()
     assert not _storage_path(tmp_path, new_display).exists()
+    assert not _storage_path(tmp_path, new_original).parent.exists()
     assert _storage_path(tmp_path, detached_original).is_file()
     assert _storage_path(tmp_path, detached_display).is_file()
 
@@ -403,7 +421,6 @@ async def test_trade_delete_clears_link_but_keeps_storage_key(
     original_key, display_key = _photo_keys(
         photo_id=photo_id,
         phase_name="Structure",
-        place="Attic",
         original_extension=".jpg",
     )
     assert _storage_path(tmp_path, display_key).is_file()
