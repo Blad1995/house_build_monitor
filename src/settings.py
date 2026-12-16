@@ -3,13 +3,14 @@ from __future__ import annotations
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Self
+from typing import ClassVar, Self
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_SQLITE_URL = "sqlite:///data/house.db"
 _ASYNC_DRIVER_PREFIX = "sqlite+aiosqlite://"
+_PSYCOPG_DRIVER = "postgresql+psycopg"
 
 
 class Environment(StrEnum):
@@ -38,6 +39,12 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    POSTGRES_SCHEME_PREFIXES: ClassVar[tuple[str, ...]] = (
+        "postgresql://",
+        "postgresql+psycopg://",
+        "postgresql+asyncpg://",
+    )
+
     database_url: str = Field(default=DEFAULT_SQLITE_URL)
     api_host: str = Field(default="127.0.0.1")
     api_port: int = Field(default=8000, ge=1, le=65535)
@@ -54,10 +61,16 @@ class Settings(BaseSettings):
         if not stripped:
             msg = "database_url must not be empty"
             raise ValueError(msg)
-        if not (stripped.startswith("sqlite:") or stripped.startswith("sqlite+aiosqlite:")):
-            msg = f"unsupported database_url {stripped!r}; only SQLite URLs are supported"
-            raise ValueError(msg)
-        return stripped
+        sqlite = stripped.startswith("sqlite:") or stripped.startswith("sqlite+aiosqlite:")
+        postgres = any(stripped.startswith(prefix) for prefix in cls.POSTGRES_SCHEME_PREFIXES)
+        if sqlite or postgres:
+            return stripped
+        msg = (
+            f"unsupported database_url {stripped!r}; "
+            "use sqlite://, sqlite+aiosqlite://, postgresql://, "
+            "postgresql+psycopg://, or postgresql+asyncpg://"
+        )
+        raise ValueError(msg)
 
     @model_validator(mode="after")
     def validate_session_secret_for_environment(self) -> Self:
@@ -66,9 +79,43 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         return self
 
+    @property
+    def is_sqlite_database_url(self) -> bool:
+        url = self.database_url
+        return url.startswith("sqlite:") or url.startswith("sqlite+aiosqlite:")
+
+    @property
+    def is_postgres_database_url(self) -> bool:
+        return any(self.database_url.startswith(prefix) for prefix in self.POSTGRES_SCHEME_PREFIXES)
+
+    @property
+    def normalized_postgres_database_url(self) -> str:
+        """Rewrite the configured Postgres URL to postgresql+psycopg for a single driver."""
+        url = self.database_url
+        if url.startswith("postgresql+psycopg://"):
+            return url
+        if url.startswith("postgresql+asyncpg://"):
+            return f"{_PSYCOPG_DRIVER}{url.removeprefix('postgresql+asyncpg:')}"
+        if url.startswith("postgresql://"):
+            return f"{_PSYCOPG_DRIVER}{url.removeprefix('postgresql:')}"
+        msg = f"unsupported PostgreSQL database URL: {url!r}"
+        raise ValueError(msg)
+
+    @property
+    def database_backend(self) -> str:
+        """Return ``sqlite`` or ``postgresql`` for the configured URL."""
+        if self.is_sqlite_database_url:
+            return "sqlite"
+        if self.is_postgres_database_url:
+            return "postgresql"
+        msg = f"unsupported database URL: {self.database_url!r}"
+        raise ValueError(msg)
+
     def sync_database_url(self) -> str:
         """Return the SQLAlchemy URL for sync tooling such as Alembic."""
         url = self.database_url
+        if self.is_postgres_database_url:
+            return self.normalized_postgres_database_url
         if url.startswith(_ASYNC_DRIVER_PREFIX):
             return f"sqlite:///{url.removeprefix(_ASYNC_DRIVER_PREFIX)}"
         if url.startswith("sqlite+aiosqlite:"):
@@ -78,6 +125,9 @@ class Settings(BaseSettings):
     def async_database_url(self) -> str:
         """Return the SQLAlchemy URL for the async application runtime."""
         url = self.database_url
+        if self.is_postgres_database_url:
+            normalized = self.normalized_postgres_database_url
+            return normalized.replace("postgresql+psycopg://", "postgresql+psycopg_async://", 1)
         if url.startswith(_ASYNC_DRIVER_PREFIX):
             return url
         if url == "sqlite://":

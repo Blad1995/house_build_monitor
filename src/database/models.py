@@ -129,12 +129,14 @@ class BudgetItemLink(Base):
             "invoice_line_id",
             unique=True,
             sqlite_where=text("invoice_line_id IS NOT NULL"),
+            postgresql_where=text("invoice_line_id IS NOT NULL"),
         ),
         Index(
             "uq_budget_links_header",
             "invoice_id",
             unique=True,
             sqlite_where=text("invoice_line_id IS NULL"),
+            postgresql_where=text("invoice_line_id IS NULL"),
         ),
     )
 

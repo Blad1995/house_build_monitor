@@ -66,6 +66,7 @@ def upgrade() -> None:
         ["invoice_line_id"],
         unique=True,
         sqlite_where=sa.text("invoice_line_id IS NOT NULL"),
+        postgresql_where=sa.text("invoice_line_id IS NOT NULL"),
     )
     op.create_index(
         "uq_budget_links_header",
@@ -73,6 +74,7 @@ def upgrade() -> None:
         ["invoice_id"],
         unique=True,
         sqlite_where=sa.text("invoice_line_id IS NULL"),
+        postgresql_where=sa.text("invoice_line_id IS NULL"),
     )
 
 

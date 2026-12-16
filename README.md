@@ -51,7 +51,7 @@ See [frontend/README.md](frontend/README.md) for Bun scripts.
 
 After you change `src/cli.py` or `src/api`, reinstall the package so entrypoints pick up changes: `uv sync --reinstall-package house-build-monitor`.
 
-SQLite file: `data/house.db` (gitignored). Set `HOUSE_BUILD_MONITOR_DATABASE_URL` in `.env` (sync form for Alembic; the app uses `sqlite+aiosqlite` at runtime).
+SQLite file: `data/house.db` (gitignored). Set `HOUSE_BUILD_MONITOR_DATABASE_URL` in `.env` (default `sqlite:///data/house.db`; PostgreSQL is optional — see **Database** below).
 
 ## HTTP API
 
@@ -97,6 +97,14 @@ Outside `local`, protected routes return `401` without a valid cookie.
 - `uv run house-build-monitor line delete LINE_ID`
 
 ## Database
+
+The default is SQLite at `data/house.db` (`HOUSE_BUILD_MONITOR_DATABASE_URL=sqlite:///data/house.db`).
+
+To use PostgreSQL instead, set:
+
+`HOUSE_BUILD_MONITOR_DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME`
+
+Then run `uv run alembic upgrade head` on that empty database. Switching engines does not copy the SQLite file or move photo files under `data/media`.
 
 - `uv run alembic upgrade head`
 - `uv run alembic revision --autogenerate -m "message"`
