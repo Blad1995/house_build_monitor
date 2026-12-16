@@ -21,6 +21,7 @@ repos:
           - pwdlib[argon2]>=0.4.2
           - itsdangerous>=2.2.0
           - uvicorn>=0.38.0
+          - pillow>=11.0.0
         files: ^src/
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.24.2

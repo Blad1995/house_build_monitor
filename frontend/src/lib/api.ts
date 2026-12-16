@@ -42,6 +42,21 @@ export async function apiGet<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: "POST",
+    cache: "no-store",
+    body: formData,
+  });
+  if (!res.ok) {
+    throw await readError(res);
+  }
+  return res.json() as Promise<T>;
+}
+
 export async function apiSend<T>(
   method: "POST" | "PATCH",
   path: string,

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarDaysIcon,
+  CameraIcon,
   FileTextIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
@@ -153,6 +154,18 @@ export function AppSidebar() {
                 >
                   <CalendarDaysIcon />
                   <span>Schedule</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/photos" />}
+                  isActive={
+                    pathname === "/photos" || pathname.startsWith("/photos/")
+                  }
+                  tooltip="Photos"
+                >
+                  <CameraIcon />
+                  <span>Photos</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

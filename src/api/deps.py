@@ -6,8 +6,13 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.connection import session_manager
+from services.object_storage import LocalFilesystemStorage
 from services.sessions import SESSION_COOKIE, read_session_user_id
 from settings import Environment, get_settings
+
+
+def get_object_storage() -> LocalFilesystemStorage:
+    return LocalFilesystemStorage(root=get_settings().media_root)
 
 
 async def require_user(request: Request) -> None:

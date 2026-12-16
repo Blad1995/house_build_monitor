@@ -7,10 +7,12 @@ from loguru import logger
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.deps import get_db_connection, get_db_transaction, require_user
+from api.deps import get_db_connection, get_db_transaction, get_object_storage, require_user
 from api.schemas import SchedulePhaseResponse, ScheduleResponse, ScheduleTradeResponse
 from models import NewSchedulePhase, NewScheduleTrade, SchedulePhaseUpdate, ScheduleTradeUpdate
 from services.budgets import BudgetItemNotFoundError
+from services.object_storage import LocalFilesystemStorage
+from services.photos import PendingPhotoMove
 from services.schedule import (
     ScheduleBudgetLinkExistsError,
     ScheduleDateOrderError,
@@ -84,6 +86,42 @@ def _raise_schedule_budget_link_error(exc: Exception, log: Any, *, event_prefix:
     raise exc
 
 
+def _rollback_pending_photo_moves(
+    storage: LocalFilesystemStorage,
+    pending_moves: list[PendingPhotoMove],
+    log: Any,
+    *,
+    event_prefix: str,
+) -> None:
+    for pending_move in pending_moves:
+        for key in pending_move.new_keys:
+            try:
+                storage.delete(key)
+            except OSError as cleanup_exc:
+                log.warning(
+                    f"{event_prefix}.cleanup_failed",
+                    error_type=type(cleanup_exc).__name__,
+                )
+
+
+def _delete_old_photo_keys_after_commit(
+    storage: LocalFilesystemStorage,
+    pending_moves: list[PendingPhotoMove],
+    log: Any,
+    *,
+    event_prefix: str,
+) -> None:
+    for pending_move in pending_moves:
+        for key in pending_move.old_keys:
+            try:
+                storage.delete(key)
+            except OSError as exc:
+                log.warning(
+                    f"{event_prefix}.old_key_delete_failed",
+                    error_type=type(exc).__name__,
+                )
+
+
 @router.get("", response_model=ScheduleResponse)
 async def get_schedule(
     session: Annotated[AsyncSession, Depends(get_db_connection)],
@@ -107,7 +145,8 @@ async def post_schedule_phase(
 async def patch_schedule_phase(
     phase_id: int,
     data: SchedulePhaseUpdate,
-    session: Annotated[AsyncSession, Depends(get_db_transaction)],
+    session: Annotated[AsyncSession, Depends(get_db_connection)],
+    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> SchedulePhaseResponse:
     """Update fields on an existing schedule phase."""
     log = logger.bind(phase_id=phase_id)
@@ -116,24 +155,77 @@ async def patch_schedule_phase(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="pass at least one field to update",
         )
+    pending_moves: list[PendingPhotoMove] = []
     try:
-        saved = await update_schedule_phase(session, phase_id, data)
+        saved, pending_moves = await update_schedule_phase(session, phase_id, data, storage)
     except (SchedulePhaseNotFoundError, ScheduleDateOrderError) as exc:
         _raise_schedule_phase_error(exc, log, event_prefix="update_schedule_phase")
+    except OSError as exc:
+        log.warning("update_schedule_phase.storage_error", error_type=type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+            detail="media storage failed",
+        ) from exc
+
+    try:
+        await session.commit()
+    except Exception:
+        _rollback_pending_photo_moves(
+            storage,
+            pending_moves,
+            log,
+            event_prefix="update_schedule_phase",
+        )
+        await session.rollback()
+        raise
+
+    _delete_old_photo_keys_after_commit(
+        storage,
+        pending_moves,
+        log,
+        event_prefix="update_schedule_phase",
+    )
     return SchedulePhaseResponse.from_phase(saved)
 
 
 @router.delete("/phases/{phase_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_schedule_phase_by_id(
     phase_id: int,
-    session: Annotated[AsyncSession, Depends(get_db_transaction)],
+    session: Annotated[AsyncSession, Depends(get_db_connection)],
+    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> Response:
     """Delete a schedule phase and its nested trades and budget links."""
     log = logger.bind(phase_id=phase_id)
+    pending_moves: list[PendingPhotoMove] = []
     try:
-        await delete_schedule_phase(session, phase_id)
+        pending_moves = await delete_schedule_phase(session, phase_id, storage)
     except SchedulePhaseNotFoundError as exc:
         _raise_schedule_phase_error(exc, log, event_prefix="delete_schedule_phase")
+    except OSError as exc:
+        log.warning("delete_schedule_phase.storage_error", error_type=type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+            detail="media storage failed",
+        ) from exc
+
+    try:
+        await session.commit()
+    except Exception:
+        _rollback_pending_photo_moves(
+            storage,
+            pending_moves,
+            log,
+            event_prefix="delete_schedule_phase",
+        )
+        await session.rollback()
+        raise
+
+    _delete_old_photo_keys_after_commit(
+        storage,
+        pending_moves,
+        log,
+        event_prefix="delete_schedule_phase",
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

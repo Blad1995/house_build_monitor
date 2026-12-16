@@ -17,6 +17,13 @@ from models import (
     ScheduleTradeUpdate,
 )
 from services.budgets import BudgetItemNotFoundError
+from services.object_storage import ObjectStorage
+from services.photos import (
+    PendingPhotoMove,
+    detach_phase_photos,
+    relocate_phase_photos,
+    rollback_pending_photo_move_new_keys,
+)
 
 
 class SchedulePhaseNotFoundError(Exception):
@@ -162,24 +169,44 @@ async def update_schedule_phase(
     session: AsyncSession,
     phase_id: int,
     data: SchedulePhaseUpdate,
-) -> SchedulePhase:
+    storage: ObjectStorage,
+) -> tuple[SchedulePhase, list[PendingPhotoMove]]:
     """Apply partial changes to an existing schedule phase."""
     log = logger.bind(phase_id=phase_id)
     row = await _get_schedule_phase_row(session, phase_id)
+    name_before = row.name
     _apply_schedule_field_update(row=row, data=data)
     _check_row_date_order(row)
+    pending_moves: list[PendingPhotoMove] = []
+    if "name" in data.model_fields_set and data.name is not None and data.name != name_before:
+        pending_moves = await relocate_phase_photos(
+            session,
+            phase_id=phase_id,
+            new_phase_name=row.name,
+            storage=storage,
+        )
     await session.flush()
     log.info("update_schedule_phase.updated")
-    return schedule_phase_from_row(row)
+    return schedule_phase_from_row(row), pending_moves
 
 
-async def delete_schedule_phase(session: AsyncSession, phase_id: int) -> None:
+async def delete_schedule_phase(
+    session: AsyncSession,
+    phase_id: int,
+    storage: ObjectStorage,
+) -> list[PendingPhotoMove]:
     """Delete a schedule phase and its nested trades and budget links."""
     log = logger.bind(phase_id=phase_id)
-    row = await _get_schedule_phase_row(session, phase_id)
-    await session.delete(row)
-    await session.flush()
+    pending_moves = await detach_phase_photos(session, phase_id=phase_id, storage=storage)
+    try:
+        row = await _get_schedule_phase_row(session, phase_id)
+        await session.delete(row)
+        await session.flush()
+    except Exception:
+        rollback_pending_photo_move_new_keys(storage, pending_moves)
+        raise
     log.info("delete_schedule_phase.deleted")
+    return pending_moves
 
 
 async def create_schedule_trade(

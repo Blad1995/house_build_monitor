@@ -25,6 +25,7 @@ class InvoiceFactory(SQLAlchemyFactory[Invoice]):
     __set_relationships__ = False
     __persistence_method__ = SQLAlchemyPersistenceMethod.FLUSH
 
+    supplier_id = None
     name = "Roof tiles"
     category = "materials"
     note = None

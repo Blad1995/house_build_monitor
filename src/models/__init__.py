@@ -32,6 +32,13 @@ from .mortgage import (
     NewMortgage,
     NewMortgagePayment,
 )
+from .photo import (
+    MediaKind,
+    NewPhoto,
+    Photo,
+    PhotoListFilters,
+    PhotoUpdate,
+)
 from .schedule import (
     NewSchedulePhase,
     NewScheduleTrade,
@@ -72,7 +79,12 @@ __all__ = [
     "NewInvoiceLine",
     "NewMortgage",
     "NewMortgagePayment",
+    "MediaKind",
+    "NewPhoto",
     "NewSupplier",
+    "Photo",
+    "PhotoListFilters",
+    "PhotoUpdate",
     "Room",
     "NewSchedulePhase",
     "NewScheduleTrade",
