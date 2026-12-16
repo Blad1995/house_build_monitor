@@ -3,7 +3,6 @@
 import * as React from "react";
 import { ChevronDownIcon, FilterXIcon } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,9 +23,11 @@ import { Separator } from "@/components/ui/separator";
 import {
   distinctPlaces,
   phaseFilterActive,
+  phaseFilterTriggerLabel,
   PLACE_FILTER_ALL,
   PLACE_FILTER_NONE,
   pruneTradeSelections,
+  tradeFilterTriggerLabel,
   tradesForSelectedPhases,
   type PhotoFilters,
   type PhotoPlaceFilter,
@@ -38,14 +39,6 @@ const PLACE_SELECT_ITEMS: Record<string, string> = {
   [PLACE_FILTER_ALL]: "All places",
   [PLACE_FILTER_NONE]: "No place",
 };
-
-function phaseSelectionCount(filters: PhotoFilters): number {
-  return filters.selectedPhaseIds.length + (filters.includeNoPhase ? 1 : 0);
-}
-
-function tradeSelectionCount(filters: PhotoFilters): number {
-  return filters.selectedTradeIds.length + (filters.includeNoTrade ? 1 : 0);
-}
 
 export type PhotoFilterBarProps = {
   photos: Photo[];
@@ -74,6 +67,14 @@ export function PhotoFilterBar({
     [phases, filters.selectedPhaseIds],
   );
   const phasesChosen = phaseFilterActive(filters);
+  const phaseTriggerLabel = React.useMemo(
+    () => phaseFilterTriggerLabel(filters, phases),
+    [filters, phases],
+  );
+  const tradeTriggerLabel = React.useMemo(
+    () => tradeFilterTriggerLabel(filters, phases),
+    [filters, phases],
+  );
 
   const placeSelectItems = React.useMemo(() => {
     const items: Record<string, string> = { ...PLACE_SELECT_ITEMS };
@@ -100,14 +101,12 @@ export function PhotoFilterBar({
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button variant="outline" className="min-w-32 justify-between">
-              Phase
-              {phaseSelectionCount(filters) > 0 ? (
-                <Badge variant="secondary" className="ml-1">
-                  {phaseSelectionCount(filters)}
-                </Badge>
-              ) : null}
-              <ChevronDownIcon data-icon="inline-end" />
+            <Button
+              variant="outline"
+              className="min-w-32 max-w-48 justify-between gap-2"
+            >
+              <span className="truncate">{phaseTriggerLabel}</span>
+              <ChevronDownIcon data-icon="inline-end" className="shrink-0" />
             </Button>
           }
         />
@@ -157,16 +156,11 @@ export function PhotoFilterBar({
           render={
             <Button
               variant="outline"
-              className="min-w-32 justify-between"
+              className="min-w-32 max-w-56 justify-between gap-2"
               disabled={!phasesChosen}
             >
-              Trade
-              {tradeSelectionCount(filters) > 0 ? (
-                <Badge variant="secondary" className="ml-1">
-                  {tradeSelectionCount(filters)}
-                </Badge>
-              ) : null}
-              <ChevronDownIcon data-icon="inline-end" />
+              <span className="truncate">{tradeTriggerLabel}</span>
+              <ChevronDownIcon data-icon="inline-end" className="shrink-0" />
             </Button>
           }
         />
@@ -225,7 +219,7 @@ export function PhotoFilterBar({
           }
         }}
       >
-        <SelectTrigger className="min-w-36" aria-label="Filter by place">
+        <SelectTrigger className="min-w-36" aria-label="Place">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="start">

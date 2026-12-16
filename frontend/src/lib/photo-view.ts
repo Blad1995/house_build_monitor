@@ -1,4 +1,4 @@
-import { compareByLocale } from "@/lib/locale";
+import { compareByLocale, formatDateTime } from "@/lib/locale";
 import type { Photo } from "@/lib/photos";
 import type { SchedulePhase } from "@/lib/schedule";
 
@@ -80,7 +80,72 @@ export function tradesForSelectedPhases(
       });
     }
   }
-  return trades.sort((left, right) => compareByLocale(left.name, right.name));
+  return trades;
+}
+
+const PHASE_FILTER_DEFAULT = "Phase";
+const TRADE_FILTER_DEFAULT = "Trade";
+const TRADE_FILTER_CHOOSE_PHASE = "Choose a phase first.";
+const NO_PHASE_FILTER_NAME = "No phase";
+const NO_TRADE_FILTER_NAME = "No trade";
+
+function formatMultiSelectFilterLabel(
+  defaultLabel: string,
+  selectedNames: string[],
+): string {
+  if (selectedNames.length === 0) {
+    return defaultLabel;
+  }
+  if (selectedNames.length === 1) {
+    return selectedNames[0]!;
+  }
+  const maxVisibleNames = 2;
+  const visible = selectedNames.slice(0, maxVisibleNames);
+  const remaining = selectedNames.length - visible.length;
+  if (remaining === 0) {
+    return visible.join(", ");
+  }
+  return `${visible.join(", ")} +${remaining}`;
+}
+
+export function phaseFilterTriggerLabel(
+  filters: PhotoFilters,
+  phases: SchedulePhase[],
+): string {
+  const names: string[] = [];
+  if (filters.includeNoPhase) {
+    names.push(NO_PHASE_FILTER_NAME);
+  }
+  const selectedIds = new Set(filters.selectedPhaseIds);
+  for (const phase of phases) {
+    if (selectedIds.has(phase.id)) {
+      names.push(phase.name);
+    }
+  }
+  return formatMultiSelectFilterLabel(PHASE_FILTER_DEFAULT, names);
+}
+
+export function tradeFilterTriggerLabel(
+  filters: PhotoFilters,
+  phases: SchedulePhase[],
+): string {
+  if (!phaseFilterActive(filters)) {
+    return TRADE_FILTER_CHOOSE_PHASE;
+  }
+  const names: string[] = [];
+  if (filters.includeNoTrade) {
+    names.push(NO_TRADE_FILTER_NAME);
+  }
+  const selectedIds = new Set(filters.selectedTradeIds);
+  for (const trade of tradesForSelectedPhases(
+    phases,
+    filters.selectedPhaseIds,
+  )) {
+    if (selectedIds.has(trade.id)) {
+      names.push(trade.name);
+    }
+  }
+  return formatMultiSelectFilterLabel(TRADE_FILTER_DEFAULT, names);
 }
 
 function matchesText(photo: Photo, needle: string): boolean {
@@ -136,6 +201,23 @@ function matchesPlace(photo: Photo, place: PhotoPlaceFilter): boolean {
     return photo.place === null;
   }
   return photo.place === place;
+}
+
+/**
+ * Filing time for a photo card or caption.
+ *
+ * Stored timestamps have no timezone and are UTC. A missing or unreadable
+ * value becomes a short fallback so the card still names the field.
+ */
+export function photoFiledLabel(createdAt: string): string {
+  const trimmed = createdAt.trim();
+  const hasZone = /(?:Z|[+-]\d{2}:\d{2})$/.test(trimmed);
+  const normalized = hasZone ? trimmed : `${trimmed.replace(" ", "T")}Z`;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) {
+    return "Filing date unavailable";
+  }
+  return `Filed ${formatDateTime(date)}`;
 }
 
 export function filterPhotos(photos: Photo[], filters: PhotoFilters): Photo[] {

@@ -28,7 +28,11 @@ export function ApiHealthStatus() {
       } catch (err) {
         if (!cancelled) {
           setStatus("error");
-          setDetail(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+          setDetail(
+            err instanceof ApiError
+              ? `${err.status}: ${err.message}`
+              : String(err),
+          );
         }
       }
     }
@@ -40,13 +44,17 @@ export function ApiHealthStatus() {
   }, []);
 
   if (status === "loading") {
-    return <p className="px-2 text-xs leading-snug break-words text-muted-foreground">Checking API…</p>;
+    return (
+      <p className="px-2 text-xs leading-snug break-words text-muted-foreground">
+        Checking API…
+      </p>
+    );
   }
 
   if (status === "ok") {
     return (
       <p className="px-2 text-xs leading-snug font-medium break-words text-foreground">
-        Connected — {detail}
+        Connected
       </p>
     );
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { PencilIcon, Trash2Icon } from "lucide-react";
+import { DownloadIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import Lightbox, {
   createIcon,
   IconButton,
@@ -22,7 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { apiDelete, ApiError } from "@/lib/api";
+import { photoFiledLabel } from "@/lib/photo-view";
 import type { Photo } from "@/lib/photos";
 
 declare module "yet-another-react-lightbox" {
@@ -41,29 +41,49 @@ const DeleteIcon = createIcon(
   <Trash2Icon className="size-5 shrink-0" aria-hidden />,
 );
 
-function photoPlaceLabel(place: string | null): string {
-  return place ?? "No place";
-}
-
-function photoPhaseLabel(photo: Photo): string {
-  return photo.phase_name ?? "No phase";
-}
-
-function photoTradeLabel(photo: Photo): string {
-  return photo.trade_name ?? "No trade";
-}
-
 function PhotoSlideDescription({ photo }: { photo: Photo }) {
+  const place = photo.place;
+  const phase = photo.phase_name;
+  const trade = photo.trade_name;
+  const hasPlace = place !== null && place !== "";
+  const hasPhase = phase !== null && phase !== "";
+  const hasTrade = trade !== null && trade !== "";
+
   return (
     <div className="flex flex-col gap-1">
       {photo.description ? (
         <p className="whitespace-pre-wrap">{photo.description}</p>
       ) : null}
-      <p>Place: {photoPlaceLabel(photo.place)}</p>
-      <p>Phase: {photoPhaseLabel(photo)}</p>
-      <p>Trade: {photoTradeLabel(photo)}</p>
+      <p className="tabular-nums">{photoFiledLabel(photo.created_at)}</p>
+      {hasPlace ? <p>Place: {place}</p> : null}
+      {hasPhase ? <p>Phase: {phase}</p> : null}
+      {hasTrade ? <p>Trade: {trade}</p> : null}
     </div>
   );
+}
+
+function extensionForContentType(contentType: string): string | null {
+  switch (contentType) {
+    case "image/jpeg":
+      return ".jpg";
+    case "image/png":
+      return ".png";
+    case "image/webp":
+      return ".webp";
+    default:
+      return null;
+  }
+}
+
+function photoDownloadFilename(name: string, contentType: string): string {
+  const extension = extensionForContentType(contentType);
+  if (extension === null) {
+    return name;
+  }
+  if (name.toLowerCase().endsWith(extension)) {
+    return name;
+  }
+  return `${name}${extension}`;
 }
 
 function buildSlides(photos: Photo[]) {
@@ -74,9 +94,24 @@ function buildSlides(photos: Photo[]) {
     description: <PhotoSlideDescription photo={photo} />,
     download: {
       url: `/api/photos/${photo.id}/file`,
-      filename: photo.name,
+      filename: photoDownloadFilename(photo.name, photo.content_type),
     },
   }));
+}
+
+function ToolbarActionIcon({
+  label,
+  glyph,
+}: {
+  label: string;
+  glyph: React.ReactNode;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {glyph}
+      <span className="text-sm font-medium sm:hidden">{label}</span>
+    </span>
+  );
 }
 
 function PhotoLightboxEditButton({
@@ -91,6 +126,12 @@ function PhotoLightboxEditButton({
     <IconButton
       label="Edit"
       icon={EditIcon}
+      renderIcon={() => (
+        <ToolbarActionIcon
+          label="Edit"
+          glyph={<PencilIcon className="size-5 shrink-0" aria-hidden />}
+        />
+      )}
       onClick={() => {
         const photo = photos[currentIndex];
         if (photo !== undefined) {
@@ -111,6 +152,12 @@ function PhotoLightboxDeleteButton({
     <IconButton
       label="Delete"
       icon={DeleteIcon}
+      renderIcon={() => (
+        <ToolbarActionIcon
+          label="Delete"
+          glyph={<Trash2Icon className="size-5 shrink-0" aria-hidden />}
+        />
+      )}
       onClick={() => onDeleteAtIndex(currentIndex)}
     />
   );
@@ -122,8 +169,7 @@ type PhotoLightboxProps = {
   index: number;
   onClose: () => void;
   onEdit: (photo: Photo) => void;
-  onDeleted: (photoId: number) => void;
-  onDeleteError: (message: string) => void;
+  onDeleteConfirmed: (photo: Photo) => void;
 };
 
 export function PhotoLightbox({
@@ -132,12 +178,10 @@ export function PhotoLightbox({
   index,
   onClose,
   onEdit,
-  onDeleted,
-  onDeleteError,
+  onDeleteConfirmed,
 }: PhotoLightboxProps) {
   const slides = React.useMemo(() => buildSlides(photos), [photos]);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const [deletePending, setDeletePending] = React.useState(false);
   const [deleteIndex, setDeleteIndex] = React.useState<number | null>(null);
 
   const editButton = React.useMemo(
@@ -171,25 +215,13 @@ export function PhotoLightbox({
   const safeIndex = Math.min(Math.max(index, 0), slides.length - 1);
   const deletePhoto = deleteIndex !== null ? photos[deleteIndex] ?? null : null;
 
-  async function confirmDelete() {
+  function confirmDelete() {
     if (deletePhoto === null) {
       return;
     }
-    setDeletePending(true);
-    try {
-      await apiDelete(`/photos/${deletePhoto.id}`);
-      setDeleteOpen(false);
-      setDeleteIndex(null);
-      onDeleted(deletePhoto.id);
-    } catch (error) {
-      const message =
-        error instanceof ApiError ? error.message : "Request failed.";
-      onDeleteError(message);
-      setDeleteOpen(false);
-      setDeleteIndex(null);
-    } finally {
-      setDeletePending(false);
-    }
+    setDeleteOpen(false);
+    setDeleteIndex(null);
+    onDeleteConfirmed(deletePhoto);
   }
 
   return (
@@ -201,8 +233,27 @@ export function PhotoLightbox({
         slides={slides}
         plugins={[Captions, Download]}
         captions={{ showToggle: false }}
-        labels={{ Download: "Download original" }}
-        styles={{ root: { zIndex: 50 } }}
+        labels={{ Download: "Download" }}
+        render={{
+          iconDownload: () => (
+            <ToolbarActionIcon
+              label="Download"
+              glyph={<DownloadIcon className="size-5 shrink-0" aria-hidden />}
+            />
+          ),
+        }}
+        styles={{
+          root: {
+            zIndex: 50,
+            "--yarl__slide_captions_container_background":
+              "oklch(0.22 0.03 155)",
+          },
+          captionsTitle: {
+            whiteSpace: "normal",
+            overflow: "visible",
+            textOverflow: "clip",
+          },
+        }}
         toolbar={{
           buttons: [editButton, deleteButton, "download", "close"],
         }}
@@ -211,7 +262,7 @@ export function PhotoLightbox({
       <AlertDialog
         open={deleteOpen}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen && !deletePending) {
+          if (!nextOpen) {
             setDeleteOpen(false);
             setDeleteIndex(null);
           }
@@ -222,23 +273,20 @@ export function PhotoLightbox({
             <AlertDialogTitle>Delete photo?</AlertDialogTitle>
             <AlertDialogDescription>
               {deletePhoto
-                ? `Remove ${deletePhoto.name}. This cannot be undone.`
-                : "Remove this photo. This cannot be undone."}
+                ? `Remove ${deletePhoto.name}. You can undo this for a few seconds.`
+                : "Remove this photo. You can undo this for a few seconds."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletePending}>
-              Cancel
-            </AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={deletePending}
               onClick={(event) => {
                 event.preventDefault();
-                void confirmDelete();
+                confirmDelete();
               }}
             >
-              {deletePending ? "Deleting…" : "Delete"}
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

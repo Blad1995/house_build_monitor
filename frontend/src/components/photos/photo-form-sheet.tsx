@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { PlusIcon, XIcon } from "lucide-react";
+import { CameraIcon, PlusIcon, XIcon } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -148,6 +148,9 @@ export function PhotoFormSheet({
   } | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const cameraInputRef = React.useRef<HTMLInputElement>(null);
+
+  const touchMinHeight = "min-h-11 sm:min-h-0";
 
   const phaseSelectItems = React.useMemo(() => {
     const items: Record<string, string> = { [PHASE_NONE]: "No phase" };
@@ -402,13 +405,13 @@ export function PhotoFormSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent className="flex h-full max-sm:h-dvh max-sm:w-screen! max-sm:max-w-none! flex-col overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{isAdd ? "Add photos" : "Edit photo"}</SheetTitle>
           <SheetDescription>
             {isAdd
               ? "Upload site photos and file them by phase, trade, and place."
-              : "Update metadata for this photo. The image file is not replaced."}
+              : "Change the name, place, phase, or description. The photo file stays as it is."}
           </SheetDescription>
         </SheetHeader>
 
@@ -433,6 +436,18 @@ export function PhotoFormSheet({
           {isAdd ? (
             <div className="flex flex-col gap-3">
               <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                className="sr-only"
+                disabled={pending}
+                onChange={(event) => {
+                  addFiles(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+              <input
                 ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -444,18 +459,31 @@ export function PhotoFormSheet({
                   event.target.value = "";
                 }}
               />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pending}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <PlusIcon />
-                Choose files
-              </Button>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={touchMinHeight}
+                  disabled={pending}
+                  onClick={() => cameraInputRef.current?.click()}
+                >
+                  <CameraIcon />
+                  Take photo
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={touchMinHeight}
+                  disabled={pending}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <PlusIcon />
+                  Choose files
+                </Button>
+              </div>
               {pendingRows.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  JPEG, PNG, and WebP up to the server size limit.
+                  JPEG, PNG, and WebP up to 25 MB each.
                 </p>
               ) : (
                 <ul className="flex flex-col gap-3">
@@ -527,6 +555,11 @@ export function PhotoFormSheet({
           )}
 
           <FieldGroup>
+            {isAdd ? (
+              <p className="text-sm font-medium text-foreground">
+                Saved on every photo in this upload
+              </p>
+            ) : null}
             <Field>
               <FieldLabel htmlFor="photo-place">Place</FieldLabel>
               <Input
@@ -565,7 +598,10 @@ export function PhotoFormSheet({
                   );
                 }}
               >
-                <SelectTrigger id="photo-phase" className="w-full">
+                <SelectTrigger
+                  id="photo-phase"
+                  className={`w-full ${touchMinHeight}`}
+                >
                   <SelectValue placeholder="Select phase" />
                 </SelectTrigger>
                 <SelectContent>
@@ -595,7 +631,10 @@ export function PhotoFormSheet({
                   );
                 }}
               >
-                <SelectTrigger id="photo-trade" className="w-full">
+                <SelectTrigger
+                  id="photo-trade"
+                  className={`w-full ${touchMinHeight}`}
+                >
                   <SelectValue placeholder="Select trade" />
                 </SelectTrigger>
                 <SelectContent>
@@ -633,6 +672,7 @@ export function PhotoFormSheet({
           <Button
             type="button"
             variant="outline"
+            className={touchMinHeight}
             disabled={pending}
             onClick={() => onOpenChange(false)}
           >
@@ -641,6 +681,7 @@ export function PhotoFormSheet({
           <Button
             type="submit"
             form="photo-form"
+            className={touchMinHeight}
             disabled={pending || (isAdd && pendingRows.length === 0)}
           >
             {saveLabel}
