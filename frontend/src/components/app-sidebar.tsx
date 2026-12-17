@@ -6,6 +6,7 @@ import {
   CalendarDaysIcon,
   CameraIcon,
   FileTextIcon,
+  HomeIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
   WalletIcon,
@@ -85,6 +86,19 @@ export function AppSidebar() {
                 <SidebarMenuButton
                   render={<Link href="/" />}
                   isActive={pathname === "/"}
+                  tooltip="House"
+                >
+                  <HomeIcon />
+                  <span>House</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/dashboard" />}
+                  isActive={
+                    pathname === "/dashboard" ||
+                    pathname.startsWith("/dashboard/")
+                  }
                   tooltip="Dashboard"
                 >
                   <LayoutDashboardIcon />
