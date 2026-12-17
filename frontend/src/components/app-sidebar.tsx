@@ -11,6 +11,7 @@ import {
   LayoutDashboardIcon,
   WalletIcon,
   LogOutIcon,
+  PencilRulerIcon,
   SofaIcon,
   TruckIcon,
 } from "lucide-react";
@@ -180,6 +181,18 @@ export function AppSidebar() {
                 >
                   <CameraIcon />
                   <span>Photos</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/plans" />}
+                  isActive={
+                    pathname === "/plans" || pathname.startsWith("/plans/")
+                  }
+                  tooltip="Plans"
+                >
+                  <PencilRulerIcon />
+                  <span>Plans</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
