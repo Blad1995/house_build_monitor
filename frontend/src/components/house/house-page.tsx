@@ -51,7 +51,13 @@ export function HousePage() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <p className="max-w-3xl text-sm text-muted-foreground">
+        Floor plan PDFs use a temporary setup: uploads stay in this browser (or
+        a local dev folder), not on the server. A proper solution—shared storage
+        for all users and devices—would be more complex.
+      </p>
+
+      <div className="mx-auto grid w-full max-w-5xl gap-6">
         {HOUSE.floors.map((floor) => (
           <Card key={floor.id}>
             <CardHeader>
@@ -60,9 +66,10 @@ export function HousePage() {
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <FloorPlanSlot
-                src={floor.planSrc}
+                floorId={floor.id}
+                localSrc={floor.planSrc}
                 alt={`${floor.name} of ${HOUSE.name}`}
-                file={floor.planFile}
+                suggestedFile={floor.planFile}
                 title={floor.name}
               />
               <ul className="flex flex-col gap-3">
@@ -77,21 +84,6 @@ export function HousePage() {
           </Card>
         ))}
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{HOUSE.elevations.title}</CardTitle>
-          <CardDescription>Gable-roof views from the catalog sheet.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FloorPlanSlot
-            src={HOUSE.elevations.src}
-            alt={HOUSE.elevations.alt}
-            file={HOUSE.elevations.file}
-            title={HOUSE.elevations.title}
-          />
-        </CardContent>
-      </Card>
     </div>
   );
 }

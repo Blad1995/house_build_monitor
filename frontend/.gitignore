@@ -18,6 +18,10 @@
 # production
 /build
 
+# Local floor plans (copy from project docs; not committed)
+/public/house/*
+!/public/house/.gitkeep
+
 # misc
 .DS_Store
 *.pem
