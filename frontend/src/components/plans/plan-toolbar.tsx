@@ -4,17 +4,21 @@ import * as React from "react";
 import {
   CircleIcon,
   HandIcon,
+  LockIcon,
   MinusIcon,
   MousePointer2Icon,
   PlusIcon,
   RectangleHorizontalIcon,
   SquareIcon,
   Trash2Icon,
+  UnlockIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Tooltip,
@@ -41,8 +45,11 @@ type PlanToolbarProps = {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetView: () => void;
-  onDeleteSelected?: () => void;
   hasSelection?: boolean;
+  selectedLocked?: boolean;
+  onToggleLock?: () => void;
+  rightAngle?: boolean;
+  onRightAngleChange?: (enabled: boolean) => void;
   wallThicknessMm: number;
   onWallThicknessChange: (thicknessMm: number) => void;
 };
@@ -55,8 +62,11 @@ export function PlanToolbar({
   onZoomIn,
   onZoomOut,
   onResetView,
-  onDeleteSelected,
   hasSelection = false,
+  selectedLocked = false,
+  onToggleLock,
+  rightAngle = false,
+  onRightAngleChange,
   wallThicknessMm,
   onWallThicknessChange,
 }: PlanToolbarProps) {
@@ -75,17 +85,20 @@ export function PlanToolbar({
           }}
           aria-label="Drawing tools"
         >
-          <ToggleGroupItem value="pan" aria-label="Pan">
+          <ToggleGroupItem value="pan" aria-label="Pan (P)">
             <HandIcon />
             Pan
+            <ShortcutKey>P</ShortcutKey>
           </ToggleGroupItem>
-          <ToggleGroupItem value="select" aria-label="Select">
+          <ToggleGroupItem value="select" aria-label="Select (S)">
             <MousePointer2Icon />
             Select
+            <ShortcutKey>S</ShortcutKey>
           </ToggleGroupItem>
-          <ToggleGroupItem value="wall" aria-label="Draw wall">
+          <ToggleGroupItem value="wall" aria-label="Draw wall (W)">
             <RectangleHorizontalIcon />
             Wall
+            <ShortcutKey>W</ShortcutKey>
           </ToggleGroupItem>
           <ToggleGroupItem value="line" aria-label="Draw line">
             <MinusIcon />
@@ -105,26 +118,57 @@ export function PlanToolbar({
           </ToggleGroupItem>
         </ToggleGroup>
 
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <label className="flex h-7 cursor-pointer items-center gap-1.5 text-[0.8rem] font-medium" />
+            }
+          >
+            <Checkbox
+              checked={rightAngle}
+              onCheckedChange={(checked) => {
+                onRightAngleChange?.(checked === true);
+              }}
+            />
+            Right angle
+          </TooltipTrigger>
+          <TooltipContent>
+            Keep walls and lines at a right angle. Rectangles become squares and
+            ellipses become circles.
+          </TooltipContent>
+        </Tooltip>
+
         <Separator orientation="vertical" className="hidden h-6 sm:block" />
 
-        <div className="flex items-center gap-0.5">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={!hasSelection || onDeleteSelected === undefined}
-                  onClick={onDeleteSelected}
-                />
-              }
-            >
-              <Trash2Icon />
-            </TooltipTrigger>
-            <TooltipContent>Remove selected shape</TooltipContent>
-          </Tooltip>
-        </div>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Toggle
+                type="button"
+                variant="outline"
+                size="sm"
+                pressed={selectedLocked}
+                disabled={!hasSelection || onToggleLock === undefined}
+                onPressedChange={() => {
+                  onToggleLock?.();
+                }}
+                aria-label={
+                  selectedLocked
+                    ? "Unlock selected shape"
+                    : "Lock selected shape"
+                }
+              />
+            }
+          >
+            {selectedLocked ? <UnlockIcon /> : <LockIcon />}
+            {selectedLocked ? "Unlock" : "Lock"}
+          </TooltipTrigger>
+          <TooltipContent>
+            {selectedLocked
+              ? "Unlock so the shape can move again"
+              : "Lock so the shape cannot move"}
+          </TooltipContent>
+        </Tooltip>
 
         <Separator orientation="vertical" className="hidden h-6 sm:block" />
 
@@ -208,6 +252,14 @@ export function PlanToolbar({
         ))}
       </ToggleGroup>
     </div>
+  );
+}
+
+function ShortcutKey({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="ml-0.5 rounded border border-current/20 px-1 font-sans text-[0.65rem] font-medium leading-none opacity-70">
+      {children}
+    </kbd>
   );
 }
 

@@ -27,10 +27,16 @@ export type PlanLine = {
   thicknessMm: number;
   /** Missing kind is a wall, so older in-memory drawings still render. */
   kind?: PlanShapeKind;
+  /** Locked shapes stay selected but cannot be moved or resized. */
+  locked?: boolean;
 };
 
 export function shapeKind(line: Pick<PlanLine, "kind">): PlanShapeKind {
   return line.kind ?? "wall";
+}
+
+export function isLineLocked(line: Pick<PlanLine, "locked">): boolean {
+  return line.locked === true;
 }
 
 export type PlanDrawingDocument = {
@@ -213,7 +219,7 @@ export type SnapPointOptions = {
   endpoints?: readonly { x: number; y: number }[];
   anchor?: { x: number; y: number } | null;
   orthogonal?: boolean;
-  /** Hold Shift on a rectangle or ellipse to lock equal width and height. */
+  /** Right-angle snap on a rectangle or ellipse locks equal width and height. */
   square?: boolean;
   /** Hold Ctrl to snap onto corners and edges of other shapes. */
   joinShapes?: boolean;
@@ -377,7 +383,7 @@ function findJoinSnap(
 }
 
 /**
- * Snap a world point to the grid, to a right angle when Shift is held,
+ * Snap a world point to the grid, to a right angle when that snap is on,
  * and onto other shapes when Ctrl is held.
  */
 export function snapWorldPoint(
@@ -559,6 +565,64 @@ export function hitTestLine(
   );
 }
 
+export function findLineIdsInRect(
+  lines: readonly PlanLine[],
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): string[] {
+  const left = Math.min(x1, x2);
+  const right = Math.max(x1, x2);
+  const top = Math.min(y1, y2);
+  const bottom = Math.max(y1, y2);
+  const ids: string[] = [];
+  for (const line of lines) {
+    const bounds = shapeBounds(line);
+    const misses =
+      bounds.right < left ||
+      bounds.left > right ||
+      bounds.bottom < top ||
+      bounds.top > bottom;
+    if (!misses) {
+      ids.push(line.id);
+    }
+  }
+  return ids;
+}
+
+function shapeBounds(line: PlanLine): {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+} {
+  const kind = shapeKind(line);
+  if (kind === "ellipse") {
+    const rx = Math.abs(line.x2 - line.x1);
+    const ry = Math.abs(line.y2 - line.y1);
+    return {
+      left: line.x1 - rx,
+      right: line.x1 + rx,
+      top: line.y1 - ry,
+      bottom: line.y1 + ry,
+    };
+  }
+  let left = Math.min(line.x1, line.x2);
+  let right = Math.max(line.x1, line.x2);
+  let top = Math.min(line.y1, line.y2);
+  let bottom = Math.max(line.y1, line.y2);
+  if (kind === "wall") {
+    const half =
+      (line.thicknessMm > 0 ? line.thicknessMm : DEFAULT_WALL_THICKNESS_MM) / 2;
+    left -= half;
+    right += half;
+    top -= half;
+    bottom += half;
+  }
+  return { left, right, top, bottom };
+}
+
 export function findLineAtPoint(
   worldX: number,
   worldY: number,
@@ -660,6 +724,21 @@ export function translateShapeStart(
     ...line,
     x1: x,
     y1: y,
+    x2: line.x2 + dx,
+    y2: line.y2 + dy,
+  };
+}
+
+/** Move a shape by a world-space delta without changing its size. */
+export function translateShape(
+  line: PlanLine,
+  dx: number,
+  dy: number,
+): PlanLine {
+  return {
+    ...line,
+    x1: line.x1 + dx,
+    y1: line.y1 + dy,
     x2: line.x2 + dx,
     y2: line.y2 + dy,
   };

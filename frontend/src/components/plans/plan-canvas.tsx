@@ -10,11 +10,14 @@ import {
   MIN_LINE_LENGTH_MM,
   collectLineEndpoints,
   findLineAtPoint,
+  findLineIdsInRect,
+  isLineLocked,
   lineLengthMm,
   screenToWorld,
   shapeKind,
   snapRadiusMm,
   snapWorldPoint,
+  translateShape,
   translateShapeStart,
   updateLineEndpoint,
   zoomAtPoint,
@@ -44,9 +47,10 @@ type PlanCanvasProps = {
   onViewChange: (view: PlanViewState) => void;
   activeTool: PlanToolId;
   drawing: PlanDrawingDocument;
-  selectedLineId: string | null;
+  selectedLineIds: readonly string[];
   onDrawingChange: (drawing: PlanDrawingDocument) => void;
-  onSelectedLineIdChange: (lineId: string | null) => void;
+  onSelectedLineIdsChange: (lineIds: string[]) => void;
+  rightAngle: boolean;
   wallThicknessMm: number;
   className?: string;
 };
@@ -57,14 +61,30 @@ type EndpointDrag = {
   endpoint: "start" | "end";
 };
 
+type ShapeDrag = {
+  pointerId: number;
+  origins: PlanLine[];
+  anchor: PlanLine;
+  grabX: number;
+  grabY: number;
+};
+
+type MarqueeDrag = {
+  pointerId: number;
+  x1: number;
+  y1: number;
+  baseIds: string[];
+};
+
 export function PlanCanvas({
   view,
   onViewChange,
   activeTool,
   drawing,
-  selectedLineId,
+  selectedLineIds,
   onDrawingChange,
-  onSelectedLineIdChange,
+  onSelectedLineIdsChange,
+  rightAngle,
   wallThicknessMm,
   className,
 }: PlanCanvasProps) {
@@ -88,6 +108,15 @@ export function PlanCanvas({
   } | null>(null);
 
   const endpointDragRef = React.useRef<EndpointDrag | null>(null);
+  const shapeDragRef = React.useRef<ShapeDrag | null>(null);
+  const marqueeRef = React.useRef<MarqueeDrag | null>(null);
+  const [marquee, setMarquee] = React.useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
+  const [isMovingShape, setIsMovingShape] = React.useState(false);
 
   const drawingRef = React.useRef(drawing);
   drawingRef.current = drawing;
@@ -97,10 +126,13 @@ export function PlanCanvas({
   activeToolRef.current = activeTool;
   const thicknessRef = React.useRef(wallThicknessMm);
   thicknessRef.current = wallThicknessMm;
+  const selectedIdsRef = React.useRef(selectedLineIds);
+  selectedIdsRef.current = selectedLineIds;
+  const rightAngleRef = React.useRef(rightAngle);
+  rightAngleRef.current = rightAngle;
   const pointerClientRef = React.useRef<{
     x: number;
     y: number;
-    shift: boolean;
     ctrl: boolean;
   } | null>(null);
 
@@ -131,13 +163,10 @@ export function PlanCanvas({
     };
   }, []);
 
-  const refreshShiftPreviewRef = React.useRef<
+  const refreshPreviewRef = React.useRef<
     (orthogonal: boolean, joinShapes?: boolean) => void
   >(() => {});
-  refreshShiftPreviewRef.current = (
-    orthogonal: boolean,
-    joinShapes = false,
-  ) => {
+  refreshPreviewRef.current = (orthogonal: boolean, joinShapes = false) => {
     if (drawKind(activeToolRef.current) === null) {
       return;
     }
@@ -162,19 +191,26 @@ export function PlanCanvas({
   };
 
   React.useEffect(() => {
-    function onShift(event: KeyboardEvent) {
-      if (event.key !== "Shift" && event.key !== "Control") {
+    function onControl(event: KeyboardEvent) {
+      if (event.key !== "Control") {
         return;
       }
-      refreshShiftPreviewRef.current(event.shiftKey, event.ctrlKey);
+      refreshPreviewRef.current(rightAngleRef.current, event.ctrlKey);
     }
-    window.addEventListener("keydown", onShift);
-    window.addEventListener("keyup", onShift);
+    window.addEventListener("keydown", onControl);
+    window.addEventListener("keyup", onControl);
     return () => {
-      window.removeEventListener("keydown", onShift);
-      window.removeEventListener("keyup", onShift);
+      window.removeEventListener("keydown", onControl);
+      window.removeEventListener("keyup", onControl);
     };
   }, []);
+
+  React.useEffect(() => {
+    refreshPreviewRef.current(
+      rightAngle,
+      pointerClientRef.current?.ctrl ?? false,
+    );
+  }, [rightAngle]);
 
   React.useEffect(() => {
     const container = containerRef.current;
@@ -288,7 +324,7 @@ export function PlanCanvas({
       ...current,
       lines: [...current.lines, candidate],
     });
-    onSelectedLineIdChange(candidate.id);
+    onSelectedLineIdsChange([candidate.id]);
   }
 
   function removeLine(lineId: string) {
@@ -297,9 +333,37 @@ export function PlanCanvas({
       ...current,
       lines: current.lines.filter((line) => line.id !== lineId),
     });
-    if (selectedLineId === lineId) {
-      onSelectedLineIdChange(null);
+    if (selectedIdsRef.current.includes(lineId)) {
+      onSelectedLineIdsChange(
+        selectedIdsRef.current.filter((id) => id !== lineId),
+      );
     }
+  }
+
+  function toggleSelection(lineId: string) {
+    const current = selectedIdsRef.current;
+    if (current.includes(lineId)) {
+      onSelectedLineIdsChange(current.filter((id) => id !== lineId));
+      return;
+    }
+    onSelectedLineIdsChange([...current, lineId]);
+  }
+
+  function selectionInRect(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    baseIds: readonly string[],
+  ): string[] {
+    const hits = findLineIdsInRect(drawingRef.current.lines, x1, y1, x2, y2);
+    const merged = [...baseIds];
+    for (const id of hits) {
+      if (!merged.includes(id)) {
+        merged.push(id);
+      }
+    }
+    return merged;
   }
 
   function completeLineAt(x2: number, y2: number) {
@@ -352,14 +416,20 @@ export function PlanCanvas({
 
     if (tool === "select") {
       const handle = parseEndpointTarget(event.target);
-      if (handle !== null) {
+      if (handle !== null && !event.shiftKey) {
+        const handled = drawingRef.current.lines.find(
+          (line) => line.id === handle.lineId,
+        );
+        onSelectedLineIdsChange([handle.lineId]);
+        if (handled === undefined || isLineLocked(handled)) {
+          return;
+        }
         event.currentTarget.setPointerCapture(event.pointerId);
         endpointDragRef.current = {
           pointerId: event.pointerId,
           lineId: handle.lineId,
           endpoint: handle.endpoint,
         };
-        onSelectedLineIdChange(handle.lineId);
         return;
       }
 
@@ -373,16 +443,53 @@ export function PlanCanvas({
         drawingRef.current.lines,
         snapRadiusMm(viewRef.current.scale, 10),
       );
-      if (hit !== null) {
-        onSelectedLineIdChange(hit.id);
-      } else {
-        onSelectedLineIdChange(null);
+      if (hit !== null && event.shiftKey) {
+        toggleSelection(hit.id);
+        return;
       }
+      if (hit !== null && isLineLocked(hit)) {
+        onSelectedLineIdsChange([hit.id]);
+        return;
+      }
+      if (hit !== null) {
+        const alreadySelected = selectedIdsRef.current.includes(hit.id);
+        const movingIds = alreadySelected ? selectedIdsRef.current : [hit.id];
+        if (!alreadySelected) {
+          onSelectedLineIdsChange([hit.id]);
+        }
+        const origins = drawingRef.current.lines.filter(
+          (line) => movingIds.includes(line.id) && !isLineLocked(line),
+        );
+        const anchor = origins.find((line) => line.id === hit.id) ?? origins[0];
+        if (anchor !== undefined) {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          shapeDragRef.current = {
+            pointerId: event.pointerId,
+            origins,
+            anchor,
+            grabX: point.x,
+            grabY: point.y,
+          };
+        }
+        return;
+      }
+      if (event.shiftKey) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        marqueeRef.current = {
+          pointerId: event.pointerId,
+          x1: point.x,
+          y1: point.y,
+          baseIds: [...selectedIdsRef.current],
+        };
+        setMarquee({ x1: point.x, y1: point.y, x2: point.x, y2: point.y });
+        return;
+      }
+      onSelectedLineIdsChange([]);
       return;
     }
 
     if (drawKind(tool) !== null) {
-      const orthogonal = event.shiftKey;
+      const orthogonal = rightAngleRef.current;
       const joinShapes = event.ctrlKey;
       const anchor = lineAnchorRef.current;
 
@@ -417,7 +524,6 @@ export function PlanCanvas({
         pointerClientRef.current = {
           x: event.clientX,
           y: event.clientY,
-          shift: event.shiftKey,
           ctrl: event.ctrlKey,
         };
         setPreviewLine(previewFrom(start.x, start.y, start.x, start.y));
@@ -455,6 +561,67 @@ export function PlanCanvas({
       return;
     }
 
+    const marqueeDrag = marqueeRef.current;
+    if (marqueeDrag !== null && marqueeDrag.pointerId === event.pointerId) {
+      const point = worldPoint(event.clientX, event.clientY);
+      if (point === null) {
+        return;
+      }
+      setMarquee({
+        x1: marqueeDrag.x1,
+        y1: marqueeDrag.y1,
+        x2: point.x,
+        y2: point.y,
+      });
+      onSelectedLineIdsChange(
+        selectionInRect(
+          marqueeDrag.x1,
+          marqueeDrag.y1,
+          point.x,
+          point.y,
+          marqueeDrag.baseIds,
+        ),
+      );
+      return;
+    }
+
+    const shapeDrag = shapeDragRef.current;
+    if (shapeDrag !== null && shapeDrag.pointerId === event.pointerId) {
+      const point = worldPoint(event.clientX, event.clientY);
+      if (point === null) {
+        return;
+      }
+      const movingIds = new Set(shapeDrag.origins.map((line) => line.id));
+      const stationary = drawingRef.current.lines.filter(
+        (line) => !movingIds.has(line.id),
+      );
+      const rawX = shapeDrag.anchor.x1 + (point.x - shapeDrag.grabX);
+      const rawY = shapeDrag.anchor.y1 + (point.y - shapeDrag.grabY);
+      const snapped = snapWorldPoint(rawX, rawY, {
+        gridMm: drawingRef.current.gridMm,
+        scale: viewRef.current.scale,
+        endpoints: collectLineEndpoints(stationary),
+        joinShapes: event.ctrlKey,
+        joinLines: stationary,
+      });
+      const dx = snapped.x - shapeDrag.anchor.x1;
+      const dy = snapped.y - shapeDrag.anchor.y1;
+      if (dx !== 0 || dy !== 0) {
+        setIsMovingShape(true);
+      }
+      const originById = new Map(
+        shapeDrag.origins.map((line) => [line.id, line]),
+      );
+      onDrawingChange({
+        ...drawingRef.current,
+        lines: drawingRef.current.lines.map((line) => {
+          const origin = originById.get(line.id);
+          return origin === undefined ? line : translateShape(origin, dx, dy);
+        }),
+      });
+      return;
+    }
+
     const endpointDrag = endpointDragRef.current;
     if (endpointDrag !== null && endpointDrag.pointerId === event.pointerId) {
       const current = drawingRef.current;
@@ -462,14 +629,14 @@ export function PlanCanvas({
         (line) => line.id === endpointDrag.lineId,
       );
       const anchor =
-        event.shiftKey && dragged !== undefined
+        rightAngleRef.current && dragged !== undefined
           ? endpointDrag.endpoint === "start"
             ? { x: dragged.x2, y: dragged.y2 }
             : { x: dragged.x1, y: dragged.y1 }
           : null;
       const point = snappedPoint(event.clientX, event.clientY, {
         anchor,
-        orthogonal: event.shiftKey,
+        orthogonal: rightAngleRef.current,
         joinShapes: event.ctrlKey,
         exceptLineId: endpointDrag.lineId,
       });
@@ -511,7 +678,7 @@ export function PlanCanvas({
     ) {
       const end = snappedPoint(event.clientX, event.clientY, {
         anchor,
-        orthogonal: event.shiftKey,
+        orthogonal: rightAngleRef.current,
         joinShapes: event.ctrlKey,
       });
       if (end === null) {
@@ -530,7 +697,6 @@ export function PlanCanvas({
       pointerClientRef.current = {
         x: event.clientX,
         y: event.clientY,
-        shift: event.shiftKey,
         ctrl: event.ctrlKey,
       };
       setPreviewLine(previewFrom(anchor.x, anchor.y, end.x, end.y));
@@ -541,6 +707,30 @@ export function PlanCanvas({
     const pan = panRef.current;
     if (pan !== null && pan.pointerId === event.pointerId) {
       panRef.current = null;
+      event.currentTarget.releasePointerCapture(event.pointerId);
+      return;
+    }
+
+    const marqueeDrag = marqueeRef.current;
+    if (marqueeDrag !== null && marqueeDrag.pointerId === event.pointerId) {
+      const point = worldPoint(event.clientX, event.clientY);
+      const tiny =
+        point === null ||
+        (Math.abs(point.x - marqueeDrag.x1) < 1 &&
+          Math.abs(point.y - marqueeDrag.y1) < 1);
+      if (tiny) {
+        onSelectedLineIdsChange(marqueeDrag.baseIds);
+      }
+      marqueeRef.current = null;
+      setMarquee(null);
+      event.currentTarget.releasePointerCapture(event.pointerId);
+      return;
+    }
+
+    const shapeDrag = shapeDragRef.current;
+    if (shapeDrag !== null && shapeDrag.pointerId === event.pointerId) {
+      shapeDragRef.current = null;
+      setIsMovingShape(false);
       event.currentTarget.releasePointerCapture(event.pointerId);
       return;
     }
@@ -565,7 +755,7 @@ export function PlanCanvas({
       if (linePointer.moved) {
         const end = snappedPoint(event.clientX, event.clientY, {
           anchor,
-          orthogonal: event.shiftKey,
+          orthogonal: rightAngleRef.current,
           joinShapes: event.ctrlKey,
         });
         if (end !== null) {
@@ -585,14 +775,23 @@ export function PlanCanvas({
   const showHandles = activeTool === "select";
   const gridMm = drawing.gridMm || DEFAULT_GRID_MM;
 
-  const cursorClass =
-    activeTool === "pan"
+  const selectedLines = drawing.lines.filter((line) =>
+    selectedLineIds.includes(line.id),
+  );
+  const selectedLocked =
+    selectedLines.length > 0 && selectedLines.every(isLineLocked);
+
+  const cursorClass = isMovingShape
+    ? "cursor-grabbing"
+    : activeTool === "pan"
       ? "cursor-grab active:cursor-grabbing"
       : drawKind(activeTool) !== null
         ? "cursor-crosshair"
         : activeTool === "delete"
           ? "cursor-pointer"
-          : "cursor-default";
+          : activeTool === "select"
+            ? "cursor-default"
+            : "cursor-default";
 
   return (
     <div
@@ -629,33 +828,48 @@ export function PlanCanvas({
           <PlanGrid width={size.width} height={size.height} view={view} />
           <PlanLinesLayer
             lines={drawing.lines}
-            selectedLineId={selectedLineId}
+            selectedLineIds={selectedLineIds}
             previewLine={previewLine}
             showHandles={showHandles}
             planScale={view.scale}
           />
+          {marquee !== null ? (
+            <rect
+              x={Math.min(marquee.x1, marquee.x2)}
+              y={Math.min(marquee.y1, marquee.y2)}
+              width={Math.abs(marquee.x2 - marquee.x1)}
+              height={Math.abs(marquee.y2 - marquee.y1)}
+              className="fill-primary/15 stroke-primary"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : null}
         </g>
       </svg>
       <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap items-end justify-between gap-2">
         <div className="rounded-md border bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow-sm">
           {drawKind(activeTool) !== null ? (
             <span>
-              Shift snaps to a right angle
-              {activeTool === "ellipse"
-                ? " or a circle"
-                : activeTool === "rectangle"
-                  ? " or a square"
-                  : ""}
+              {rightAngle
+                ? activeTool === "ellipse"
+                  ? "Right angle is on · circles"
+                  : activeTool === "rectangle"
+                    ? "Right angle is on · squares"
+                    : "Right angle is on"
+                : "Turn on Right angle for a right angle"}
               {" · "}Ctrl snaps to other shapes
               {activeTool === "wall"
                 ? ` · thickness ${wallThicknessMm} mm`
                 : ""}
             </span>
-          ) : activeTool === "select" && selectedLineId !== null ? (
+          ) : activeTool === "select" && selectedLines.length > 0 ? (
             <span>
-              Drag handles to edit · Shift for a right angle · Ctrl snaps to
-              other shapes
+              {selectedLocked
+                ? "Locked · unlock to move or resize"
+                : "Shift-click adds or removes · Shift-drag selects several · Drag to move"}
             </span>
+          ) : activeTool === "select" ? (
+            <span>Shift-click or Shift-drag to select several shapes</span>
           ) : activeTool === "delete" ? (
             <span>Click a shape to remove it</span>
           ) : (

@@ -8,6 +8,7 @@ import {
   lineLengthMm,
   rectangleCorners,
   rectangleSizeMm,
+  isLineLocked,
   shapeKind,
   wallPointsAttribute,
   type PlanLine,
@@ -23,7 +24,7 @@ const LABEL_OFFSET_PX = 12;
 
 type PlanLinesLayerProps = {
   lines: readonly PlanLine[];
-  selectedLineId: string | null;
+  selectedLineIds: readonly string[];
   previewLine: PlanLine | null;
   showHandles: boolean;
   planScale: number;
@@ -54,12 +55,17 @@ function PlanLineSegment({
   selected: boolean;
   dashed?: boolean;
 }) {
+  const locked = isLineLocked(line);
   const strokeClass = cn(
     dashed
       ? "fill-primary/15 stroke-primary/70"
       : selected
-        ? "fill-primary/35 stroke-primary"
-        : "fill-foreground/20 stroke-foreground/80",
+        ? locked
+          ? "fill-muted-foreground/25 stroke-muted-foreground"
+          : "fill-primary/35 stroke-primary"
+        : locked
+          ? "fill-muted-foreground/15 stroke-muted-foreground/80"
+          : "fill-foreground/20 stroke-foreground/80",
   );
   const kind = shapeKind(line);
 
@@ -75,8 +81,12 @@ function PlanLineSegment({
           dashed
             ? "stroke-primary/70"
             : selected
-              ? "stroke-primary"
-              : "stroke-foreground/85",
+              ? locked
+                ? "stroke-muted-foreground"
+                : "stroke-primary"
+              : locked
+                ? "stroke-muted-foreground/80"
+                : "stroke-foreground/85",
         )}
         strokeWidth={SCREEN_STROKE_PX}
         strokeDasharray={dashed ? "6 4" : undefined}
@@ -217,16 +227,18 @@ function EndpointHandle({
 
 export function PlanLinesLayer({
   lines,
-  selectedLineId,
+  selectedLineIds,
   previewLine,
   showHandles,
   planScale,
 }: PlanLinesLayerProps) {
+  const selectedIds = new Set(selectedLineIds);
+  const handleLineId = selectedLineIds.length === 1 ? selectedLineIds[0] : null;
   return (
     <g data-slot="plan-lines">
       {lines.map((line) => (
         <g key={line.id} data-line-id={line.id}>
-          <PlanLineSegment line={line} selected={line.id === selectedLineId} />
+          <PlanLineSegment line={line} selected={selectedIds.has(line.id)} />
           <LengthLabel line={line} planScale={planScale} />
         </g>
       ))}
@@ -236,10 +248,10 @@ export function PlanLinesLayer({
           <LengthLabel line={previewLine} planScale={planScale} />
         </g>
       ) : null}
-      {showHandles && selectedLineId !== null
+      {showHandles && handleLineId !== null
         ? (() => {
-            const selected = lines.find((line) => line.id === selectedLineId);
-            if (selected === undefined) {
+            const selected = lines.find((line) => line.id === handleLineId);
+            if (selected === undefined || isLineLocked(selected)) {
               return null;
             }
             return (
