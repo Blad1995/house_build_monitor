@@ -15,13 +15,13 @@ import {
   DEFAULT_WALL_THICKNESS_MM,
   ellipseSizeMm,
   ensureDrawingForFloor,
+  isLineLocked,
   lineLengthMm,
   rectangleSizeMm,
   setEllipseSize,
   setLineLength,
   setRectangleSize,
   shapeKind,
-  updateLineThickness,
   zoomAtPoint,
   type PlanDrawingDocument,
   type PlanLine,
@@ -40,8 +40,8 @@ function initialDrawingsByFloor(): Record<string, PlanDrawingDocument> {
   );
 }
 
-function initialSelectionByFloor(): Record<string, string | null> {
-  return Object.fromEntries(HOUSE.floors.map((floor) => [floor.id, null]));
+function initialSelectionByFloor(): Record<string, string[]> {
+  return Object.fromEntries(HOUSE.floors.map((floor) => [floor.id, []]));
 }
 
 export function PlansPage() {
@@ -59,10 +59,19 @@ export function PlansPage() {
   const [wallThicknessMm, setWallThicknessMm] = React.useState(
     DEFAULT_WALL_THICKNESS_MM,
   );
+  const [rightAngle, setRightAngle] = React.useState(false);
 
   const view = viewsByFloor[floorId] ?? DEFAULT_PLAN_VIEW;
   const drawing = ensureDrawingForFloor(floorId, drawingsByFloor[floorId]);
-  const selectedLineId = selectedByFloor[floorId] ?? null;
+  const selectedLineIds = selectedByFloor[floorId] ?? [];
+  const selectedLines = drawing.lines.filter((line) =>
+    selectedLineIds.includes(line.id),
+  );
+  const selectedLine =
+    selectedLines.length === 1 ? selectedLines[0] ?? null : null;
+  const selectedLocked =
+    selectedLines.length > 0 &&
+    selectedLines.every((line) => isLineLocked(line));
 
   function setViewForFloor(next: PlanViewState) {
     setViewsByFloor((current) => ({
@@ -78,45 +87,60 @@ export function PlansPage() {
     }));
   }
 
-  function setSelectedForFloor(lineId: string | null) {
+  function setSelectedForFloor(lineIds: string[]) {
     setSelectedByFloor((current) => ({
       ...current,
-      [floorId]: lineId,
+      [floorId]: lineIds,
     }));
   }
 
   React.useEffect(() => {
-    if (selectedLineId === null) {
+    if (selectedLine === null || shapeKind(selectedLine) !== "wall") {
       return;
     }
-    const selected = drawing.lines.find((line) => line.id === selectedLineId);
-    if (selected !== undefined && shapeKind(selected) === "wall") {
-      setWallThicknessMm(selected.thicknessMm);
-    }
-  }, [drawing.lines, selectedLineId]);
+    setWallThicknessMm(selectedLine.thicknessMm);
+  }, [selectedLine]);
 
-  const deleteSelectedLine = React.useCallback(() => {
-    if (selectedLineId === null) {
+  const toggleSelectedLock = React.useCallback(() => {
+    if (selectedLineIds.length === 0) {
       return;
     }
+    const lockAll = !selectedLines.every((line) => isLineLocked(line));
+    const selectedIds = new Set(selectedLineIds);
     setDrawingsByFloor((drawings) => {
       const current = ensureDrawingForFloor(floorId, drawings[floorId]);
       return {
         ...drawings,
         [floorId]: {
           ...current,
-          lines: current.lines.filter((line) => line.id !== selectedLineId),
+          lines: current.lines.map((line) =>
+            selectedIds.has(line.id) ? { ...line, locked: lockAll } : line,
+          ),
         },
       };
     });
-    setSelectedByFloor((current) => ({ ...current, [floorId]: null }));
-  }, [floorId, selectedLineId]);
+  }, [floorId, selectedLineIds, selectedLines]);
+
+  const deleteSelectedLine = React.useCallback(() => {
+    if (selectedLineIds.length === 0) {
+      return;
+    }
+    const selectedIds = new Set(selectedLineIds);
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      return {
+        ...drawings,
+        [floorId]: {
+          ...current,
+          lines: current.lines.filter((line) => !selectedIds.has(line.id)),
+        },
+      };
+    });
+    setSelectedByFloor((current) => ({ ...current, [floorId]: [] }));
+  }, [floorId, selectedLineIds]);
 
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Delete" && event.key !== "Backspace") {
-        return;
-      }
       const target = event.target;
       if (
         target instanceof HTMLElement &&
@@ -126,7 +150,31 @@ export function PlansPage() {
       ) {
         return;
       }
-      if (selectedLineId === null) {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key === "w") {
+        event.preventDefault();
+        setActiveTool("wall");
+        return;
+      }
+      if (key === "s") {
+        event.preventDefault();
+        setActiveTool("select");
+        return;
+      }
+      if (key === "p") {
+        event.preventDefault();
+        setActiveTool("pan");
+        return;
+      }
+
+      if (event.key !== "Delete" && event.key !== "Backspace") {
+        return;
+      }
+      if (selectedLineIds.length === 0) {
         return;
       }
       event.preventDefault();
@@ -136,23 +184,26 @@ export function PlansPage() {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [deleteSelectedLine, selectedLineId]);
+  }, [deleteSelectedLine, selectedLineIds.length]);
 
   function onWallThicknessChange(thicknessMm: number) {
     setWallThicknessMm(thicknessMm);
-    if (selectedLineId === null) {
+    if (selectedLineIds.length === 0) {
       return;
     }
+    const selectedIds = new Set(selectedLineIds);
     setDrawingsByFloor((drawings) => {
       const current = ensureDrawingForFloor(floorId, drawings[floorId]);
       return {
         ...drawings,
         [floorId]: {
           ...current,
-          lines: updateLineThickness(
-            current.lines,
-            selectedLineId,
-            thicknessMm,
+          lines: current.lines.map((line) =>
+            selectedIds.has(line.id) &&
+            !isLineLocked(line) &&
+            shapeKind(line) === "wall"
+              ? { ...line, thicknessMm }
+              : line,
           ),
         },
       };
@@ -160,6 +211,9 @@ export function PlansPage() {
   }
 
   function replaceSelected(next: PlanLine) {
+    if (isLineLocked(next) || selectedLocked) {
+      return;
+    }
     setDrawingsByFloor((drawings) => {
       const current = ensureDrawingForFloor(floorId, drawings[floorId]);
       return {
@@ -178,7 +232,7 @@ export function PlansPage() {
     if (!Number.isFinite(lengthMm) || lengthMm <= 0) {
       return;
     }
-    const selected = drawing.lines.find((line) => line.id === selectedLineId);
+    const selected = selectedLine ?? undefined;
     const origin =
       selected !== undefined &&
       (shapeKind(selected) === "wall" || shapeKind(selected) === "line")
@@ -197,7 +251,7 @@ export function PlansPage() {
       ...drawing,
       lines: [...drawing.lines, wall],
     });
-    setSelectedForFloor(wall.id);
+    setSelectedForFloor([wall.id]);
     setActiveTool("select");
   }
 
@@ -227,13 +281,6 @@ export function PlansPage() {
           <CardHeader className="gap-4 border-b pb-4">
             <CardTitle className="text-base font-medium">
               {activeFloor?.name ?? "Floor plan"}
-              <span className="ml-2 text-sm font-normal text-muted-foreground">
-                {drawing.lines.length === 0
-                  ? "No shapes yet"
-                  : `${drawing.lines.length} shape${
-                      drawing.lines.length === 1 ? "" : "s"
-                    }`}
-              </span>
             </CardTitle>
             <PlanToolbar
               activeTool={activeTool}
@@ -243,15 +290,17 @@ export function PlansPage() {
               onZoomIn={() => zoomFromToolbar(1.2)}
               onZoomOut={() => zoomFromToolbar(1 / 1.2)}
               onResetView={resetView}
-              hasSelection={selectedLineId !== null}
-              onDeleteSelected={deleteSelectedLine}
+              hasSelection={selectedLineIds.length > 0}
+              selectedLocked={selectedLocked}
+              onToggleLock={toggleSelectedLock}
+              rightAngle={rightAngle}
+              onRightAngleChange={setRightAngle}
               wallThicknessMm={wallThicknessMm}
               onWallThicknessChange={onWallThicknessChange}
             />
             <PlanSizeFields
-              selected={
-                drawing.lines.find((line) => line.id === selectedLineId) ?? null
-              }
+              selected={selectedLine}
+              locked={selectedLocked}
               onReplaceSelected={replaceSelected}
               onAddWall={addWallByLength}
             />
@@ -262,9 +311,10 @@ export function PlansPage() {
               onViewChange={setViewForFloor}
               activeTool={activeTool}
               drawing={drawing}
-              selectedLineId={selectedLineId}
+              selectedLineIds={selectedLineIds}
               onDrawingChange={setDrawingForFloor}
-              onSelectedLineIdChange={setSelectedForFloor}
+              onSelectedLineIdsChange={setSelectedForFloor}
+              rightAngle={rightAngle}
               wallThicknessMm={wallThicknessMm}
             />
           </CardContent>
@@ -283,10 +333,12 @@ function commitNumber(raw: string, apply: (value: number) => void) {
 
 function PlanSizeFields({
   selected,
+  locked,
   onReplaceSelected,
   onAddWall,
 }: {
   selected: PlanLine | null;
+  locked: boolean;
   onReplaceSelected: (line: PlanLine) => void;
   onAddWall: (lengthMm: number) => void;
 }) {
@@ -328,6 +380,7 @@ function PlanSizeFields({
             min={1}
             aria-label="Width in millimetres"
             className="h-7 w-24"
+            disabled={locked}
             value={widthDraft}
             onChange={(event) => setWidthDraft(event.target.value)}
             onBlur={() =>
@@ -350,6 +403,7 @@ function PlanSizeFields({
             min={1}
             aria-label="Height in millimetres"
             className="h-7 w-24"
+            disabled={locked}
             value={heightDraft}
             onChange={(event) => setHeightDraft(event.target.value)}
             onBlur={() =>
@@ -375,6 +429,7 @@ function PlanSizeFields({
             min={1}
             aria-label="Length in millimetres"
             className="h-7 w-24"
+            disabled={locked && selected !== null && lengthMm !== null}
             value={lengthDraft}
             onChange={(event) => setLengthDraft(event.target.value)}
             onBlur={() => {
