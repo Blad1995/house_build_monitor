@@ -17,13 +17,6 @@ export type HouseFloor = {
   rooms: HouseRoom[];
 };
 
-export type HouseDrawing = {
-  title: string;
-  alt: string;
-  src: string;
-  file: string;
-};
-
 export type HouseProfile = {
   name: string;
   line: string;
@@ -32,7 +25,6 @@ export type HouseProfile = {
   catalogUrl: string;
   metrics: HouseMetric[];
   floors: HouseFloor[];
-  elevations: HouseDrawing;
 };
 
 export const HOUSE: HouseProfile = {
@@ -56,8 +48,8 @@ export const HOUSE: HouseProfile = {
       name: "Ground floor",
       summary:
         "Side entrance into the vestibule. The largest room is the living room with kitchen. A short hall opposite the dining table leads to the study, a bathroom, and the stairs.",
-      planSrc: "/house/ground-floor.png",
-      planFile: "frontend/public/house/ground-floor.png",
+      planSrc: "/house/RD24z_S-03_1np_aut.pdf",
+      planFile: "RD24z_S-03_1np_aut.pdf",
       rooms: [
         {
           name: "Vestibule",
@@ -78,7 +70,8 @@ export const HOUSE: HouseProfile = {
         },
         {
           name: "Hall",
-          detail: "Opposite the dining table. Leads to the study, bathroom, and stairs.",
+          detail:
+            "Opposite the dining table. Leads to the study, bathroom, and stairs.",
         },
         {
           name: "Study or guest room",
@@ -99,8 +92,8 @@ export const HOUSE: HouseProfile = {
       name: "Upper floor",
       summary:
         "Quiet floor. The family bathroom is opposite the stairs. Three doors open to the children's rooms. The main bedroom is entered through the walk-in closet.",
-      planSrc: "/house/upper-floor.png",
-      planFile: "frontend/public/house/upper-floor.png",
+      planSrc: "/house/RD24z_S-04_2np_aut.pdf",
+      planFile: "RD24z_S-04_2np_aut.pdf",
       rooms: [
         {
           name: "Family bathroom",
@@ -121,10 +114,4 @@ export const HOUSE: HouseProfile = {
       ],
     },
   ],
-  elevations: {
-    title: "Elevations",
-    alt: "Elevations of 24 Nomia with a gable roof",
-    src: "/house/elevations.png",
-    file: "frontend/public/house/elevations.png",
-  },
 };
