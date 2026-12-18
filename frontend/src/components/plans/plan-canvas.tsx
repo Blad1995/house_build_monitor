@@ -4,7 +4,16 @@ import * as React from "react";
 
 import { PlanGrid } from "@/components/plans/plan-grid";
 import { PlanLinesLayer } from "@/components/plans/plan-lines-layer";
+import { PlanObjectsLayer } from "@/components/plans/plan-objects-layer";
 import type { PlanToolId } from "@/components/plans/plan-toolbar";
+import {
+  catalogItem,
+  createPlanObject,
+  findObjectAtPoint,
+  findObjectIdsInRect,
+  isOpeningKind,
+  snapOpeningToWall,
+} from "@/lib/plan-catalog";
 import {
   DEFAULT_GRID_MM,
   MIN_LINE_LENGTH_MM,
@@ -12,17 +21,23 @@ import {
   findLineAtPoint,
   findLineIdsInRect,
   isLineLocked,
+  isObjectLocked,
   lineLengthMm,
   screenToWorld,
   shapeKind,
   snapRadiusMm,
   snapWorldPoint,
+  translateObject,
   translateShape,
   translateShapeStart,
   updateLineEndpoint,
   zoomAtPoint,
+  type PlanCatalogKind,
   type PlanDrawingDocument,
+  type PlanFacing,
+  type PlanHand,
   type PlanLine,
+  type PlanObject,
   type PlanShapeKind,
   type PlanViewState,
 } from "@/lib/plan-drawing";
@@ -46,10 +61,14 @@ type PlanCanvasProps = {
   view: PlanViewState;
   onViewChange: (view: PlanViewState) => void;
   activeTool: PlanToolId;
+  placeKind: PlanCatalogKind | null;
+  previewRotationDeg: number;
+  previewFacing: PlanFacing;
+  previewHand: PlanHand;
   drawing: PlanDrawingDocument;
-  selectedLineIds: readonly string[];
+  selectedIds: readonly string[];
   onDrawingChange: (drawing: PlanDrawingDocument) => void;
-  onSelectedLineIdsChange: (lineIds: string[]) => void;
+  onSelectedIdsChange: (ids: string[]) => void;
   rightAngle: boolean;
   wallThicknessMm: number;
   className?: string;
@@ -63,8 +82,11 @@ type EndpointDrag = {
 
 type ShapeDrag = {
   pointerId: number;
-  origins: PlanLine[];
-  anchor: PlanLine;
+  lineOrigins: PlanLine[];
+  objectOrigins: PlanObject[];
+  anchorKind: "line" | "object";
+  anchorLine: PlanLine | null;
+  anchorObject: PlanObject | null;
   grabX: number;
   grabY: number;
 };
@@ -80,10 +102,14 @@ export function PlanCanvas({
   view,
   onViewChange,
   activeTool,
+  placeKind,
+  previewRotationDeg,
+  previewFacing,
+  previewHand,
   drawing,
-  selectedLineIds,
+  selectedIds,
   onDrawingChange,
-  onSelectedLineIdsChange,
+  onSelectedIdsChange,
   rightAngle,
   wallThicknessMm,
   className,
@@ -117,6 +143,10 @@ export function PlanCanvas({
     y2: number;
   } | null>(null);
   const [isMovingShape, setIsMovingShape] = React.useState(false);
+  const [placeCursor, setPlaceCursor] = React.useState<{
+    x: number;
+    y: number;
+  } | null>(null);
 
   const drawingRef = React.useRef(drawing);
   drawingRef.current = drawing;
@@ -126,8 +156,16 @@ export function PlanCanvas({
   activeToolRef.current = activeTool;
   const thicknessRef = React.useRef(wallThicknessMm);
   thicknessRef.current = wallThicknessMm;
-  const selectedIdsRef = React.useRef(selectedLineIds);
-  selectedIdsRef.current = selectedLineIds;
+  const selectedIdsRef = React.useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const placeKindRef = React.useRef(placeKind);
+  placeKindRef.current = placeKind;
+  const previewRotationRef = React.useRef(previewRotationDeg);
+  previewRotationRef.current = previewRotationDeg;
+  const previewFacingRef = React.useRef(previewFacing);
+  previewFacingRef.current = previewFacing;
+  const previewHandRef = React.useRef(previewHand);
+  previewHandRef.current = previewHand;
   const rightAngleRef = React.useRef(rightAngle);
   rightAngleRef.current = rightAngle;
   const pointerClientRef = React.useRef<{
@@ -143,6 +181,12 @@ export function PlanCanvas({
       setPreviewLine(null);
     }
   }, [activeTool]);
+
+  React.useEffect(() => {
+    if (placeKind === null) {
+      setPlaceCursor(null);
+    }
+  }, [placeKind]);
 
   React.useEffect(() => {
     const element = containerRef.current;
@@ -287,6 +331,80 @@ export function PlanCanvas({
     });
   }
 
+  function hitExtraMm(): number {
+    return snapRadiusMm(viewRef.current.scale, 10);
+  }
+
+  function findHitAtPoint(worldX: number, worldY: number) {
+    const extraMm = hitExtraMm();
+    const objectHit = findObjectAtPoint(
+      worldX,
+      worldY,
+      drawingRef.current.objects,
+      extraMm,
+    );
+    if (objectHit !== null) {
+      return { kind: "object" as const, object: objectHit };
+    }
+    const lineHit = findLineAtPoint(
+      worldX,
+      worldY,
+      drawingRef.current.lines,
+      extraMm,
+    );
+    if (lineHit !== null) {
+      return { kind: "line" as const, line: lineHit };
+    }
+    return null;
+  }
+
+  function catalogPreviewAt(
+    worldX: number,
+    worldY: number,
+    kind: PlanCatalogKind,
+  ): PlanObject | null {
+    const item = catalogItem(kind);
+    const rotationDeg = previewRotationRef.current;
+    const facing = previewFacingRef.current;
+    const hand = previewHandRef.current;
+    const currentDrawing = drawingRef.current;
+    const currentView = viewRef.current;
+
+    if (item.placement === "wall") {
+      const defaults = createPlanObject(kind, worldX, worldY);
+      const snap = snapOpeningToWall({
+        x: worldX,
+        y: worldY,
+        lines: currentDrawing.lines,
+        scale: currentView.scale,
+        gridMm: currentDrawing.gridMm,
+        rotationDeg,
+        widthMm: defaults.widthMm,
+      });
+      return {
+        ...defaults,
+        x: snap.x,
+        y: snap.y,
+        rotationDeg: snap.rotationDeg,
+        depthMm: snap.depthMm,
+        facing,
+        hand,
+      };
+    }
+
+    const snapped = snapWorldPoint(worldX, worldY, {
+      gridMm: currentDrawing.gridMm,
+      scale: currentView.scale,
+    });
+    const base = createPlanObject(kind, snapped.x, snapped.y);
+    return {
+      ...base,
+      rotationDeg,
+      facing,
+      hand,
+    };
+  }
+
   function previewFrom(
     x1: number,
     y1: number,
@@ -324,7 +442,28 @@ export function PlanCanvas({
       ...current,
       lines: [...current.lines, candidate],
     });
-    onSelectedLineIdsChange([candidate.id]);
+    onSelectedIdsChange([candidate.id]);
+  }
+
+  function placeCatalogAt(worldX: number, worldY: number) {
+    const kind = placeKindRef.current;
+    if (kind === null) {
+      return;
+    }
+    const preview = catalogPreviewAt(worldX, worldY, kind);
+    if (preview === null) {
+      return;
+    }
+    const placed: PlanObject = {
+      ...preview,
+      id: crypto.randomUUID(),
+    };
+    const current = drawingRef.current;
+    onDrawingChange({
+      ...current,
+      objects: [...current.objects, placed],
+    });
+    onSelectedIdsChange([placed.id]);
   }
 
   function removeLine(lineId: string) {
@@ -334,19 +473,30 @@ export function PlanCanvas({
       lines: current.lines.filter((line) => line.id !== lineId),
     });
     if (selectedIdsRef.current.includes(lineId)) {
-      onSelectedLineIdsChange(
-        selectedIdsRef.current.filter((id) => id !== lineId),
+      onSelectedIdsChange(selectedIdsRef.current.filter((id) => id !== lineId));
+    }
+  }
+
+  function removeObject(objectId: string) {
+    const current = drawingRef.current;
+    onDrawingChange({
+      ...current,
+      objects: current.objects.filter((object) => object.id !== objectId),
+    });
+    if (selectedIdsRef.current.includes(objectId)) {
+      onSelectedIdsChange(
+        selectedIdsRef.current.filter((id) => id !== objectId),
       );
     }
   }
 
-  function toggleSelection(lineId: string) {
+  function toggleSelection(id: string) {
     const current = selectedIdsRef.current;
-    if (current.includes(lineId)) {
-      onSelectedLineIdsChange(current.filter((id) => id !== lineId));
+    if (current.includes(id)) {
+      onSelectedIdsChange(current.filter((entry) => entry !== id));
       return;
     }
-    onSelectedLineIdsChange([...current, lineId]);
+    onSelectedIdsChange([...current, id]);
   }
 
   function selectionInRect(
@@ -356,14 +506,103 @@ export function PlanCanvas({
     y2: number,
     baseIds: readonly string[],
   ): string[] {
-    const hits = findLineIdsInRect(drawingRef.current.lines, x1, y1, x2, y2);
+    const lineHits = findLineIdsInRect(
+      drawingRef.current.lines,
+      x1,
+      y1,
+      x2,
+      y2,
+    );
+    const objectHits = findObjectIdsInRect(
+      drawingRef.current.objects,
+      x1,
+      y1,
+      x2,
+      y2,
+    );
     const merged = [...baseIds];
-    for (const id of hits) {
+    for (const id of [...lineHits, ...objectHits]) {
       if (!merged.includes(id)) {
         merged.push(id);
       }
     }
     return merged;
+  }
+
+  function applyShapeDragDelta(
+    dx: number,
+    dy: number,
+    shapeDrag: ShapeDrag,
+  ): void {
+    const lineOriginById = new Map(
+      shapeDrag.lineOrigins.map((line) => [line.id, line]),
+    );
+    const objectOriginById = new Map(
+      shapeDrag.objectOrigins.map((object) => [object.id, object]),
+    );
+    const currentDrawing = drawingRef.current;
+    const currentView = viewRef.current;
+
+    let nextObjects = currentDrawing.objects.map((object) => {
+      const origin = objectOriginById.get(object.id);
+      return origin === undefined ? object : translateObject(origin, dx, dy);
+    });
+
+    if (
+      shapeDrag.lineOrigins.length === 0 &&
+      shapeDrag.objectOrigins.length === 1
+    ) {
+      const sole = shapeDrag.objectOrigins[0];
+      if (sole !== undefined && isOpeningKind(sole.kind)) {
+        const moved = translateObject(sole, dx, dy);
+        const snap = snapOpeningToWall({
+          x: moved.x,
+          y: moved.y,
+          lines: currentDrawing.lines,
+          scale: currentView.scale,
+          gridMm: currentDrawing.gridMm,
+          rotationDeg: moved.rotationDeg,
+          widthMm: moved.widthMm,
+        });
+        if (snap.snapped) {
+          nextObjects = currentDrawing.objects.map((object) =>
+            object.id === sole.id
+              ? {
+                  ...moved,
+                  x: snap.x,
+                  y: snap.y,
+                  rotationDeg: snap.rotationDeg,
+                  depthMm: snap.depthMm,
+                }
+              : object,
+          );
+        } else {
+          const grid = snapWorldPoint(moved.x, moved.y, {
+            gridMm: currentDrawing.gridMm,
+            scale: currentView.scale,
+          });
+          nextObjects = currentDrawing.objects.map((object) =>
+            object.id === sole.id
+              ? {
+                  ...moved,
+                  x: grid.x,
+                  y: grid.y,
+                  rotationDeg: moved.rotationDeg,
+                }
+              : object,
+          );
+        }
+      }
+    }
+
+    onDrawingChange({
+      ...currentDrawing,
+      lines: currentDrawing.lines.map((line) => {
+        const origin = lineOriginById.get(line.id);
+        return origin === undefined ? line : translateShape(origin, dx, dy);
+      }),
+      objects: nextObjects,
+    });
   }
 
   function completeLineAt(x2: number, y2: number) {
@@ -402,7 +641,7 @@ export function PlanCanvas({
 
     const tool = activeToolRef.current;
 
-    if (tool === "pan") {
+    if (tool === "pan" && placeKindRef.current === null) {
       event.currentTarget.setPointerCapture(event.pointerId);
       panRef.current = {
         pointerId: event.pointerId,
@@ -414,13 +653,23 @@ export function PlanCanvas({
       return;
     }
 
+    if (placeKindRef.current !== null) {
+      const point = worldPoint(event.clientX, event.clientY);
+      if (point === null) {
+        return;
+      }
+      setPlaceCursor(point);
+      placeCatalogAt(point.x, point.y);
+      return;
+    }
+
     if (tool === "select") {
       const handle = parseEndpointTarget(event.target);
       if (handle !== null && !event.shiftKey) {
         const handled = drawingRef.current.lines.find(
           (line) => line.id === handle.lineId,
         );
-        onSelectedLineIdsChange([handle.lineId]);
+        onSelectedIdsChange([handle.lineId]);
         if (handled === undefined || isLineLocked(handled)) {
           return;
         }
@@ -437,39 +686,68 @@ export function PlanCanvas({
       if (point === null) {
         return;
       }
-      const hit = findLineAtPoint(
-        point.x,
-        point.y,
-        drawingRef.current.lines,
-        snapRadiusMm(viewRef.current.scale, 10),
-      );
+      const hit = findHitAtPoint(point.x, point.y);
       if (hit !== null && event.shiftKey) {
-        toggleSelection(hit.id);
+        toggleSelection(hit.kind === "object" ? hit.object.id : hit.line.id);
         return;
       }
-      if (hit !== null && isLineLocked(hit)) {
-        onSelectedLineIdsChange([hit.id]);
+      if (hit?.kind === "object" && isObjectLocked(hit.object)) {
+        onSelectedIdsChange([hit.object.id]);
+        return;
+      }
+      if (hit?.kind === "line" && isLineLocked(hit.line)) {
+        onSelectedIdsChange([hit.line.id]);
         return;
       }
       if (hit !== null) {
-        const alreadySelected = selectedIdsRef.current.includes(hit.id);
-        const movingIds = alreadySelected ? selectedIdsRef.current : [hit.id];
+        const hitId = hit.kind === "object" ? hit.object.id : hit.line.id;
+        const alreadySelected = selectedIdsRef.current.includes(hitId);
+        const movingIds = alreadySelected ? selectedIdsRef.current : [hitId];
         if (!alreadySelected) {
-          onSelectedLineIdsChange([hit.id]);
+          onSelectedIdsChange([hitId]);
         }
-        const origins = drawingRef.current.lines.filter(
+        const lineOrigins = drawingRef.current.lines.filter(
           (line) => movingIds.includes(line.id) && !isLineLocked(line),
         );
-        const anchor = origins.find((line) => line.id === hit.id) ?? origins[0];
-        if (anchor !== undefined) {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          shapeDragRef.current = {
-            pointerId: event.pointerId,
-            origins,
-            anchor,
-            grabX: point.x,
-            grabY: point.y,
-          };
+        const objectOrigins = drawingRef.current.objects.filter(
+          (object) => movingIds.includes(object.id) && !isObjectLocked(object),
+        );
+        if (hit.kind === "line") {
+          const anchorLine =
+            lineOrigins.find((line) => line.id === hit.line.id) ??
+            lineOrigins[0] ??
+            null;
+          if (anchorLine !== null) {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            shapeDragRef.current = {
+              pointerId: event.pointerId,
+              lineOrigins,
+              objectOrigins,
+              anchorKind: "line",
+              anchorLine,
+              anchorObject: null,
+              grabX: point.x,
+              grabY: point.y,
+            };
+          }
+        } else {
+          const anchorObject =
+            objectOrigins.find((object) => object.id === hit.object.id) ??
+            objectOrigins[0] ??
+            null;
+          if (anchorObject !== null) {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            shapeDragRef.current = {
+              pointerId: event.pointerId,
+              lineOrigins,
+              objectOrigins,
+              anchorKind: "object",
+              anchorLine: null,
+              anchorObject,
+              grabX: point.x,
+              grabY: point.y,
+            };
+          }
         }
         return;
       }
@@ -484,7 +762,7 @@ export function PlanCanvas({
         setMarquee({ x1: point.x, y1: point.y, x2: point.x, y2: point.y });
         return;
       }
-      onSelectedLineIdsChange([]);
+      onSelectedIdsChange([]);
       return;
     }
 
@@ -536,14 +814,11 @@ export function PlanCanvas({
       if (point === null) {
         return;
       }
-      const hit = findLineAtPoint(
-        point.x,
-        point.y,
-        drawingRef.current.lines,
-        snapRadiusMm(viewRef.current.scale, 10),
-      );
-      if (hit !== null) {
-        removeLine(hit.id);
+      const hit = findHitAtPoint(point.x, point.y);
+      if (hit?.kind === "object") {
+        removeObject(hit.object.id);
+      } else if (hit?.kind === "line") {
+        removeLine(hit.line.id);
       }
     }
   }
@@ -573,7 +848,7 @@ export function PlanCanvas({
         x2: point.x,
         y2: point.y,
       });
-      onSelectedLineIdsChange(
+      onSelectedIdsChange(
         selectionInRect(
           marqueeDrag.x1,
           marqueeDrag.y1,
@@ -591,34 +866,43 @@ export function PlanCanvas({
       if (point === null) {
         return;
       }
-      const movingIds = new Set(shapeDrag.origins.map((line) => line.id));
-      const stationary = drawingRef.current.lines.filter(
-        (line) => !movingIds.has(line.id),
+      const movingLineIds = new Set(
+        shapeDrag.lineOrigins.map((line) => line.id),
       );
-      const rawX = shapeDrag.anchor.x1 + (point.x - shapeDrag.grabX);
-      const rawY = shapeDrag.anchor.y1 + (point.y - shapeDrag.grabY);
+      const stationaryLines = drawingRef.current.lines.filter(
+        (line) => !movingLineIds.has(line.id),
+      );
+      let anchorX = 0;
+      let anchorY = 0;
+      let joinShapes = false;
+      if (shapeDrag.anchorKind === "line" && shapeDrag.anchorLine !== null) {
+        anchorX = shapeDrag.anchorLine.x1;
+        anchorY = shapeDrag.anchorLine.y1;
+        joinShapes = event.ctrlKey;
+      } else if (
+        shapeDrag.anchorKind === "object" &&
+        shapeDrag.anchorObject !== null
+      ) {
+        anchorX = shapeDrag.anchorObject.x;
+        anchorY = shapeDrag.anchorObject.y;
+        joinShapes =
+          event.ctrlKey && !isOpeningKind(shapeDrag.anchorObject.kind);
+      }
+      const rawX = anchorX + (point.x - shapeDrag.grabX);
+      const rawY = anchorY + (point.y - shapeDrag.grabY);
       const snapped = snapWorldPoint(rawX, rawY, {
         gridMm: drawingRef.current.gridMm,
         scale: viewRef.current.scale,
-        endpoints: collectLineEndpoints(stationary),
-        joinShapes: event.ctrlKey,
-        joinLines: stationary,
+        endpoints: collectLineEndpoints(stationaryLines),
+        joinShapes,
+        joinLines: stationaryLines,
       });
-      const dx = snapped.x - shapeDrag.anchor.x1;
-      const dy = snapped.y - shapeDrag.anchor.y1;
+      const dx = snapped.x - anchorX;
+      const dy = snapped.y - anchorY;
       if (dx !== 0 || dy !== 0) {
         setIsMovingShape(true);
       }
-      const originById = new Map(
-        shapeDrag.origins.map((line) => [line.id, line]),
-      );
-      onDrawingChange({
-        ...drawingRef.current,
-        lines: drawingRef.current.lines.map((line) => {
-          const origin = originById.get(line.id);
-          return origin === undefined ? line : translateShape(origin, dx, dy);
-        }),
-      });
+      applyShapeDragDelta(dx, dy, shapeDrag);
       return;
     }
 
@@ -671,6 +955,7 @@ export function PlanCanvas({
     const linePointer = linePointerRef.current;
     const anchor = lineAnchorRef.current;
     if (
+      placeKindRef.current === null &&
       drawKind(activeToolRef.current) !== null &&
       linePointer !== null &&
       linePointer.pointerId === event.pointerId &&
@@ -701,6 +986,13 @@ export function PlanCanvas({
       };
       setPreviewLine(previewFrom(anchor.x, anchor.y, end.x, end.y));
     }
+
+    if (placeKindRef.current !== null) {
+      const point = worldPoint(event.clientX, event.clientY);
+      if (point !== null) {
+        setPlaceCursor(point);
+      }
+    }
   }
 
   function handlePointerUp(event: React.PointerEvent<SVGSVGElement>) {
@@ -719,7 +1011,7 @@ export function PlanCanvas({
         (Math.abs(point.x - marqueeDrag.x1) < 1 &&
           Math.abs(point.y - marqueeDrag.y1) < 1);
       if (tiny) {
-        onSelectedLineIdsChange(marqueeDrag.baseIds);
+        onSelectedIdsChange(marqueeDrag.baseIds);
       }
       marqueeRef.current = null;
       setMarquee(null);
@@ -772,26 +1064,51 @@ export function PlanCanvas({
     handlePointerUp(event);
   }
 
-  const showHandles = activeTool === "select";
   const gridMm = drawing.gridMm || DEFAULT_GRID_MM;
 
   const selectedLines = drawing.lines.filter((line) =>
-    selectedLineIds.includes(line.id),
+    selectedIds.includes(line.id),
   );
+  const selectedObjects = drawing.objects.filter((object) =>
+    selectedIds.includes(object.id),
+  );
+  const singleUnlockedLine =
+    selectedLines.length === 1 && selectedObjects.length === 0
+      ? selectedLines[0] ?? null
+      : null;
+  const showHandles =
+    activeTool === "select" &&
+    placeKind === null &&
+    singleUnlockedLine !== null &&
+    !isLineLocked(singleUnlockedLine);
   const selectedLocked =
-    selectedLines.length > 0 && selectedLines.every(isLineLocked);
+    selectedIds.length > 0 &&
+    selectedLines.every((line) => isLineLocked(line)) &&
+    selectedObjects.every((object) => isObjectLocked(object));
+  const showRotateHint = selectedObjects.some(
+    (object) => catalogItem(object.kind).canRotate,
+  );
+  const showFlipHint = selectedObjects.some(
+    (object) => catalogItem(object.kind).canFlip,
+  );
+  const previewObject =
+    placeKind !== null && placeCursor !== null
+      ? catalogPreviewAt(placeCursor.x, placeCursor.y, placeKind)
+      : null;
 
   const cursorClass = isMovingShape
     ? "cursor-grabbing"
-    : activeTool === "pan"
-      ? "cursor-grab active:cursor-grabbing"
-      : drawKind(activeTool) !== null
-        ? "cursor-crosshair"
-        : activeTool === "delete"
-          ? "cursor-pointer"
-          : activeTool === "select"
-            ? "cursor-default"
-            : "cursor-default";
+    : placeKind !== null
+      ? "cursor-crosshair"
+      : activeTool === "pan"
+        ? "cursor-grab active:cursor-grabbing"
+        : drawKind(activeTool) !== null
+          ? "cursor-crosshair"
+          : activeTool === "delete"
+            ? "cursor-pointer"
+            : activeTool === "select"
+              ? "cursor-default"
+              : "cursor-default";
 
   return (
     <div
@@ -828,10 +1145,15 @@ export function PlanCanvas({
           <PlanGrid width={size.width} height={size.height} view={view} />
           <PlanLinesLayer
             lines={drawing.lines}
-            selectedLineIds={selectedLineIds}
+            selectedLineIds={selectedIds}
             previewLine={previewLine}
             showHandles={showHandles}
             planScale={view.scale}
+          />
+          <PlanObjectsLayer
+            objects={drawing.objects}
+            selectedIds={selectedIds}
+            previewObject={previewObject}
           />
           {marquee !== null ? (
             <rect
@@ -848,7 +1170,14 @@ export function PlanCanvas({
       </svg>
       <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap items-end justify-between gap-2">
         <div className="rounded-md border bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow-sm">
-          {drawKind(activeTool) !== null ? (
+          {placeKind !== null ? (
+            <span>
+              Click to place · Esc cancels
+              {catalogItem(placeKind).placement === "wall"
+                ? " · Move near a wall to snap"
+                : ""}
+            </span>
+          ) : drawKind(activeTool) !== null ? (
             <span>
               {rightAngle
                 ? activeTool === "ellipse"
@@ -862,11 +1191,14 @@ export function PlanCanvas({
                 ? ` · thickness ${wallThicknessMm} mm`
                 : ""}
             </span>
-          ) : activeTool === "select" && selectedLines.length > 0 ? (
+          ) : activeTool === "select" &&
+            (selectedLines.length > 0 || selectedObjects.length > 0) ? (
             <span>
               {selectedLocked
                 ? "Locked · unlock to move or resize"
                 : "Shift-click adds or removes · Shift-drag selects several · Drag to move"}
+              {showRotateHint ? " · R rotates furniture and stairs" : ""}
+              {showFlipHint ? " · F flips openings" : ""}
             </span>
           ) : activeTool === "select" ? (
             <span>Shift-click or Shift-drag to select several shapes</span>

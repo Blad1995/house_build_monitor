@@ -10,12 +10,19 @@ import { Input } from "@/components/ui/input";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HOUSE } from "@/content/house";
 import {
+  catalogItem,
+  flipObjectFacing,
+  flipObjectHand,
+  rotateObjectBy,
+} from "@/lib/plan-catalog";
+import {
   createEmptyDrawing,
   DEFAULT_PLAN_VIEW,
   DEFAULT_WALL_THICKNESS_MM,
   ellipseSizeMm,
   ensureDrawingForFloor,
   isLineLocked,
+  isObjectLocked,
   lineLengthMm,
   rectangleSizeMm,
   setEllipseSize,
@@ -23,8 +30,12 @@ import {
   setRectangleSize,
   shapeKind,
   zoomAtPoint,
+  type PlanCatalogKind,
   type PlanDrawingDocument,
+  type PlanFacing,
+  type PlanHand,
   type PlanLine,
+  type PlanObject,
   type PlanViewState,
 } from "@/lib/plan-drawing";
 
@@ -48,6 +59,12 @@ export function PlansPage() {
   const defaultFloorId = HOUSE.floors[0]?.id ?? "ground";
   const [floorId, setFloorId] = React.useState(defaultFloorId);
   const [activeTool, setActiveTool] = React.useState<PlanToolId>("pan");
+  const [placeKind, setPlaceKind] = React.useState<PlanCatalogKind | null>(
+    null,
+  );
+  const [previewRotationDeg, setPreviewRotationDeg] = React.useState(0);
+  const [previewFacing, setPreviewFacing] = React.useState<PlanFacing>(1);
+  const [previewHand, setPreviewHand] = React.useState<PlanHand>("left");
   const [viewsByFloor, setViewsByFloor] =
     React.useState<Record<string, PlanViewState>>(initialViewsByFloor);
   const [drawingsByFloor, setDrawingsByFloor] = React.useState(
@@ -63,15 +80,37 @@ export function PlansPage() {
 
   const view = viewsByFloor[floorId] ?? DEFAULT_PLAN_VIEW;
   const drawing = ensureDrawingForFloor(floorId, drawingsByFloor[floorId]);
-  const selectedLineIds = selectedByFloor[floorId] ?? [];
+  const selectedIds = React.useMemo(
+    () => selectedByFloor[floorId] ?? [],
+    [selectedByFloor, floorId],
+  );
   const selectedLines = drawing.lines.filter((line) =>
-    selectedLineIds.includes(line.id),
+    selectedIds.includes(line.id),
+  );
+  const selectedObjects = drawing.objects.filter((object) =>
+    selectedIds.includes(object.id),
   );
   const selectedLine =
-    selectedLines.length === 1 ? selectedLines[0] ?? null : null;
+    selectedLines.length === 1 && selectedObjects.length === 0
+      ? selectedLines[0] ?? null
+      : null;
+  const selectedObject =
+    selectedObjects.length === 1 && selectedLines.length === 0
+      ? selectedObjects[0] ?? null
+      : null;
+  const mixedSelection =
+    selectedIds.length > 1 ||
+    (selectedLines.length > 0 && selectedObjects.length > 0);
   const selectedLocked =
-    selectedLines.length > 0 &&
-    selectedLines.every((line) => isLineLocked(line));
+    selectedIds.length > 0 &&
+    selectedLines.every((line) => isLineLocked(line)) &&
+    selectedObjects.every((object) => isObjectLocked(object));
+  const canRotateSelection = selectedObjects.some(
+    (object) => !isObjectLocked(object) && catalogItem(object.kind).canRotate,
+  );
+  const canFlipSelection = selectedObjects.some(
+    (object) => !isObjectLocked(object) && catalogItem(object.kind).canFlip,
+  );
 
   function setViewForFloor(next: PlanViewState) {
     setViewsByFloor((current) => ({
@@ -87,11 +126,16 @@ export function PlansPage() {
     }));
   }
 
-  function setSelectedForFloor(lineIds: string[]) {
+  function setSelectedForFloor(ids: string[]) {
     setSelectedByFloor((current) => ({
       ...current,
-      [floorId]: lineIds,
+      [floorId]: ids,
     }));
+  }
+
+  function onActiveToolChange(tool: PlanToolId) {
+    setPlaceKind(null);
+    setActiveTool(tool);
   }
 
   React.useEffect(() => {
@@ -102,11 +146,11 @@ export function PlansPage() {
   }, [selectedLine]);
 
   const toggleSelectedLock = React.useCallback(() => {
-    if (selectedLineIds.length === 0) {
+    if (selectedIds.length === 0) {
       return;
     }
-    const lockAll = !selectedLines.every((line) => isLineLocked(line));
-    const selectedIds = new Set(selectedLineIds);
+    const lockAll = !selectedLocked;
+    const selectedIdSet = new Set(selectedIds);
     setDrawingsByFloor((drawings) => {
       const current = ensureDrawingForFloor(floorId, drawings[floorId]);
       return {
@@ -114,30 +158,161 @@ export function PlansPage() {
         [floorId]: {
           ...current,
           lines: current.lines.map((line) =>
-            selectedIds.has(line.id) ? { ...line, locked: lockAll } : line,
+            selectedIdSet.has(line.id) ? { ...line, locked: lockAll } : line,
+          ),
+          objects: current.objects.map((object) =>
+            selectedIdSet.has(object.id)
+              ? { ...object, locked: lockAll }
+              : object,
           ),
         },
       };
     });
-  }, [floorId, selectedLineIds, selectedLines]);
+  }, [floorId, selectedIds, selectedLocked]);
 
-  const deleteSelectedLine = React.useCallback(() => {
-    if (selectedLineIds.length === 0) {
+  const deleteSelected = React.useCallback(() => {
+    if (selectedIds.length === 0) {
       return;
     }
-    const selectedIds = new Set(selectedLineIds);
+    const selectedIdSet = new Set(selectedIds);
     setDrawingsByFloor((drawings) => {
       const current = ensureDrawingForFloor(floorId, drawings[floorId]);
       return {
         ...drawings,
         [floorId]: {
           ...current,
-          lines: current.lines.filter((line) => !selectedIds.has(line.id)),
+          lines: current.lines.filter((line) => !selectedIdSet.has(line.id)),
+          objects: current.objects.filter(
+            (object) => !selectedIdSet.has(object.id),
+          ),
         },
       };
     });
     setSelectedByFloor((current) => ({ ...current, [floorId]: [] }));
-  }, [floorId, selectedLineIds]);
+  }, [floorId, selectedIds]);
+
+  const rotateSelectedObjects = React.useCallback(() => {
+    if (!canRotateSelection) {
+      return;
+    }
+    const selectedIdSet = new Set(selectedIds);
+    let previewRotation: number | null = null;
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      const objects = current.objects.map((object) => {
+        if (!selectedIdSet.has(object.id) || isObjectLocked(object)) {
+          return object;
+        }
+        const next = rotateObjectBy(object, 90);
+        if (next.rotationDeg !== object.rotationDeg) {
+          previewRotation = next.rotationDeg;
+        }
+        return next;
+      });
+      return {
+        ...drawings,
+        [floorId]: { ...current, objects },
+      };
+    });
+    if (previewRotation !== null) {
+      setPreviewRotationDeg(previewRotation);
+    }
+  }, [canRotateSelection, floorId, selectedIds]);
+
+  const flipSelectedFacing = React.useCallback(() => {
+    if (!canFlipSelection) {
+      return;
+    }
+    const selectedIdSet = new Set(selectedIds);
+    let previewFacingNext: PlanFacing | null = null;
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      const objects = current.objects.map((object) => {
+        if (!selectedIdSet.has(object.id) || isObjectLocked(object)) {
+          return object;
+        }
+        const next = flipObjectFacing(object);
+        if (next.facing !== object.facing) {
+          previewFacingNext = next.facing;
+        }
+        return next;
+      });
+      return {
+        ...drawings,
+        [floorId]: { ...current, objects },
+      };
+    });
+    if (previewFacingNext !== null) {
+      setPreviewFacing(previewFacingNext);
+    }
+  }, [canFlipSelection, floorId, selectedIds]);
+
+  const flipSelectedHand = React.useCallback(() => {
+    if (!canFlipSelection) {
+      return;
+    }
+    const selectedIdSet = new Set(selectedIds);
+    let previewHandNext: PlanHand | null = null;
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      const objects = current.objects.map((object) => {
+        if (!selectedIdSet.has(object.id) || isObjectLocked(object)) {
+          return object;
+        }
+        const next = flipObjectHand(object);
+        if (next.hand !== object.hand) {
+          previewHandNext = next.hand;
+        }
+        return next;
+      });
+      return {
+        ...drawings,
+        [floorId]: { ...current, objects },
+      };
+    });
+    if (previewHandNext !== null) {
+      setPreviewHand(previewHandNext);
+    }
+  }, [canFlipSelection, floorId, selectedIds]);
+
+  const cycleSelectedOpeningPose = React.useCallback(() => {
+    if (!canFlipSelection) {
+      return;
+    }
+    const selectedIdSet = new Set(selectedIds);
+    let previewFacingNext: PlanFacing | null = null;
+    let previewHandNext: PlanHand | null = null;
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      const objects = current.objects.map((object) => {
+        if (
+          !selectedIdSet.has(object.id) ||
+          isObjectLocked(object) ||
+          !catalogItem(object.kind).canFlip
+        ) {
+          return object;
+        }
+        const nextPose = nextOpeningPose(object.facing, object.hand);
+        previewFacingNext = nextPose.facing;
+        previewHandNext = nextPose.hand;
+        return {
+          ...object,
+          facing: nextPose.facing,
+          hand: nextPose.hand,
+        };
+      });
+      return {
+        ...drawings,
+        [floorId]: { ...current, objects },
+      };
+    });
+    if (previewFacingNext !== null) {
+      setPreviewFacing(previewFacingNext);
+    }
+    if (previewHandNext !== null) {
+      setPreviewHand(previewHandNext);
+    }
+  }, [canFlipSelection, floorId, selectedIds]);
 
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -155,43 +330,70 @@ export function PlansPage() {
       }
 
       const key = event.key.toLowerCase();
+      if (key === "escape" && placeKind !== null) {
+        event.preventDefault();
+        setPlaceKind(null);
+        setActiveTool("select");
+        return;
+      }
       if (key === "w") {
         event.preventDefault();
+        setPlaceKind(null);
         setActiveTool("wall");
         return;
       }
       if (key === "s") {
         event.preventDefault();
+        setPlaceKind(null);
         setActiveTool("select");
         return;
       }
       if (key === "p") {
         event.preventDefault();
+        setPlaceKind(null);
         setActiveTool("pan");
+        return;
+      }
+      if (key === "r" && canRotateSelection) {
+        event.preventDefault();
+        rotateSelectedObjects();
+        return;
+      }
+      if (key === "f" && canFlipSelection) {
+        event.preventDefault();
+        cycleSelectedOpeningPose();
         return;
       }
 
       if (event.key !== "Delete" && event.key !== "Backspace") {
         return;
       }
-      if (selectedLineIds.length === 0) {
+      if (selectedIds.length === 0) {
         return;
       }
       event.preventDefault();
-      deleteSelectedLine();
+      deleteSelected();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [deleteSelectedLine, selectedLineIds.length]);
+  }, [
+    canFlipSelection,
+    canRotateSelection,
+    cycleSelectedOpeningPose,
+    deleteSelected,
+    placeKind,
+    rotateSelectedObjects,
+    selectedIds.length,
+  ]);
 
   function onWallThicknessChange(thicknessMm: number) {
     setWallThicknessMm(thicknessMm);
-    if (selectedLineIds.length === 0) {
+    if (selectedIds.length === 0) {
       return;
     }
-    const selectedIds = new Set(selectedLineIds);
+    const selectedIdSet = new Set(selectedIds);
     setDrawingsByFloor((drawings) => {
       const current = ensureDrawingForFloor(floorId, drawings[floorId]);
       return {
@@ -199,7 +401,7 @@ export function PlansPage() {
         [floorId]: {
           ...current,
           lines: current.lines.map((line) =>
-            selectedIds.has(line.id) &&
+            selectedIdSet.has(line.id) &&
             !isLineLocked(line) &&
             shapeKind(line) === "wall"
               ? { ...line, thicknessMm }
@@ -252,6 +454,7 @@ export function PlansPage() {
       lines: [...drawing.lines, wall],
     });
     setSelectedForFloor([wall.id]);
+    setPlaceKind(null);
     setActiveTool("select");
   }
 
@@ -284,22 +487,31 @@ export function PlansPage() {
             </CardTitle>
             <PlanToolbar
               activeTool={activeTool}
-              onActiveToolChange={setActiveTool}
+              onActiveToolChange={onActiveToolChange}
               floorId={floorId}
               onFloorChange={setFloorId}
               onZoomIn={() => zoomFromToolbar(1.2)}
               onZoomOut={() => zoomFromToolbar(1 / 1.2)}
               onResetView={resetView}
-              hasSelection={selectedLineIds.length > 0}
+              hasSelection={selectedIds.length > 0}
               selectedLocked={selectedLocked}
               onToggleLock={toggleSelectedLock}
               rightAngle={rightAngle}
               onRightAngleChange={setRightAngle}
               wallThicknessMm={wallThicknessMm}
               onWallThicknessChange={onWallThicknessChange}
+              placeKind={placeKind}
+              onPlaceKindChange={setPlaceKind}
+              canRotateSelection={canRotateSelection}
+              canFlipSelection={canFlipSelection}
+              onRotateSelection={rotateSelectedObjects}
+              onFlipFacing={flipSelectedFacing}
+              onFlipHand={flipSelectedHand}
             />
             <PlanSizeFields
-              selected={selectedLine}
+              selectedLine={selectedLine}
+              selectedObject={selectedObject}
+              mixedSelection={mixedSelection}
               locked={selectedLocked}
               onReplaceSelected={replaceSelected}
               onAddWall={addWallByLength}
@@ -310,10 +522,14 @@ export function PlansPage() {
               view={view}
               onViewChange={setViewForFloor}
               activeTool={activeTool}
+              placeKind={placeKind}
+              previewRotationDeg={previewRotationDeg}
+              previewFacing={previewFacing}
+              previewHand={previewHand}
               drawing={drawing}
-              selectedLineIds={selectedLineIds}
+              selectedIds={selectedIds}
               onDrawingChange={setDrawingForFloor}
-              onSelectedLineIdsChange={setSelectedForFloor}
+              onSelectedIdsChange={setSelectedForFloor}
               rightAngle={rightAngle}
               wallThicknessMm={wallThicknessMm}
             />
@@ -324,6 +540,22 @@ export function PlansPage() {
   );
 }
 
+function nextOpeningPose(
+  facing: PlanFacing,
+  hand: PlanHand,
+): { facing: PlanFacing; hand: PlanHand } {
+  if (facing === 1 && hand === "left") {
+    return { facing: 1, hand: "right" };
+  }
+  if (facing === 1 && hand === "right") {
+    return { facing: -1, hand: "left" };
+  }
+  if (facing === -1 && hand === "left") {
+    return { facing: -1, hand: "right" };
+  }
+  return { facing: 1, hand: "left" };
+}
+
 function commitNumber(raw: string, apply: (value: number) => void) {
   const value = Number(raw);
   if (Number.isFinite(value) && value > 0) {
@@ -332,26 +564,30 @@ function commitNumber(raw: string, apply: (value: number) => void) {
 }
 
 function PlanSizeFields({
-  selected,
+  selectedLine,
+  selectedObject,
+  mixedSelection,
   locked,
   onReplaceSelected,
   onAddWall,
 }: {
-  selected: PlanLine | null;
+  selectedLine: PlanLine | null;
+  selectedObject: PlanObject | null;
+  mixedSelection: boolean;
   locked: boolean;
   onReplaceSelected: (line: PlanLine) => void;
   onAddWall: (lengthMm: number) => void;
 }) {
-  const kind = selected === null ? null : shapeKind(selected);
+  const kind = selectedLine === null ? null : shapeKind(selectedLine);
   const lengthMm =
-    selected !== null && (kind === "wall" || kind === "line")
-      ? Math.round(lineLengthMm(selected))
+    selectedLine !== null && (kind === "wall" || kind === "line")
+      ? Math.round(lineLengthMm(selectedLine))
       : null;
   const box =
-    selected !== null && kind === "rectangle"
-      ? rectangleSizeMm(selected)
-      : selected !== null && kind === "ellipse"
-        ? ellipseSizeMm(selected)
+    selectedLine !== null && kind === "rectangle"
+      ? rectangleSizeMm(selectedLine)
+      : selectedLine !== null && kind === "ellipse"
+        ? ellipseSizeMm(selectedLine)
         : null;
 
   const [lengthDraft, setLengthDraft] = React.useState("1000");
@@ -366,14 +602,46 @@ function PlanSizeFields({
       setWidthDraft(String(Math.round(box.widthMm)));
       setHeightDraft(String(Math.round(box.heightMm)));
     }
-  }, [selected?.id, lengthMm, box?.widthMm, box?.heightMm]);
+  }, [selectedLine?.id, lengthMm, box?.widthMm, box?.heightMm]);
+
+  if (mixedSelection) {
+    return null;
+  }
+
+  if (selectedObject !== null) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">Size</span>
+        <Input
+          type="number"
+          min={1}
+          aria-label="Width in millimetres"
+          className="h-7 w-24"
+          disabled
+          value={String(Math.round(selectedObject.widthMm))}
+          readOnly
+        />
+        <span className="text-xs text-muted-foreground">×</span>
+        <Input
+          type="number"
+          min={1}
+          aria-label="Depth in millimetres"
+          className="h-7 w-24"
+          disabled
+          value={String(Math.round(selectedObject.depthMm))}
+          readOnly
+        />
+        <span className="text-xs text-muted-foreground">mm</span>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs text-muted-foreground">
         {kind === "rectangle" || kind === "ellipse" ? "Size" : "Length"}
       </span>
-      {box !== null && selected !== null ? (
+      {box !== null && selectedLine !== null ? (
         <>
           <Input
             type="number"
@@ -391,8 +659,8 @@ function PlanSizeFields({
                 }
                 onReplaceSelected(
                   kind === "ellipse"
-                    ? setEllipseSize(selected, widthMm, heightMm)
-                    : setRectangleSize(selected, widthMm, heightMm),
+                    ? setEllipseSize(selectedLine, widthMm, heightMm)
+                    : setRectangleSize(selectedLine, widthMm, heightMm),
                 );
               })
             }
@@ -414,8 +682,8 @@ function PlanSizeFields({
                 }
                 onReplaceSelected(
                   kind === "ellipse"
-                    ? setEllipseSize(selected, widthMm, heightMm)
-                    : setRectangleSize(selected, widthMm, heightMm),
+                    ? setEllipseSize(selectedLine, widthMm, heightMm)
+                    : setRectangleSize(selectedLine, widthMm, heightMm),
                 );
               })
             }
@@ -429,15 +697,15 @@ function PlanSizeFields({
             min={1}
             aria-label="Length in millimetres"
             className="h-7 w-24"
-            disabled={locked && selected !== null && lengthMm !== null}
+            disabled={locked && selectedLine !== null && lengthMm !== null}
             value={lengthDraft}
             onChange={(event) => setLengthDraft(event.target.value)}
             onBlur={() => {
-              if (selected === null || lengthMm === null) {
+              if (selectedLine === null || lengthMm === null) {
                 return;
               }
               commitNumber(lengthDraft, (nextLength) => {
-                onReplaceSelected(setLineLength(selected, nextLength));
+                onReplaceSelected(setLineLength(selectedLine, nextLength));
               });
             }}
             onKeyDown={(event) => {
