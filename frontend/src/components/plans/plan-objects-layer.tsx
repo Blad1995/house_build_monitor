@@ -295,6 +295,50 @@ function symbolDoorOpening(ctx: SymbolContext): React.ReactNode {
   );
 }
 
+function symbolPocketDoor(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const props = commonProps(ctx, locked);
+  const pocketW = object.widthMm * 0.28;
+  const slabH = Math.max(object.depthMm * 0.28, 36);
+  const slabW = object.widthMm * 0.62;
+  const pocketX = object.hand === "left" ? -halfW : halfW - pocketW;
+  const slabY = -slabH / 2;
+  const slabX =
+    object.hand === "left"
+      ? -halfW + pocketW * 0.45
+      : halfW - pocketW * 0.45 - slabW;
+  return (
+    <>
+      {openingFrame(ctx)}
+      <rect
+        x={pocketX}
+        y={-halfD}
+        width={pocketW}
+        height={object.depthMm}
+        className={props.className}
+        fill="currentColor"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <rect
+        x={slabX}
+        y={slabY}
+        width={slabW}
+        height={slabH}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
 function slidingPanels(object: PlanObject): { fixed: string; sliding: string } {
   const halfW = object.widthMm / 2;
   const halfD = object.depthMm / 2;
@@ -429,7 +473,7 @@ const CATALOG_SYMBOLS: Record<
   table: symbolTable,
   "stairs-u": symbolStairsU,
   "door-opening": symbolDoorOpening,
-  "door-sliding": (ctx) => symbolSlidingOpening(ctx, "door"),
+  "door-sliding": symbolPocketDoor,
   "window-opening": symbolWindowOpening,
   "window-sliding": (ctx) => symbolSlidingOpening(ctx, "window"),
 };
