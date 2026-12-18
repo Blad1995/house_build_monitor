@@ -1,0 +1,482 @@
+"use client";
+
+import * as React from "react";
+
+import {
+  isObjectLocked,
+  type PlanCatalogKind,
+  type PlanObject,
+} from "@/lib/plan-drawing";
+import { cn } from "cn";
+
+const SCREEN_STROKE_PX = 2;
+
+type SymbolContext = {
+  object: PlanObject;
+  selected: boolean;
+  dashed?: boolean;
+};
+
+function strokeClasses(
+  { selected, dashed }: Pick<SymbolContext, "selected" | "dashed">,
+  locked: boolean,
+): string {
+  if (dashed) {
+    return "fill-primary/15 stroke-primary/70";
+  }
+  if (selected) {
+    return locked
+      ? "fill-muted-foreground/25 stroke-muted-foreground"
+      : "fill-primary/35 stroke-primary";
+  }
+  return locked
+    ? "fill-muted-foreground/15 stroke-muted-foreground/80"
+    : "fill-foreground/20 stroke-foreground/80";
+}
+
+function lineStrokeClasses(
+  ctx: Pick<SymbolContext, "selected" | "dashed">,
+  locked: boolean,
+): string {
+  if (ctx.dashed) {
+    return "stroke-primary/70";
+  }
+  if (ctx.selected) {
+    return locked ? "stroke-muted-foreground" : "stroke-primary";
+  }
+  return locked ? "stroke-muted-foreground/80" : "stroke-foreground/85";
+}
+
+function objectTransform(object: PlanObject): string {
+  return `translate(${object.x} ${object.y}) rotate(${object.rotationDeg})`;
+}
+
+function commonProps(ctx: SymbolContext, locked: boolean) {
+  return {
+    className: strokeClasses(ctx, locked),
+    strokeWidth: SCREEN_STROKE_PX,
+    strokeDasharray: ctx.dashed ? "6 4" : undefined,
+    vectorEffect: "non-scaling-stroke" as const,
+  };
+}
+
+function symbolChair(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const seatInset = Math.min(40, object.depthMm * 0.12);
+  const backH = Math.min(80, object.depthMm * 0.16);
+  const props = commonProps(ctx, locked);
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD + seatInset}
+        width={object.widthMm}
+        height={object.depthMm - seatInset}
+        {...props}
+      />
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={backH}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+function symbolTable(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const inset = Math.min(120, Math.min(object.widthMm, object.depthMm) * 0.08);
+  const props = commonProps(ctx, locked);
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        {...props}
+      />
+      <rect
+        x={-halfW + inset}
+        y={-halfD + inset}
+        width={object.widthMm - inset * 2}
+        height={object.depthMm - inset * 2}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+function symbolStairsU(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const flightW = object.widthMm / 2;
+  const treadGap = Math.max(180, object.depthMm / 14);
+  const props = commonProps(ctx, locked);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const treads: React.ReactNode[] = [];
+
+  const leftLeft = -halfW;
+  const leftRight = -halfW + flightW;
+  const rightLeft = halfW - flightW;
+  const rightRight = halfW;
+  const landingY = -halfD;
+  const openY = halfD;
+
+  for (let y = landingY + treadGap; y < openY - treadGap * 0.5; y += treadGap) {
+    treads.push(
+      <line
+        key={`l-${y}`}
+        x1={leftLeft}
+        y1={y}
+        x2={leftRight}
+        y2={y}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />,
+    );
+    treads.push(
+      <line
+        key={`r-${y}`}
+        x1={rightLeft}
+        y1={y}
+        x2={rightRight}
+        y2={y}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />,
+    );
+  }
+
+  const arrowX = 0;
+  const arrowTipY = landingY + treadGap * 1.2;
+  const arrowBaseY = arrowTipY + treadGap * 1.4;
+
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        {...props}
+      />
+      <rect
+        x={leftLeft}
+        y={landingY}
+        width={flightW}
+        height={object.depthMm}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <rect
+        x={rightLeft}
+        y={landingY}
+        width={flightW}
+        height={object.depthMm}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={leftLeft}
+        y1={landingY}
+        x2={rightRight}
+        y2={landingY}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 1.25}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      {treads}
+      <path
+        d={`M ${arrowX} ${arrowBaseY} L ${arrowX} ${arrowTipY} M ${
+          arrowX - treadGap * 0.25
+        } ${arrowTipY + treadGap * 0.35} L ${arrowX} ${arrowTipY} L ${
+          arrowX + treadGap * 0.25
+        } ${arrowTipY + treadGap * 0.35}`}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+function openingFrame(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const props = commonProps(ctx, locked);
+  return (
+    <rect
+      x={-halfW}
+      y={-halfD}
+      width={object.widthMm}
+      height={object.depthMm}
+      {...props}
+    />
+  );
+}
+
+function doorSwingPaths(object: PlanObject): {
+  hingeX: number;
+  leaf: string;
+  arc: string;
+} {
+  const halfW = object.widthMm / 2;
+  const span = object.widthMm;
+  const hingeX = object.hand === "left" ? -halfW : halfW;
+  const sign = object.hand === "left" ? 1 : -1;
+
+  const closedEndX = hingeX + sign * span;
+  const openEndY = object.facing === 1 ? span : -span;
+  return {
+    hingeX,
+    leaf: `M ${hingeX} 0 L ${hingeX} ${openEndY}`,
+    arc: `M ${closedEndX} 0 A ${span} ${span} 0 0 ${
+      object.facing === 1 ? (sign === 1 ? 1 : 0) : sign === 1 ? 0 : 1
+    } ${hingeX} ${openEndY}`,
+  };
+}
+
+function symbolDoorOpening(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const { leaf, arc } = doorSwingPaths(object);
+  return (
+    <>
+      {openingFrame(ctx)}
+      <path
+        d={leaf}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        d={arc}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+function slidingPanels(object: PlanObject): { fixed: string; sliding: string } {
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const panelW = object.widthMm * 0.52;
+  const inset = object.depthMm * 0.12;
+  const yFixed =
+    object.facing === 1
+      ? -halfD + inset
+      : halfD - inset - object.depthMm * 0.35;
+  const ySlide =
+    object.facing === 1
+      ? halfD - inset - object.depthMm * 0.35
+      : -halfD + inset;
+  const slideOffset = object.widthMm * 0.22 * (object.hand === "left" ? 1 : -1);
+  const x0 = -halfW;
+  const fixed = `${x0} ${yFixed} ${panelW} ${object.depthMm * 0.35}`;
+  const slideX =
+    object.hand === "left"
+      ? x0 + slideOffset
+      : x0 + object.widthMm - panelW - slideOffset;
+  const sliding = `${slideX} ${ySlide} ${panelW} ${object.depthMm * 0.35}`;
+  return { fixed, sliding };
+}
+
+function symbolSlidingOpening(
+  ctx: SymbolContext,
+  kind: "door" | "window",
+): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const panels = slidingPanels(object);
+  const props = commonProps(ctx, locked);
+  const [fx, fy, fw, fh] = panels.fixed.split(" ").map(Number);
+  const [sx, sy, sw, sh] = panels.sliding.split(" ").map(Number);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const depthScale = kind === "window" ? 0.55 : 1;
+  return (
+    <>
+      {openingFrame(ctx)}
+      <rect
+        x={fx}
+        y={fy}
+        width={fw}
+        height={fh * depthScale}
+        className={props.className}
+        fill="currentColor"
+        fillOpacity={0.08}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <rect
+        x={sx}
+        y={sy}
+        width={sw}
+        height={sh * depthScale}
+        className={props.className}
+        fill="currentColor"
+        fillOpacity={0.14}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={sx + sw * 0.15}
+        y1={sy + (sh * depthScale) / 2}
+        x2={sx + sw * 0.85}
+        y2={sy + (sh * depthScale) / 2}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+function windowSwingTick(object: PlanObject): string {
+  const halfW = object.widthMm / 2;
+  const tick = Math.min(halfW * 0.35, 180);
+  const hingeX = object.hand === "left" ? -halfW : halfW;
+  const sign = object.hand === "left" ? 1 : -1;
+  const y = object.facing === 1 ? tick * 0.35 : -tick * 0.35;
+  const endX = hingeX + sign * tick;
+  return `M ${hingeX} 0 L ${endX} ${y}`;
+}
+
+function symbolWindowOpening(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const props = commonProps(ctx, locked);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const frameInset = Math.max(20, object.depthMm * 0.2);
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        {...props}
+      />
+      <rect
+        x={-halfW + frameInset}
+        y={-halfD + frameInset * 0.5}
+        width={object.widthMm - frameInset * 2}
+        height={object.depthMm - frameInset}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX * 0.85}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        d={windowSwingTick(object)}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+const CATALOG_SYMBOLS: Record<
+  PlanCatalogKind,
+  (ctx: SymbolContext) => React.ReactNode
+> = {
+  chair: symbolChair,
+  table: symbolTable,
+  "stairs-u": symbolStairsU,
+  "door-opening": symbolDoorOpening,
+  "door-sliding": (ctx) => symbolSlidingOpening(ctx, "door"),
+  "window-opening": symbolWindowOpening,
+  "window-sliding": (ctx) => symbolSlidingOpening(ctx, "window"),
+};
+
+function PlanObjectGraphic({
+  object,
+  selected,
+  dashed,
+}: {
+  object: PlanObject;
+  selected: boolean;
+  dashed?: boolean;
+}) {
+  const render = CATALOG_SYMBOLS[object.kind];
+  return (
+    <g transform={objectTransform(object)} data-object-id={object.id}>
+      {render({ object, selected, dashed })}
+    </g>
+  );
+}
+
+type PlanObjectsLayerProps = {
+  objects: readonly PlanObject[];
+  selectedIds: readonly string[];
+  previewObject: PlanObject | null;
+};
+
+export function PlanObjectsLayer({
+  objects,
+  selectedIds,
+  previewObject,
+}: PlanObjectsLayerProps) {
+  const selectedSet = new Set(selectedIds);
+  return (
+    <g data-slot="plan-objects">
+      {objects.map((object) => (
+        <PlanObjectGraphic
+          key={object.id}
+          object={object}
+          selected={selectedSet.has(object.id)}
+        />
+      ))}
+      {previewObject !== null ? (
+        <g aria-hidden="true">
+          <PlanObjectGraphic object={previewObject} selected={false} dashed />
+        </g>
+      ) : null}
+    </g>
+  );
+}

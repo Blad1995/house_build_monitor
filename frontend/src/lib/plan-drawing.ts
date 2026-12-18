@@ -39,11 +39,38 @@ export function isLineLocked(line: Pick<PlanLine, "locked">): boolean {
   return line.locked === true;
 }
 
+export type PlanCatalogKind =
+  | "chair"
+  | "table"
+  | "stairs-u"
+  | "door-opening"
+  | "door-sliding"
+  | "window-opening"
+  | "window-sliding";
+
+export type PlanHand = "left" | "right";
+export type PlanFacing = 1 | -1;
+export type PlanPlacement = "free" | "wall";
+
+export type PlanObject = {
+  id: string;
+  kind: PlanCatalogKind;
+  x: number;
+  y: number;
+  widthMm: number;
+  depthMm: number;
+  rotationDeg: number;
+  facing: PlanFacing;
+  hand: PlanHand;
+  locked?: boolean;
+};
+
 export type PlanDrawingDocument = {
   floorId: string;
   unit: typeof PLAN_UNIT;
   gridMm: number;
   lines: PlanLine[];
+  objects: PlanObject[];
 };
 
 export type PlanViewState = {
@@ -67,6 +94,7 @@ export function createEmptyDrawing(
     unit: PLAN_UNIT,
     gridMm,
     lines: [],
+    objects: [],
   };
 }
 
@@ -75,9 +103,34 @@ export function ensureDrawingForFloor(
   existing: PlanDrawingDocument | undefined,
 ): PlanDrawingDocument {
   if (existing !== undefined && existing.floorId === floorId) {
-    return existing;
+    return { ...existing, objects: existing.objects ?? [] };
   }
   return createEmptyDrawing(floorId);
+}
+
+export function isObjectLocked(object: Pick<PlanObject, "locked">): boolean {
+  return object.locked === true;
+}
+
+/**
+ * Keep rotation in SVG clockwise degrees within `[0, 360)`.
+ */
+export function normalizeRotationDeg(rotationDeg: number): number {
+  const normalized = rotationDeg % 360;
+  return normalized < 0 ? normalized + 360 : normalized;
+}
+
+/** Move a catalog object by a world-space delta without changing its size or rotation. */
+export function translateObject(
+  object: PlanObject,
+  dx: number,
+  dy: number,
+): PlanObject {
+  return {
+    ...object,
+    x: object.x + dx,
+    y: object.y + dy,
+  };
 }
 
 export function lineLengthMm(
@@ -267,7 +320,7 @@ export function wallPointsAttribute(
     .join(" ");
 }
 
-function closestPointOnSegment(
+export function closestPointOnSegment(
   px: number,
   py: number,
   x1: number,

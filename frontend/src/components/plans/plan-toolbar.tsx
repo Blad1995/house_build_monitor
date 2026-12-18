@@ -2,13 +2,16 @@
 
 import * as React from "react";
 import {
+  ChevronDownIcon,
   CircleIcon,
+  FlipHorizontal2Icon,
   HandIcon,
   LockIcon,
   MinusIcon,
   MousePointer2Icon,
   PlusIcon,
   RectangleHorizontalIcon,
+  RotateCwIcon,
   SquareIcon,
   Trash2Icon,
   UnlockIcon,
@@ -16,6 +19,15 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
@@ -26,7 +38,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { HOUSE } from "@/content/house";
-import { WALL_THICKNESS_OPTIONS_MM } from "@/lib/plan-drawing";
+import { catalogItem, type PlanCatalogItem } from "@/lib/plan-catalog";
+import {
+  WALL_THICKNESS_OPTIONS_MM,
+  type PlanCatalogKind,
+} from "@/lib/plan-drawing";
 
 export type PlanToolId =
   | "pan"
@@ -52,7 +68,41 @@ type PlanToolbarProps = {
   onRightAngleChange?: (enabled: boolean) => void;
   wallThicknessMm: number;
   onWallThicknessChange: (thicknessMm: number) => void;
+  placeKind?: PlanCatalogKind | null;
+  onPlaceKindChange?: (kind: PlanCatalogKind) => void;
+  onRotateSelection?: () => void;
+  onFlipFacing?: () => void;
+  onFlipHand?: () => void;
+  canRotateSelection?: boolean;
+  canFlipSelection?: boolean;
 };
+
+const CATALOG_MENU_CATEGORIES: {
+  category: PlanCatalogItem["category"];
+  label: string;
+  kindOrder: readonly PlanCatalogKind[];
+}[] = [
+  {
+    category: "furniture",
+    label: "Furniture",
+    kindOrder: ["table", "chair"],
+  },
+  {
+    category: "openings",
+    label: "Openings",
+    kindOrder: [
+      "door-opening",
+      "door-sliding",
+      "window-opening",
+      "window-sliding",
+    ],
+  },
+  {
+    category: "stairs",
+    label: "Stairs",
+    kindOrder: ["stairs-u"],
+  },
+];
 
 export function PlanToolbar({
   activeTool,
@@ -69,7 +119,18 @@ export function PlanToolbar({
   onRightAngleChange,
   wallThicknessMm,
   onWallThicknessChange,
+  placeKind = null,
+  onPlaceKindChange,
+  onRotateSelection,
+  onFlipFacing,
+  onFlipHand,
+  canRotateSelection = false,
+  canFlipSelection = false,
 }: PlanToolbarProps) {
+  const homeItemsLabel =
+    placeKind !== null && placeKind !== undefined
+      ? catalogItem(placeKind).label
+      : "Home items";
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <div className="flex flex-wrap items-center gap-2">
@@ -117,6 +178,113 @@ export function PlanToolbar({
             Delete
           </ToggleGroupItem>
         </ToggleGroup>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-w-32 max-w-48 justify-between gap-2"
+              >
+                <span className="truncate">{homeItemsLabel}</span>
+                <ChevronDownIcon data-icon="inline-end" className="shrink-0" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent className="w-52" align="start">
+            {CATALOG_MENU_CATEGORIES.map((group) => (
+              <DropdownMenuSub key={group.category}>
+                <DropdownMenuSubTrigger openOnHover={false}>
+                  {group.label}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {group.kindOrder.map((kind) => {
+                    const item = catalogItem(kind);
+                    return (
+                      <DropdownMenuItem
+                        key={kind}
+                        onClick={() => {
+                          onPlaceKindChange?.(kind);
+                        }}
+                      >
+                        {item.label}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canRotateSelection}
+                onClick={() => {
+                  onRotateSelection?.();
+                }}
+                aria-label="Rotate selection 90 degrees"
+              />
+            }
+          >
+            <RotateCwIcon />
+            Rotate
+          </TooltipTrigger>
+          <TooltipContent>
+            Rotate furniture and stairs in 90° steps
+          </TooltipContent>
+        </Tooltip>
+
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canFlipSelection}
+                onClick={() => {
+                  onFlipFacing?.();
+                }}
+                aria-label="Flip opening to other side of wall"
+              />
+            }
+          >
+            <FlipHorizontal2Icon />
+            Flip side
+          </TooltipTrigger>
+          <TooltipContent>
+            Flip which side of the wall the opening uses
+          </TooltipContent>
+        </Tooltip>
+
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canFlipSelection}
+                onClick={() => {
+                  onFlipHand?.();
+                }}
+                aria-label="Flip opening hand"
+              />
+            }
+          >
+            <FlipHorizontal2Icon className="scale-x-[-1]" />
+            Flip hand
+          </TooltipTrigger>
+          <TooltipContent>Flip hinge or slide hand for openings</TooltipContent>
+        </Tooltip>
 
         <Tooltip>
           <TooltipTrigger
