@@ -68,7 +68,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
   },
   {
     kind: "door-sliding",
-    label: "Sliding door",
+    label: "Pocket door",
     category: "openings",
     placement: "wall",
     defaultWidthMm: 1800,
