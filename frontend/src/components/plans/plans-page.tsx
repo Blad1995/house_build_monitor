@@ -14,16 +14,19 @@ import {
   flipObjectFacing,
   flipObjectHand,
   rotateObjectBy,
+  setObjectSize,
 } from "@/lib/plan-catalog";
 import {
   createEmptyDrawing,
   DEFAULT_PLAN_VIEW,
   DEFAULT_WALL_THICKNESS_MM,
+  MIN_OBJECT_SIZE_MM,
   ellipseSizeMm,
   ensureDrawingForFloor,
   isLineLocked,
   isObjectLocked,
   lineLengthMm,
+  normalizeRotationDeg,
   rectangleSizeMm,
   setEllipseSize,
   setLineLength,
@@ -105,12 +108,43 @@ export function PlansPage() {
     selectedIds.length > 0 &&
     selectedLines.every((line) => isLineLocked(line)) &&
     selectedObjects.every((object) => isObjectLocked(object));
-  const canRotateSelection = selectedObjects.some(
-    (object) => !isObjectLocked(object) && catalogItem(object.kind).canRotate,
-  );
-  const canFlipSelection = selectedObjects.some(
-    (object) => !isObjectLocked(object) && catalogItem(object.kind).canFlip,
-  );
+  const placeCatalog = placeKind !== null ? catalogItem(placeKind) : null;
+  const canRotateSelection =
+    (placeCatalog !== null && placeCatalog.canRotate) ||
+    selectedObjects.some(
+      (object) => !isObjectLocked(object) && catalogItem(object.kind).canRotate,
+    );
+  const canFlipSelection =
+    (placeCatalog !== null && placeCatalog.flipMode === "opening") ||
+    selectedObjects.some(
+      (object) =>
+        !isObjectLocked(object) &&
+        catalogItem(object.kind).flipMode === "opening",
+    );
+  const canFlipHandSelection =
+    (placeCatalog !== null &&
+      (placeCatalog.flipMode === "opening" ||
+        placeCatalog.flipMode === "mirror")) ||
+    selectedObjects.some((object) => {
+      if (isObjectLocked(object)) {
+        return false;
+      }
+      const flipMode = catalogItem(object.kind).flipMode;
+      return flipMode === "opening" || flipMode === "mirror";
+    });
+  const canMirrorSelection =
+    (placeCatalog !== null && placeCatalog.flipMode === "mirror") ||
+    selectedObjects.some(
+      (object) =>
+        !isObjectLocked(object) &&
+        catalogItem(object.kind).flipMode === "mirror",
+    );
+  const canFlipPlaceOrSelectionKey =
+    (placeCatalog !== null &&
+      (placeCatalog.flipMode === "opening" ||
+        placeCatalog.flipMode === "mirror")) ||
+    canFlipSelection ||
+    canMirrorSelection;
 
   function setViewForFloor(next: PlanViewState) {
     setViewsByFloor((current) => ({
@@ -192,6 +226,15 @@ export function PlansPage() {
   }, [floorId, selectedIds]);
 
   const rotateSelectedObjects = React.useCallback(() => {
+    if (placeKind !== null) {
+      if (!catalogItem(placeKind).canRotate) {
+        return;
+      }
+      setPreviewRotationDeg((rotationDeg) =>
+        normalizeRotationDeg(rotationDeg + 90),
+      );
+      return;
+    }
     if (!canRotateSelection) {
       return;
     }
@@ -217,9 +260,16 @@ export function PlansPage() {
     if (previewRotation !== null) {
       setPreviewRotationDeg(previewRotation);
     }
-  }, [canRotateSelection, floorId, selectedIds]);
+  }, [canRotateSelection, floorId, placeKind, selectedIds]);
 
   const flipSelectedFacing = React.useCallback(() => {
+    if (placeKind !== null) {
+      if (catalogItem(placeKind).flipMode !== "opening") {
+        return;
+      }
+      setPreviewFacing((facing) => (facing === 1 ? -1 : 1));
+      return;
+    }
     if (!canFlipSelection) {
       return;
     }
@@ -245,10 +295,18 @@ export function PlansPage() {
     if (previewFacingNext !== null) {
       setPreviewFacing(previewFacingNext);
     }
-  }, [canFlipSelection, floorId, selectedIds]);
+  }, [canFlipSelection, floorId, placeKind, selectedIds]);
 
   const flipSelectedHand = React.useCallback(() => {
-    if (!canFlipSelection) {
+    if (placeKind !== null) {
+      const flipMode = catalogItem(placeKind).flipMode;
+      if (flipMode !== "opening" && flipMode !== "mirror") {
+        return;
+      }
+      setPreviewHand((hand) => (hand === "left" ? "right" : "left"));
+      return;
+    }
+    if (!canFlipHandSelection) {
       return;
     }
     const selectedIdSet = new Set(selectedIds);
@@ -273,7 +331,13 @@ export function PlansPage() {
     if (previewHandNext !== null) {
       setPreviewHand(previewHandNext);
     }
-  }, [canFlipSelection, floorId, selectedIds]);
+  }, [canFlipHandSelection, floorId, placeKind, selectedIds]);
+
+  const cyclePlaceOpeningPreview = React.useCallback(() => {
+    const nextPose = nextOpeningPose(previewFacing, previewHand);
+    setPreviewFacing(nextPose.facing);
+    setPreviewHand(nextPose.hand);
+  }, [previewFacing, previewHand]);
 
   const cycleSelectedOpeningPose = React.useCallback(() => {
     if (!canFlipSelection) {
@@ -288,7 +352,7 @@ export function PlansPage() {
         if (
           !selectedIdSet.has(object.id) ||
           isObjectLocked(object) ||
-          !catalogItem(object.kind).canFlip
+          catalogItem(object.kind).flipMode !== "opening"
         ) {
           return object;
         }
@@ -313,6 +377,38 @@ export function PlansPage() {
       setPreviewHand(previewHandNext);
     }
   }, [canFlipSelection, floorId, selectedIds]);
+
+  const flipMirrorSelected = React.useCallback(() => {
+    if (!canMirrorSelection) {
+      return;
+    }
+    const selectedIdSet = new Set(selectedIds);
+    let previewHandNext: PlanHand | null = null;
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      const objects = current.objects.map((object) => {
+        if (
+          !selectedIdSet.has(object.id) ||
+          isObjectLocked(object) ||
+          catalogItem(object.kind).flipMode !== "mirror"
+        ) {
+          return object;
+        }
+        const next = flipObjectHand(object);
+        if (next.hand !== object.hand) {
+          previewHandNext = next.hand;
+        }
+        return next;
+      });
+      return {
+        ...drawings,
+        [floorId]: { ...current, objects },
+      };
+    });
+    if (previewHandNext !== null) {
+      setPreviewHand(previewHandNext);
+    }
+  }, [canMirrorSelection, floorId, selectedIds]);
 
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -359,9 +455,19 @@ export function PlansPage() {
         rotateSelectedObjects();
         return;
       }
-      if (key === "f" && canFlipSelection) {
+      if (key === "f" && canFlipPlaceOrSelectionKey) {
         event.preventDefault();
-        cycleSelectedOpeningPose();
+        if (placeKind !== null) {
+          const flipMode = catalogItem(placeKind).flipMode;
+          if (flipMode === "opening") {
+            cyclePlaceOpeningPreview();
+          } else if (flipMode === "mirror") {
+            setPreviewHand((hand) => (hand === "left" ? "right" : "left"));
+          }
+        } else {
+          cycleSelectedOpeningPose();
+          flipMirrorSelected();
+        }
         return;
       }
 
@@ -379,10 +485,12 @@ export function PlansPage() {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [
-    canFlipSelection,
+    canFlipPlaceOrSelectionKey,
     canRotateSelection,
+    cyclePlaceOpeningPreview,
     cycleSelectedOpeningPose,
     deleteSelected,
+    flipMirrorSelected,
     placeKind,
     rotateSelectedObjects,
     selectedIds.length,
@@ -424,6 +532,24 @@ export function PlansPage() {
           ...current,
           lines: current.lines.map((line) =>
             line.id === next.id ? next : line,
+          ),
+        },
+      };
+    });
+  }
+
+  function replaceSelectedObject(next: PlanObject) {
+    if (isObjectLocked(next) || selectedLocked) {
+      return;
+    }
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      return {
+        ...drawings,
+        [floorId]: {
+          ...current,
+          objects: current.objects.map((object) =>
+            object.id === next.id ? next : object,
           ),
         },
       };
@@ -504,6 +630,7 @@ export function PlansPage() {
               onPlaceKindChange={setPlaceKind}
               canRotateSelection={canRotateSelection}
               canFlipSelection={canFlipSelection}
+              canFlipHandSelection={canFlipHandSelection}
               onRotateSelection={rotateSelectedObjects}
               onFlipFacing={flipSelectedFacing}
               onFlipHand={flipSelectedHand}
@@ -513,7 +640,9 @@ export function PlansPage() {
               selectedObject={selectedObject}
               mixedSelection={mixedSelection}
               locked={selectedLocked}
+              gridMm={drawing.gridMm}
               onReplaceSelected={replaceSelected}
+              onReplaceSelectedObject={replaceSelectedObject}
               onAddWall={addWallByLength}
             />
           </CardHeader>
@@ -530,6 +659,7 @@ export function PlansPage() {
               selectedIds={selectedIds}
               onDrawingChange={setDrawingForFloor}
               onSelectedIdsChange={setSelectedForFloor}
+              onPreviewRotationDegChange={setPreviewRotationDeg}
               rightAngle={rightAngle}
               wallThicknessMm={wallThicknessMm}
             />
@@ -563,19 +693,30 @@ function commitNumber(raw: string, apply: (value: number) => void) {
   }
 }
 
+function commitObjectSizeMm(raw: string, apply: (value: number) => void) {
+  const value = Number(raw);
+  if (Number.isFinite(value) && value >= MIN_OBJECT_SIZE_MM) {
+    apply(value);
+  }
+}
+
 function PlanSizeFields({
   selectedLine,
   selectedObject,
   mixedSelection,
   locked,
+  gridMm,
   onReplaceSelected,
+  onReplaceSelectedObject,
   onAddWall,
 }: {
   selectedLine: PlanLine | null;
   selectedObject: PlanObject | null;
   mixedSelection: boolean;
   locked: boolean;
+  gridMm: number;
   onReplaceSelected: (line: PlanLine) => void;
+  onReplaceSelectedObject: (object: PlanObject) => void;
   onAddWall: (lengthMm: number) => void;
 }) {
   const kind = selectedLine === null ? null : shapeKind(selectedLine);
@@ -593,6 +734,11 @@ function PlanSizeFields({
   const [lengthDraft, setLengthDraft] = React.useState("1000");
   const [widthDraft, setWidthDraft] = React.useState("");
   const [heightDraft, setHeightDraft] = React.useState("");
+  const [objectWidthDraft, setObjectWidthDraft] = React.useState("");
+  const [objectDepthDraft, setObjectDepthDraft] = React.useState("");
+
+  const objectCanResizeDepth =
+    selectedObject !== null && catalogItem(selectedObject.kind).canResizeDepth;
 
   React.useEffect(() => {
     if (lengthMm !== null) {
@@ -604,32 +750,78 @@ function PlanSizeFields({
     }
   }, [selectedLine?.id, lengthMm, box?.widthMm, box?.heightMm]);
 
+  React.useEffect(() => {
+    if (selectedObject !== null) {
+      setObjectWidthDraft(String(Math.round(selectedObject.widthMm)));
+      setObjectDepthDraft(String(Math.round(selectedObject.depthMm)));
+    }
+  }, [selectedObject]);
+
   if (mixedSelection) {
     return null;
   }
 
   if (selectedObject !== null) {
+    const commitWidth = () => {
+      commitObjectSizeMm(objectWidthDraft, (widthMm) => {
+        const depthMm = objectCanResizeDepth
+          ? Number(objectDepthDraft)
+          : selectedObject.depthMm;
+        if (
+          objectCanResizeDepth &&
+          (!Number.isFinite(depthMm) || depthMm < MIN_OBJECT_SIZE_MM)
+        ) {
+          return;
+        }
+        onReplaceSelectedObject(
+          setObjectSize(selectedObject, widthMm, depthMm, gridMm),
+        );
+      });
+    };
+    const commitDepth = () => {
+      commitObjectSizeMm(objectDepthDraft, (depthMm) => {
+        const widthMm = Number(objectWidthDraft);
+        if (!Number.isFinite(widthMm) || widthMm < MIN_OBJECT_SIZE_MM) {
+          return;
+        }
+        onReplaceSelectedObject(
+          setObjectSize(selectedObject, widthMm, depthMm, gridMm),
+        );
+      });
+    };
     return (
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">Size</span>
         <Input
           type="number"
-          min={1}
+          min={MIN_OBJECT_SIZE_MM}
           aria-label="Width in millimetres"
           className="h-7 w-24"
-          disabled
-          value={String(Math.round(selectedObject.widthMm))}
-          readOnly
+          disabled={locked}
+          value={objectWidthDraft}
+          onChange={(event) => setObjectWidthDraft(event.target.value)}
+          onBlur={commitWidth}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.currentTarget.blur();
+            }
+          }}
         />
         <span className="text-xs text-muted-foreground">×</span>
         <Input
           type="number"
-          min={1}
+          min={MIN_OBJECT_SIZE_MM}
           aria-label="Depth in millimetres"
           className="h-7 w-24"
-          disabled
-          value={String(Math.round(selectedObject.depthMm))}
-          readOnly
+          disabled={locked || !objectCanResizeDepth}
+          value={objectDepthDraft}
+          onChange={(event) => setObjectDepthDraft(event.target.value)}
+          onBlur={commitDepth}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.currentTarget.blur();
+            }
+          }}
         />
         <span className="text-xs text-muted-foreground">mm</span>
       </div>

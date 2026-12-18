@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { catalogItem, type PlanObjectResizeHandle } from "@/lib/plan-catalog";
 import {
   isObjectLocked,
   type PlanCatalogKind,
@@ -10,6 +11,8 @@ import {
 import { cn } from "cn";
 
 const SCREEN_STROKE_PX = 2;
+const HANDLE_RADIUS_PX = 6;
+const ROTATE_HANDLE_OFFSET_PX = 14;
 
 type SymbolContext = {
   object: PlanObject;
@@ -170,9 +173,22 @@ function symbolStairsU(ctx: SymbolContext): React.ReactNode {
     );
   }
 
-  const arrowX = 0;
-  const arrowTipY = landingY + treadGap * 1.2;
-  const arrowBaseY = arrowTipY + treadGap * 1.4;
+  const leftFlightCx = leftLeft + flightW / 2;
+  const rightFlightCx = rightLeft + flightW / 2;
+  const upTipY = landingY + treadGap * 1.2;
+  const upBaseY = upTipY + treadGap * 1.4;
+  const downTipY = openY - treadGap * 1.2;
+  const downBaseY = downTipY - treadGap * 1.4;
+  const arrowWing = treadGap * 0.25;
+  const arrowHead = treadGap * 0.35;
+  const mirrorTransform = object.hand === "right" ? "scale(-1 1)" : undefined;
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const lineStroke = {
+    className: lineClass,
+    strokeWidth: SCREEN_STROKE_PX,
+    strokeDasharray: dash,
+    vectorEffect: "non-scaling-stroke" as const,
+  };
 
   return (
     <>
@@ -183,50 +199,57 @@ function symbolStairsU(ctx: SymbolContext): React.ReactNode {
         height={object.depthMm}
         {...props}
       />
-      <rect
-        x={leftLeft}
-        y={landingY}
-        width={flightW}
-        height={object.depthMm}
-        className={props.className}
-        fill="none"
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
-      />
-      <rect
-        x={rightLeft}
-        y={landingY}
-        width={flightW}
-        height={object.depthMm}
-        className={props.className}
-        fill="none"
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
-      />
-      <line
-        x1={leftLeft}
-        y1={landingY}
-        x2={rightRight}
-        y2={landingY}
-        className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.25}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
-      />
-      {treads}
-      <path
-        d={`M ${arrowX} ${arrowBaseY} L ${arrowX} ${arrowTipY} M ${
-          arrowX - treadGap * 0.25
-        } ${arrowTipY + treadGap * 0.35} L ${arrowX} ${arrowTipY} L ${
-          arrowX + treadGap * 0.25
-        } ${arrowTipY + treadGap * 0.35}`}
-        className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
-      />
+      <g transform={mirrorTransform}>
+        <rect
+          x={leftLeft}
+          y={landingY}
+          width={flightW}
+          height={object.depthMm}
+          className={props.className}
+          fill="none"
+          strokeWidth={SCREEN_STROKE_PX}
+          strokeDasharray={dash}
+          vectorEffect="non-scaling-stroke"
+        />
+        <rect
+          x={rightLeft}
+          y={landingY}
+          width={flightW}
+          height={object.depthMm}
+          className={props.className}
+          fill="none"
+          strokeWidth={SCREEN_STROKE_PX}
+          strokeDasharray={dash}
+          vectorEffect="non-scaling-stroke"
+        />
+        <line
+          x1={leftLeft}
+          y1={landingY}
+          x2={rightRight}
+          y2={landingY}
+          className={lineClass}
+          strokeWidth={SCREEN_STROKE_PX * 1.25}
+          strokeDasharray={dash}
+          vectorEffect="non-scaling-stroke"
+        />
+        {treads}
+        <path
+          d={`M ${leftFlightCx} ${upBaseY} L ${leftFlightCx} ${upTipY} M ${
+            leftFlightCx - arrowWing
+          } ${upTipY + arrowHead} L ${leftFlightCx} ${upTipY} L ${
+            leftFlightCx + arrowWing
+          } ${upTipY + arrowHead}`}
+          {...lineStroke}
+        />
+        <path
+          d={`M ${rightFlightCx} ${downBaseY} L ${rightFlightCx} ${downTipY} M ${
+            rightFlightCx - arrowWing
+          } ${downTipY - arrowHead} L ${rightFlightCx} ${downTipY} L ${
+            rightFlightCx + arrowWing
+          } ${downTipY - arrowHead}`}
+          {...lineStroke}
+        />
+      </g>
     </>
   );
 }
@@ -478,6 +501,118 @@ const CATALOG_SYMBOLS: Record<
   "window-sliding": (ctx) => symbolSlidingOpening(ctx, "window"),
 };
 
+const CORNER_HANDLES: PlanObjectResizeHandle[] = ["nw", "ne", "sw", "se"];
+
+function resizeHandleLocalPosition(
+  handle: PlanObjectResizeHandle,
+  halfW: number,
+  halfD: number,
+): { x: number; y: number } {
+  switch (handle) {
+    case "nw":
+      return { x: -halfW, y: -halfD };
+    case "ne":
+      return { x: halfW, y: -halfD };
+    case "sw":
+      return { x: -halfW, y: halfD };
+    case "se":
+      return { x: halfW, y: halfD };
+    case "n":
+      return { x: 0, y: -halfD };
+    case "s":
+      return { x: 0, y: halfD };
+    case "e":
+      return { x: halfW, y: 0 };
+    case "w":
+      return { x: -halfW, y: 0 };
+  }
+}
+
+function ObjectResizeHandleCircle({
+  object,
+  handle,
+  planScale,
+}: {
+  object: PlanObject;
+  handle: PlanObjectResizeHandle;
+  planScale: number;
+}) {
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const { x, y } = resizeHandleLocalPosition(handle, halfW, halfD);
+  const inv = planScale > 0 ? 1 / planScale : 1;
+  return (
+    <g transform={objectTransform(object)}>
+      <g transform={`translate(${x} ${y})`}>
+        <g transform={`scale(${inv})`}>
+          <circle
+            cx={0}
+            cy={0}
+            r={HANDLE_RADIUS_PX}
+            className="fill-primary stroke-background"
+            strokeWidth={SCREEN_STROKE_PX}
+            data-object-id={object.id}
+            data-resize-handle={handle}
+            style={{ cursor: "nwse-resize" }}
+          />
+        </g>
+      </g>
+    </g>
+  );
+}
+
+function ObjectResizeHandles({
+  object,
+  planScale,
+}: {
+  object: PlanObject;
+  planScale: number;
+}) {
+  return (
+    <>
+      {CORNER_HANDLES.map((handle) => (
+        <ObjectResizeHandleCircle
+          key={handle}
+          object={object}
+          handle={handle}
+          planScale={planScale}
+        />
+      ))}
+    </>
+  );
+}
+
+function ObjectRotateHandle({
+  object,
+  planScale,
+}: {
+  object: PlanObject;
+  planScale: number;
+}) {
+  const halfD = object.depthMm / 2;
+  const inv = planScale > 0 ? 1 / planScale : 1;
+  return (
+    <g transform={objectTransform(object)}>
+      <g transform={`translate(0 ${-halfD})`}>
+        <g transform={`scale(${inv})`}>
+          <g transform={`translate(0 ${-ROTATE_HANDLE_OFFSET_PX})`}>
+            <circle
+              cx={0}
+              cy={0}
+              r={HANDLE_RADIUS_PX}
+              className="fill-primary stroke-background"
+              strokeWidth={SCREEN_STROKE_PX}
+              data-object-id={object.id}
+              data-rotate-handle=""
+              style={{ cursor: "grab" }}
+            />
+          </g>
+        </g>
+      </g>
+    </g>
+  );
+}
+
 function PlanObjectGraphic({
   object,
   selected,
@@ -499,12 +634,18 @@ type PlanObjectsLayerProps = {
   objects: readonly PlanObject[];
   selectedIds: readonly string[];
   previewObject: PlanObject | null;
+  rotateHandleObject: PlanObject | null;
+  resizeHandleObject: PlanObject | null;
+  planScale: number;
 };
 
 export function PlanObjectsLayer({
   objects,
   selectedIds,
   previewObject,
+  rotateHandleObject,
+  resizeHandleObject,
+  planScale,
 }: PlanObjectsLayerProps) {
   const selectedSet = new Set(selectedIds);
   return (
@@ -520,6 +661,17 @@ export function PlanObjectsLayer({
         <g aria-hidden="true">
           <PlanObjectGraphic object={previewObject} selected={false} dashed />
         </g>
+      ) : null}
+      {resizeHandleObject !== null &&
+      catalogItem(resizeHandleObject.kind).canResize ? (
+        <ObjectResizeHandles
+          object={resizeHandleObject}
+          planScale={planScale}
+        />
+      ) : null}
+      {rotateHandleObject !== null &&
+      catalogItem(rotateHandleObject.kind).rotationMode === "free" ? (
+        <ObjectRotateHandle object={rotateHandleObject} planScale={planScale} />
       ) : null}
     </g>
   );
