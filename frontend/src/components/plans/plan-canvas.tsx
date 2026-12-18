@@ -11,8 +11,13 @@ import {
   createPlanObject,
   findObjectAtPoint,
   findObjectIdsInRect,
+  FREE_ROTATION_HANDLE_SNAP_DEG,
   isOpeningKind,
+  resizeObjectFromHandle,
+  rotationDegFromCenterToPoint,
+  setObjectRotation,
   snapOpeningToWall,
+  type PlanObjectResizeHandle,
 } from "@/lib/plan-catalog";
 import {
   DEFAULT_GRID_MM,
@@ -69,6 +74,7 @@ type PlanCanvasProps = {
   selectedIds: readonly string[];
   onDrawingChange: (drawing: PlanDrawingDocument) => void;
   onSelectedIdsChange: (ids: string[]) => void;
+  onPreviewRotationDegChange: (rotationDeg: number) => void;
   rightAngle: boolean;
   wallThicknessMm: number;
   className?: string;
@@ -98,6 +104,17 @@ type MarqueeDrag = {
   baseIds: string[];
 };
 
+type ObjectRotateDrag = {
+  pointerId: number;
+  objectId: string;
+};
+
+type ObjectResizeDrag = {
+  pointerId: number;
+  objectId: string;
+  handle: PlanObjectResizeHandle;
+};
+
 export function PlanCanvas({
   view,
   onViewChange,
@@ -110,6 +127,7 @@ export function PlanCanvas({
   selectedIds,
   onDrawingChange,
   onSelectedIdsChange,
+  onPreviewRotationDegChange,
   rightAngle,
   wallThicknessMm,
   className,
@@ -134,6 +152,8 @@ export function PlanCanvas({
   } | null>(null);
 
   const endpointDragRef = React.useRef<EndpointDrag | null>(null);
+  const objectRotateDragRef = React.useRef<ObjectRotateDrag | null>(null);
+  const objectResizeDragRef = React.useRef<ObjectResizeDrag | null>(null);
   const shapeDragRef = React.useRef<ShapeDrag | null>(null);
   const marqueeRef = React.useRef<MarqueeDrag | null>(null);
   const [marquee, setMarquee] = React.useState<{
@@ -634,6 +654,133 @@ export function PlanCanvas({
     return { lineId, endpoint };
   }
 
+  function parseRotateHandleTarget(target: EventTarget | null): string | null {
+    if (!(target instanceof Element)) {
+      return null;
+    }
+    const circle = target.closest("circle[data-object-id][data-rotate-handle]");
+    if (circle === null) {
+      return null;
+    }
+    return circle.getAttribute("data-object-id");
+  }
+
+  function parseResizeHandleTarget(
+    target: EventTarget | null,
+  ): { objectId: string; handle: PlanObjectResizeHandle } | null {
+    if (!(target instanceof Element)) {
+      return null;
+    }
+    const circle = target.closest("circle[data-object-id][data-resize-handle]");
+    if (circle === null) {
+      return null;
+    }
+    const objectId = circle.getAttribute("data-object-id");
+    const handle = circle.getAttribute("data-resize-handle");
+    if (objectId === null || handle === null || !isResizeHandleName(handle)) {
+      return null;
+    }
+    return { objectId, handle };
+  }
+
+  function isResizeHandleName(value: string): value is PlanObjectResizeHandle {
+    return (
+      value === "nw" ||
+      value === "ne" ||
+      value === "sw" ||
+      value === "se" ||
+      value === "n" ||
+      value === "s" ||
+      value === "e" ||
+      value === "w"
+    );
+  }
+
+  function applyObjectRotationAtPointer(
+    objectId: string,
+    clientX: number,
+    clientY: number,
+    shiftKey: boolean,
+  ) {
+    const point = worldPoint(clientX, clientY);
+    if (point === null) {
+      return;
+    }
+    const current = drawingRef.current;
+    const object = current.objects.find((entry) => entry.id === objectId);
+    if (object === undefined || isObjectLocked(object)) {
+      return;
+    }
+    const rotationDeg = rotationDegFromCenterToPoint(
+      object.x,
+      object.y,
+      point.x,
+      point.y,
+      shiftKey ? { snapDeg: FREE_ROTATION_HANDLE_SNAP_DEG } : undefined,
+    );
+    const next = setObjectRotation(object, rotationDeg);
+    if (next.rotationDeg === object.rotationDeg) {
+      return;
+    }
+    onDrawingChange({
+      ...current,
+      objects: current.objects.map((entry) =>
+        entry.id === objectId ? next : entry,
+      ),
+    });
+    onPreviewRotationDegChange(next.rotationDeg);
+  }
+
+  function applyObjectResizeAtPointer(
+    objectId: string,
+    handle: PlanObjectResizeHandle,
+    clientX: number,
+    clientY: number,
+    shiftKey: boolean,
+  ) {
+    const point = worldPoint(clientX, clientY);
+    if (point === null) {
+      return;
+    }
+    const current = drawingRef.current;
+    const object = current.objects.find((entry) => entry.id === objectId);
+    if (object === undefined || isObjectLocked(object)) {
+      return;
+    }
+    if (!catalogItem(object.kind).canResize) {
+      return;
+    }
+    let next = resizeObjectFromHandle({
+      object,
+      handle,
+      worldX: point.x,
+      worldY: point.y,
+      gridMm: current.gridMm,
+      keepAspect: shiftKey,
+    });
+    if (isOpeningKind(object.kind)) {
+      next = {
+        ...next,
+        rotationDeg: object.rotationDeg,
+        depthMm: object.depthMm,
+      };
+    }
+    if (
+      next.x === object.x &&
+      next.y === object.y &&
+      next.widthMm === object.widthMm &&
+      next.depthMm === object.depthMm
+    ) {
+      return;
+    }
+    onDrawingChange({
+      ...current,
+      objects: current.objects.map((entry) =>
+        entry.id === objectId ? next : entry,
+      ),
+    });
+  }
+
   function handlePointerDown(event: React.PointerEvent<SVGSVGElement>) {
     if (event.button !== 0) {
       return;
@@ -664,6 +811,62 @@ export function PlanCanvas({
     }
 
     if (tool === "select") {
+      const rotateObjectId = parseRotateHandleTarget(event.target);
+      if (rotateObjectId !== null) {
+        const targetObject = drawingRef.current.objects.find(
+          (object) => object.id === rotateObjectId,
+        );
+        onSelectedIdsChange([rotateObjectId]);
+        if (
+          targetObject === undefined ||
+          isObjectLocked(targetObject) ||
+          catalogItem(targetObject.kind).rotationMode !== "free"
+        ) {
+          return;
+        }
+        event.currentTarget.setPointerCapture(event.pointerId);
+        objectRotateDragRef.current = {
+          pointerId: event.pointerId,
+          objectId: rotateObjectId,
+        };
+        applyObjectRotationAtPointer(
+          rotateObjectId,
+          event.clientX,
+          event.clientY,
+          event.shiftKey,
+        );
+        return;
+      }
+
+      const resizeTarget = parseResizeHandleTarget(event.target);
+      if (resizeTarget !== null) {
+        const targetObject = drawingRef.current.objects.find(
+          (object) => object.id === resizeTarget.objectId,
+        );
+        onSelectedIdsChange([resizeTarget.objectId]);
+        if (
+          targetObject === undefined ||
+          isObjectLocked(targetObject) ||
+          !catalogItem(targetObject.kind).canResize
+        ) {
+          return;
+        }
+        event.currentTarget.setPointerCapture(event.pointerId);
+        objectResizeDragRef.current = {
+          pointerId: event.pointerId,
+          objectId: resizeTarget.objectId,
+          handle: resizeTarget.handle,
+        };
+        applyObjectResizeAtPointer(
+          resizeTarget.objectId,
+          resizeTarget.handle,
+          event.clientX,
+          event.clientY,
+          event.shiftKey,
+        );
+        return;
+      }
+
       const handle = parseEndpointTarget(event.target);
       if (handle !== null && !event.shiftKey) {
         const handled = drawingRef.current.lines.find(
@@ -906,6 +1109,35 @@ export function PlanCanvas({
       return;
     }
 
+    const objectRotateDrag = objectRotateDragRef.current;
+    if (
+      objectRotateDrag !== null &&
+      objectRotateDrag.pointerId === event.pointerId
+    ) {
+      applyObjectRotationAtPointer(
+        objectRotateDrag.objectId,
+        event.clientX,
+        event.clientY,
+        event.shiftKey,
+      );
+      return;
+    }
+
+    const objectResizeDrag = objectResizeDragRef.current;
+    if (
+      objectResizeDrag !== null &&
+      objectResizeDrag.pointerId === event.pointerId
+    ) {
+      applyObjectResizeAtPointer(
+        objectResizeDrag.objectId,
+        objectResizeDrag.handle,
+        event.clientX,
+        event.clientY,
+        event.shiftKey,
+      );
+      return;
+    }
+
     const endpointDrag = endpointDragRef.current;
     if (endpointDrag !== null && endpointDrag.pointerId === event.pointerId) {
       const current = drawingRef.current;
@@ -1034,6 +1266,26 @@ export function PlanCanvas({
       return;
     }
 
+    const objectRotateDrag = objectRotateDragRef.current;
+    if (
+      objectRotateDrag !== null &&
+      objectRotateDrag.pointerId === event.pointerId
+    ) {
+      objectRotateDragRef.current = null;
+      event.currentTarget.releasePointerCapture(event.pointerId);
+      return;
+    }
+
+    const objectResizeDrag = objectResizeDragRef.current;
+    if (
+      objectResizeDrag !== null &&
+      objectResizeDrag.pointerId === event.pointerId
+    ) {
+      objectResizeDragRef.current = null;
+      event.currentTarget.releasePointerCapture(event.pointerId);
+      return;
+    }
+
     const linePointer = linePointerRef.current;
     const anchor = lineAnchorRef.current;
     if (
@@ -1081,15 +1333,50 @@ export function PlanCanvas({
     placeKind === null &&
     singleUnlockedLine !== null &&
     !isLineLocked(singleUnlockedLine);
+  const rotateHandleObject =
+    activeTool === "select" &&
+    placeKind === null &&
+    selectedLines.length === 0 &&
+    selectedObjects.length === 1
+      ? (() => {
+          const object = selectedObjects[0]!;
+          if (isObjectLocked(object)) {
+            return null;
+          }
+          return catalogItem(object.kind).rotationMode === "free"
+            ? object
+            : null;
+        })()
+      : null;
+  const resizeHandleObject =
+    activeTool === "select" &&
+    placeKind === null &&
+    selectedLines.length === 0 &&
+    selectedObjects.length === 1
+      ? (() => {
+          const object = selectedObjects[0]!;
+          if (isObjectLocked(object)) {
+            return null;
+          }
+          return catalogItem(object.kind).canResize ? object : null;
+        })()
+      : null;
   const selectedLocked =
     selectedIds.length > 0 &&
     selectedLines.every((line) => isLineLocked(line)) &&
     selectedObjects.every((object) => isObjectLocked(object));
-  const showRotateHint = selectedObjects.some(
+  const placeCatalog = placeKind !== null ? catalogItem(placeKind) : null;
+  const showPlaceFlipHint =
+    placeCatalog !== null &&
+    (placeCatalog.flipMode === "opening" || placeCatalog.flipMode === "mirror");
+  const showSelectRotateHint = selectedObjects.some(
     (object) => catalogItem(object.kind).canRotate,
   );
-  const showFlipHint = selectedObjects.some(
-    (object) => catalogItem(object.kind).canFlip,
+  const showSelectOpeningFlipHint = selectedObjects.some(
+    (object) => catalogItem(object.kind).flipMode === "opening",
+  );
+  const showSelectStairsMirrorHint = selectedObjects.some(
+    (object) => catalogItem(object.kind).flipMode === "mirror",
   );
   const previewObject =
     placeKind !== null && placeCursor !== null
@@ -1154,6 +1441,9 @@ export function PlanCanvas({
             objects={drawing.objects}
             selectedIds={selectedIds}
             previewObject={previewObject}
+            rotateHandleObject={rotateHandleObject}
+            resizeHandleObject={resizeHandleObject}
+            planScale={view.scale}
           />
           {marquee !== null ? (
             <rect
@@ -1172,8 +1462,9 @@ export function PlanCanvas({
         <div className="rounded-md border bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow-sm">
           {placeKind !== null ? (
             <span>
-              Click to place · Esc cancels
-              {catalogItem(placeKind).placement === "wall"
+              Click to place · Esc cancels · R rotates
+              {showPlaceFlipHint ? " · F flips" : ""}
+              {placeCatalog?.placement === "wall"
                 ? " · Move near a wall to snap"
                 : ""}
             </span>
@@ -1197,8 +1488,9 @@ export function PlanCanvas({
               {selectedLocked
                 ? "Locked · unlock to move or resize"
                 : "Shift-click adds or removes · Shift-drag selects several · Drag to move"}
-              {showRotateHint ? " · R rotates furniture and stairs" : ""}
-              {showFlipHint ? " · F flips openings" : ""}
+              {showSelectRotateHint ? " · R rotates" : ""}
+              {showSelectStairsMirrorHint ? " · F mirrors" : ""}
+              {showSelectOpeningFlipHint ? " · F flips" : ""}
             </span>
           ) : activeTool === "select" ? (
             <span>Shift-click or Shift-drag to select several shapes</span>

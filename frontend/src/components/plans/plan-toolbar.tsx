@@ -75,6 +75,7 @@ type PlanToolbarProps = {
   onFlipHand?: () => void;
   canRotateSelection?: boolean;
   canFlipSelection?: boolean;
+  canFlipHandSelection?: boolean;
 };
 
 const CATALOG_MENU_CATEGORIES: {
@@ -126,6 +127,7 @@ export function PlanToolbar({
   onFlipHand,
   canRotateSelection = false,
   canFlipSelection = false,
+  canFlipHandSelection = false,
 }: PlanToolbarProps) {
   const homeItemsLabel =
     placeKind !== null && placeKind !== undefined
@@ -272,18 +274,20 @@ export function PlanToolbar({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!canFlipSelection}
+                disabled={!canFlipHandSelection}
                 onClick={() => {
                   onFlipHand?.();
                 }}
-                aria-label="Flip opening hand"
+                aria-label="Flip opening hand or mirror stairs"
               />
             }
           >
             <FlipHorizontal2Icon className="scale-x-[-1]" />
             Flip hand
           </TooltipTrigger>
-          <TooltipContent>Flip hinge or slide hand for openings</TooltipContent>
+          <TooltipContent>
+            Flip hinge or slide hand for openings; mirror U-shaped stairs
+          </TooltipContent>
         </Tooltip>
 
         <Tooltip>

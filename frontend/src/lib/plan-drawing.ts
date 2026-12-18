@@ -10,6 +10,9 @@ export const GRID_MAJOR_EVERY = 10;
 /** Minimum wall length in mm to keep after drawing. */
 export const MIN_LINE_LENGTH_MM = 1;
 
+/** Minimum catalog object width or depth in millimetres. */
+export const MIN_OBJECT_SIZE_MM = 100;
+
 /** Default interior wall thickness in millimetres. */
 export const DEFAULT_WALL_THICKNESS_MM = 220;
 

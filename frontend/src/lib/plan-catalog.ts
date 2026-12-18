@@ -2,6 +2,7 @@ import {
   closestPointOnSegment,
   DEFAULT_WALL_THICKNESS_MM,
   distancePointToSegment,
+  MIN_OBJECT_SIZE_MM,
   normalizeRotationDeg,
   shapeKind,
   snapRadiusMm,
@@ -14,6 +15,9 @@ import {
   type PlanPlacement,
 } from "@/lib/plan-drawing";
 
+export type PlanRotationMode = "free" | "quarter" | "wall";
+export type PlanFlipMode = "opening" | "mirror" | "none";
+
 export type PlanCatalogItem = {
   kind: PlanCatalogKind;
   label: string;
@@ -23,6 +27,10 @@ export type PlanCatalogItem = {
   defaultDepthMm: number;
   canRotate: boolean;
   canFlip: boolean;
+  rotationMode: PlanRotationMode;
+  flipMode: PlanFlipMode;
+  canResize: boolean;
+  canResizeDepth: boolean;
 };
 
 export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
@@ -35,6 +43,10 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     defaultDepthMm: 500,
     canRotate: true,
     canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
   },
   {
     kind: "table",
@@ -45,6 +57,10 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     defaultDepthMm: 800,
     canRotate: true,
     canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
   },
   {
     kind: "stairs-u",
@@ -54,7 +70,11 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     defaultWidthMm: 1800,
     defaultDepthMm: 2400,
     canRotate: true,
-    canFlip: false,
+    canFlip: true,
+    rotationMode: "quarter",
+    flipMode: "mirror",
+    canResize: true,
+    canResizeDepth: true,
   },
   {
     kind: "door-opening",
@@ -65,6 +85,10 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
     canRotate: false,
     canFlip: true,
+    rotationMode: "wall",
+    flipMode: "opening",
+    canResize: true,
+    canResizeDepth: false,
   },
   {
     kind: "door-sliding",
@@ -75,6 +99,10 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
     canRotate: false,
     canFlip: true,
+    rotationMode: "wall",
+    flipMode: "opening",
+    canResize: true,
+    canResizeDepth: false,
   },
   {
     kind: "window-opening",
@@ -85,6 +113,10 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
     canRotate: false,
     canFlip: true,
+    rotationMode: "wall",
+    flipMode: "opening",
+    canResize: true,
+    canResizeDepth: false,
   },
   {
     kind: "window-sliding",
@@ -95,6 +127,10 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
     canRotate: false,
     canFlip: true,
+    rotationMode: "wall",
+    flipMode: "opening",
+    canResize: true,
+    canResizeDepth: false,
   },
 ];
 
@@ -132,6 +168,77 @@ export function createPlanObject(
   };
 }
 
+function snapSizeToGrid(sizeMm: number, gridMm: number): number {
+  return Math.round(sizeMm / gridMm) * gridMm;
+}
+
+function clampObjectSizeMm(sizeMm: number): number {
+  return Math.max(MIN_OBJECT_SIZE_MM, sizeMm);
+}
+
+function rotationForCatalog(
+  item: PlanCatalogItem,
+  rotationDeg: number,
+): number | null {
+  if (item.rotationMode === "free") {
+    return normalizeRotationDeg(rotationDeg);
+  }
+  if (item.rotationMode === "quarter") {
+    const quarterSteps = Math.round(rotationDeg / 90);
+    return normalizeRotationDeg(quarterSteps * 90);
+  }
+  return null;
+}
+
+/** Snap step for free rotation while Shift is held on the rotate handle. */
+export const FREE_ROTATION_HANDLE_SNAP_DEG = 15;
+
+/**
+ * Clockwise SVG rotation that aims local −Y at the pointer from the centre.
+ *
+ * After `rotate(θ)`, local −Y maps to world `(sin θ, −cos θ)`; solve θ = atan2(dx, −dy).
+ */
+export function rotationDegFromCenterToPoint(
+  centerX: number,
+  centerY: number,
+  worldX: number,
+  worldY: number,
+  options?: { snapDeg?: number },
+): number {
+  const dx = worldX - centerX;
+  const dy = worldY - centerY;
+  if (dx === 0 && dy === 0) {
+    return 0;
+  }
+  let rotationDeg = Math.atan2(dx, -dy) * (180 / Math.PI);
+  rotationDeg = normalizeRotationDeg(rotationDeg);
+  const snapDeg = options?.snapDeg;
+  if (snapDeg !== undefined && snapDeg > 0) {
+    rotationDeg = normalizeRotationDeg(
+      Math.round(rotationDeg / snapDeg) * snapDeg,
+    );
+  }
+  return rotationDeg;
+}
+
+/**
+ * Set a catalog object's rotation when its kind allows free or 90° snapping.
+ */
+export function setObjectRotation(
+  object: PlanObject,
+  rotationDeg: number,
+): PlanObject {
+  if (!Number.isFinite(rotationDeg)) {
+    return object;
+  }
+  const item = catalogItem(object.kind);
+  const nextRotation = rotationForCatalog(item, rotationDeg);
+  if (nextRotation === null) {
+    return object;
+  }
+  return { ...object, rotationDeg: nextRotation };
+}
+
 /** Add a rotation delta when the catalog item allows rotation. */
 export function rotateObjectBy(
   object: PlanObject,
@@ -148,20 +255,246 @@ export function rotateObjectBy(
 
 /** Toggle which side of the wall the opening faces when flipping is allowed. */
 export function flipObjectFacing(object: PlanObject): PlanObject {
-  if (!catalogItem(object.kind).canFlip) {
+  if (catalogItem(object.kind).flipMode !== "opening") {
     return object;
   }
   const nextFacing: PlanFacing = object.facing === 1 ? -1 : 1;
   return { ...object, facing: nextFacing };
 }
 
-/** Toggle hinge or slide hand when flipping is allowed. */
+/** Toggle hinge hand or stairs mirror when the catalog flip mode allows it. */
 export function flipObjectHand(object: PlanObject): PlanObject {
-  if (!catalogItem(object.kind).canFlip) {
+  const item = catalogItem(object.kind);
+  if (!item.canFlip) {
+    return object;
+  }
+  if (item.flipMode !== "opening" && item.flipMode !== "mirror") {
     return object;
   }
   const nextHand: PlanHand = object.hand === "left" ? "right" : "left";
   return { ...object, hand: nextHand };
+}
+
+export type PlanObjectResizeHandle =
+  | "nw"
+  | "ne"
+  | "sw"
+  | "se"
+  | "n"
+  | "s"
+  | "e"
+  | "w";
+
+/**
+ * Set width and depth on a resizable object while keeping its centre fixed.
+ */
+export function setObjectSize(
+  object: PlanObject,
+  widthMm: number,
+  depthMm: number,
+  gridMm: number,
+): PlanObject {
+  const item = catalogItem(object.kind);
+  if (!item.canResize) {
+    return object;
+  }
+  if (!Number.isFinite(widthMm) || !Number.isFinite(depthMm)) {
+    return object;
+  }
+  const nextWidth = clampObjectSizeMm(snapSizeToGrid(widthMm, gridMm));
+  const nextDepth = item.canResizeDepth
+    ? clampObjectSizeMm(snapSizeToGrid(depthMm, gridMm))
+    : object.depthMm;
+  if (nextWidth < MIN_OBJECT_SIZE_MM) {
+    return object;
+  }
+  if (item.canResizeDepth && nextDepth < MIN_OBJECT_SIZE_MM) {
+    return object;
+  }
+  return {
+    ...object,
+    widthMm: nextWidth,
+    depthMm: nextDepth,
+  };
+}
+
+function localCenterFromResize(
+  object: PlanObject,
+  handle: PlanObjectResizeHandle,
+  widthMm: number,
+  depthMm: number,
+): { x: number; y: number } | null {
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const nextHalfW = widthMm / 2;
+  const nextHalfD = depthMm / 2;
+
+  switch (handle) {
+    case "nw":
+      return { x: halfW - nextHalfW, y: halfD - nextHalfD };
+    case "ne":
+      return { x: -halfW + nextHalfW, y: halfD - nextHalfD };
+    case "sw":
+      return { x: halfW - nextHalfW, y: -halfD + nextHalfD };
+    case "se":
+      return { x: -halfW + nextHalfW, y: -halfD + nextHalfD };
+    case "n":
+      return { x: 0, y: halfD - nextHalfD };
+    case "s":
+      return { x: 0, y: -halfD + nextHalfD };
+    case "e":
+      return { x: -halfW + nextHalfW, y: 0 };
+    case "w":
+      return { x: halfW - nextHalfW, y: 0 };
+    default:
+      return null;
+  }
+}
+
+function rawSizeFromHandle(
+  object: PlanObject,
+  handle: PlanObjectResizeHandle,
+  dragLocalX: number,
+  dragLocalY: number,
+): { widthMm: number; depthMm: number } | null {
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+
+  let left: number;
+  let right: number;
+  let top: number;
+  let bottom: number;
+
+  switch (handle) {
+    case "nw":
+      left = dragLocalX;
+      right = halfW;
+      top = dragLocalY;
+      bottom = halfD;
+      break;
+    case "ne":
+      left = -halfW;
+      right = dragLocalX;
+      top = dragLocalY;
+      bottom = halfD;
+      break;
+    case "sw":
+      left = dragLocalX;
+      right = halfW;
+      top = -halfD;
+      bottom = dragLocalY;
+      break;
+    case "se":
+      left = -halfW;
+      right = dragLocalX;
+      top = -halfD;
+      bottom = dragLocalY;
+      break;
+    case "n":
+      left = -halfW;
+      right = halfW;
+      top = dragLocalY;
+      bottom = halfD;
+      break;
+    case "s":
+      left = -halfW;
+      right = halfW;
+      top = -halfD;
+      bottom = dragLocalY;
+      break;
+    case "e":
+      left = -halfW;
+      right = dragLocalX;
+      top = -halfD;
+      bottom = halfD;
+      break;
+    case "w":
+      left = dragLocalX;
+      right = halfW;
+      top = -halfD;
+      bottom = halfD;
+      break;
+    default:
+      return null;
+  }
+
+  const minX = Math.min(left, right);
+  const maxX = Math.max(left, right);
+  const minY = Math.min(top, bottom);
+  const maxY = Math.max(top, bottom);
+  const widthMm = maxX - minX;
+  const depthMm = maxY - minY;
+  if (widthMm <= 0 || depthMm <= 0) {
+    return null;
+  }
+  return { widthMm, depthMm };
+}
+
+/**
+ * Resize a catalog object from a handle drag while keeping the opposite edge fixed.
+ */
+export function resizeObjectFromHandle(args: {
+  object: PlanObject;
+  handle: PlanObjectResizeHandle;
+  worldX: number;
+  worldY: number;
+  gridMm: number;
+  keepAspect: boolean;
+}): PlanObject {
+  const { object, handle, worldX, worldY, gridMm, keepAspect } = args;
+  const item = catalogItem(object.kind);
+  if (!item.canResize) {
+    return object;
+  }
+  if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) {
+    return object;
+  }
+
+  const dragLocal = localFromWorld(worldX, worldY, object);
+  const raw = rawSizeFromHandle(object, handle, dragLocal.x, dragLocal.y);
+  if (raw === null) {
+    return object;
+  }
+
+  let widthMm = raw.widthMm;
+  let depthMm = item.canResizeDepth ? raw.depthMm : object.depthMm;
+
+  if (keepAspect && item.canResizeDepth && object.depthMm > 0) {
+    const aspect = object.widthMm / object.depthMm;
+    const widthDelta = Math.abs(widthMm - object.widthMm);
+    const depthDelta = Math.abs(depthMm - object.depthMm);
+    if (widthDelta >= depthDelta) {
+      depthMm = widthMm / aspect;
+    } else {
+      widthMm = depthMm * aspect;
+    }
+  }
+
+  widthMm = clampObjectSizeMm(snapSizeToGrid(widthMm, gridMm));
+  if (item.canResizeDepth) {
+    depthMm = clampObjectSizeMm(snapSizeToGrid(depthMm, gridMm));
+  }
+
+  if (widthMm < MIN_OBJECT_SIZE_MM) {
+    return object;
+  }
+  if (item.canResizeDepth && depthMm < MIN_OBJECT_SIZE_MM) {
+    return object;
+  }
+
+  const centerLocal = localCenterFromResize(object, handle, widthMm, depthMm);
+  if (centerLocal === null) {
+    return object;
+  }
+
+  const worldCenter = worldFromLocal(centerLocal.x, centerLocal.y, object);
+  return {
+    ...object,
+    x: worldCenter.x,
+    y: worldCenter.y,
+    widthMm,
+    depthMm,
+  };
 }
 
 function worldFromLocal(
