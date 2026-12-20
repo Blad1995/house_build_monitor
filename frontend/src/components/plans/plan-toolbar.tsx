@@ -67,9 +67,33 @@ const CATALOG_MENU_CATEGORIES: {
   kindOrder: readonly PlanCatalogKind[];
 }[] = [
   {
-    category: "furniture",
-    label: "Furniture",
-    kindOrder: ["table", "chair", "couch"],
+    category: "kitchen",
+    label: "Kitchen",
+    kindOrder: ["cupboard", "stove-induction", "fridge", "dishwasher", "oven"],
+  },
+  {
+    category: "bedroom",
+    label: "Bedroom",
+    kindOrder: ["bed", "bed-double", "night-stand", "wardrobe"],
+  },
+  {
+    category: "office",
+    label: "Office",
+    kindOrder: ["table", "office-chair", "chair", "bookshelf"],
+  },
+  {
+    category: "living-room",
+    label: "Living room",
+    kindOrder: [
+      "couch",
+      "couch-loveseat",
+      "couch-corner",
+      "coffee-table",
+      "tv-stand",
+      "tv-on-stand",
+      "tv-wall",
+      "plant",
+    ],
   },
   {
     category: "bathroom",
