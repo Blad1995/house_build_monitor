@@ -3,13 +3,9 @@
 import * as React from "react";
 
 import {
-  ellipseSizeMm,
   formatLengthMm,
   lineLengthMm,
-  rectangleCorners,
-  rectangleSizeMm,
   isLineLocked,
-  shapeKind,
   wallPointsAttribute,
   type PlanLine,
 } from "@/lib/plan-drawing";
@@ -46,7 +42,7 @@ function lineAngleDegrees(line: Pick<PlanLine, "x1" | "y1" | "x2" | "y2">) {
   return angle;
 }
 
-function PlanLineSegment({
+function PlanWallSegment({
   line,
   selected,
   dashed,
@@ -67,59 +63,10 @@ function PlanLineSegment({
           ? "fill-muted-foreground/15 stroke-muted-foreground/80"
           : "fill-foreground/20 stroke-foreground/80",
   );
-  const kind = shapeKind(line);
-
-  if (kind === "line") {
-    return (
-      <line
-        x1={line.x1}
-        y1={line.y1}
-        x2={line.x2}
-        y2={line.y2}
-        className={cn(
-          "fill-none",
-          dashed
-            ? "stroke-primary/70"
-            : selected
-              ? locked
-                ? "stroke-muted-foreground"
-                : "stroke-primary"
-              : locked
-                ? "stroke-muted-foreground/80"
-                : "stroke-foreground/85",
-        )}
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
-      />
-    );
-  }
-
-  if (kind === "ellipse") {
-    return (
-      <ellipse
-        cx={line.x1}
-        cy={line.y1}
-        rx={Math.abs(line.x2 - line.x1)}
-        ry={Math.abs(line.y2 - line.y1)}
-        className={strokeClass}
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
-      />
-    );
-  }
-
-  const points =
-    kind === "rectangle"
-      ? rectangleCorners(line)
-          .map((corner) => `${corner.x},${corner.y}`)
-          .join(" ")
-      : wallPointsAttribute(line);
 
   return (
     <polygon
-      points={points}
+      points={wallPointsAttribute(line)}
       className={strokeClass}
       strokeWidth={SCREEN_STROKE_PX}
       strokeDasharray={dashed ? "6 4" : undefined}
@@ -136,28 +83,13 @@ function LengthLabel({
   line: PlanLine;
   planScale: number;
 }) {
-  const kindForLabel = shapeKind(line);
-  const mid =
-    kindForLabel === "ellipse"
-      ? { x: line.x1, y: line.y1 }
-      : lineMidpoint(line);
+  const mid = lineMidpoint(line);
   const lengthMm = lineLengthMm(line);
   if (lengthMm < 1) {
     return null;
   }
-  const kind = shapeKind(line);
-  const label =
-    kind === "rectangle"
-      ? `${formatLengthMm(rectangleSizeMm(line).widthMm)} × ${formatLengthMm(
-          rectangleSizeMm(line).heightMm,
-        )}`
-      : kind === "ellipse"
-        ? `${formatLengthMm(ellipseSizeMm(line).widthMm)} × ${formatLengthMm(
-            ellipseSizeMm(line).heightMm,
-          )}`
-        : formatLengthMm(lengthMm);
-  const angle =
-    kind === "rectangle" || kind === "ellipse" ? 0 : lineAngleDegrees(line);
+  const label = formatLengthMm(lengthMm);
+  const angle = lineAngleDegrees(line);
   const inv = planScale > 0 ? 1 / planScale : 1;
   const textWidth = label.length * (LABEL_FONT_PX * 0.58) + LABEL_PAD_X * 2;
   const boxHeight = LABEL_FONT_PX + LABEL_PAD_Y * 2;
@@ -238,13 +170,13 @@ export function PlanLinesLayer({
     <g data-slot="plan-lines">
       {lines.map((line) => (
         <g key={line.id} data-line-id={line.id}>
-          <PlanLineSegment line={line} selected={selectedIds.has(line.id)} />
+          <PlanWallSegment line={line} selected={selectedIds.has(line.id)} />
           <LengthLabel line={line} planScale={planScale} />
         </g>
       ))}
       {previewLine !== null ? (
         <g aria-hidden="true">
-          <PlanLineSegment line={previewLine} selected={false} dashed />
+          <PlanWallSegment line={previewLine} selected={false} dashed />
           <LengthLabel line={previewLine} planScale={planScale} />
         </g>
       ) : null}

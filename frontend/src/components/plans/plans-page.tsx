@@ -7,11 +7,11 @@ import { PlanToolbar, type PlanToolId } from "@/components/plans/plan-toolbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HOUSE } from "@/content/house";
 import {
   catalogItem,
-  flipObjectFacing,
   flipObjectHand,
   rotateObjectBy,
   setObjectSize,
@@ -20,18 +20,14 @@ import {
   createEmptyDrawing,
   DEFAULT_PLAN_VIEW,
   DEFAULT_WALL_THICKNESS_MM,
+  WALL_THICKNESS_OPTIONS_MM,
   MIN_OBJECT_SIZE_MM,
-  ellipseSizeMm,
   ensureDrawingForFloor,
   isLineLocked,
   isObjectLocked,
   lineLengthMm,
   normalizeRotationDeg,
-  rectangleSizeMm,
-  setEllipseSize,
   setLineLength,
-  setRectangleSize,
-  shapeKind,
   zoomAtPoint,
   type PlanCatalogKind,
   type PlanDrawingDocument,
@@ -121,17 +117,6 @@ export function PlansPage() {
         !isObjectLocked(object) &&
         catalogItem(object.kind).flipMode === "opening",
     );
-  const canFlipHandSelection =
-    (placeCatalog !== null &&
-      (placeCatalog.flipMode === "opening" ||
-        placeCatalog.flipMode === "mirror")) ||
-    selectedObjects.some((object) => {
-      if (isObjectLocked(object)) {
-        return false;
-      }
-      const flipMode = catalogItem(object.kind).flipMode;
-      return flipMode === "opening" || flipMode === "mirror";
-    });
   const canMirrorSelection =
     (placeCatalog !== null && placeCatalog.flipMode === "mirror") ||
     selectedObjects.some(
@@ -139,7 +124,7 @@ export function PlansPage() {
         !isObjectLocked(object) &&
         catalogItem(object.kind).flipMode === "mirror",
     );
-  const canFlipPlaceOrSelectionKey =
+  const canCycleFlip =
     (placeCatalog !== null &&
       (placeCatalog.flipMode === "opening" ||
         placeCatalog.flipMode === "mirror")) ||
@@ -173,7 +158,7 @@ export function PlansPage() {
   }
 
   React.useEffect(() => {
-    if (selectedLine === null || shapeKind(selectedLine) !== "wall") {
+    if (selectedLine === null) {
       return;
     }
     setWallThicknessMm(selectedLine.thicknessMm);
@@ -262,77 +247,6 @@ export function PlansPage() {
     }
   }, [canRotateSelection, floorId, placeKind, selectedIds]);
 
-  const flipSelectedFacing = React.useCallback(() => {
-    if (placeKind !== null) {
-      if (catalogItem(placeKind).flipMode !== "opening") {
-        return;
-      }
-      setPreviewFacing((facing) => (facing === 1 ? -1 : 1));
-      return;
-    }
-    if (!canFlipSelection) {
-      return;
-    }
-    const selectedIdSet = new Set(selectedIds);
-    let previewFacingNext: PlanFacing | null = null;
-    setDrawingsByFloor((drawings) => {
-      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
-      const objects = current.objects.map((object) => {
-        if (!selectedIdSet.has(object.id) || isObjectLocked(object)) {
-          return object;
-        }
-        const next = flipObjectFacing(object);
-        if (next.facing !== object.facing) {
-          previewFacingNext = next.facing;
-        }
-        return next;
-      });
-      return {
-        ...drawings,
-        [floorId]: { ...current, objects },
-      };
-    });
-    if (previewFacingNext !== null) {
-      setPreviewFacing(previewFacingNext);
-    }
-  }, [canFlipSelection, floorId, placeKind, selectedIds]);
-
-  const flipSelectedHand = React.useCallback(() => {
-    if (placeKind !== null) {
-      const flipMode = catalogItem(placeKind).flipMode;
-      if (flipMode !== "opening" && flipMode !== "mirror") {
-        return;
-      }
-      setPreviewHand((hand) => (hand === "left" ? "right" : "left"));
-      return;
-    }
-    if (!canFlipHandSelection) {
-      return;
-    }
-    const selectedIdSet = new Set(selectedIds);
-    let previewHandNext: PlanHand | null = null;
-    setDrawingsByFloor((drawings) => {
-      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
-      const objects = current.objects.map((object) => {
-        if (!selectedIdSet.has(object.id) || isObjectLocked(object)) {
-          return object;
-        }
-        const next = flipObjectHand(object);
-        if (next.hand !== object.hand) {
-          previewHandNext = next.hand;
-        }
-        return next;
-      });
-      return {
-        ...drawings,
-        [floorId]: { ...current, objects },
-      };
-    });
-    if (previewHandNext !== null) {
-      setPreviewHand(previewHandNext);
-    }
-  }, [canFlipHandSelection, floorId, placeKind, selectedIds]);
-
   const cyclePlaceOpeningPreview = React.useCallback(() => {
     const nextPose = nextOpeningPose(previewFacing, previewHand);
     setPreviewFacing(nextPose.facing);
@@ -410,6 +324,34 @@ export function PlansPage() {
     }
   }, [canMirrorSelection, floorId, selectedIds]);
 
+  const cycleFlipSelection = React.useCallback(() => {
+    if (placeKind !== null) {
+      const flipMode = catalogItem(placeKind).flipMode;
+      if (flipMode === "opening") {
+        cyclePlaceOpeningPreview();
+      } else if (flipMode === "mirror") {
+        setPreviewHand((hand) => (hand === "left" ? "right" : "left"));
+      }
+      return;
+    }
+    if (!canCycleFlip) {
+      return;
+    }
+    if (canFlipSelection) {
+      cycleSelectedOpeningPose();
+    } else if (canMirrorSelection) {
+      flipMirrorSelected();
+    }
+  }, [
+    canCycleFlip,
+    canFlipSelection,
+    canMirrorSelection,
+    cyclePlaceOpeningPreview,
+    cycleSelectedOpeningPose,
+    flipMirrorSelected,
+    placeKind,
+  ]);
+
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target;
@@ -455,19 +397,9 @@ export function PlansPage() {
         rotateSelectedObjects();
         return;
       }
-      if (key === "f" && canFlipPlaceOrSelectionKey) {
+      if (key === "f" && canCycleFlip) {
         event.preventDefault();
-        if (placeKind !== null) {
-          const flipMode = catalogItem(placeKind).flipMode;
-          if (flipMode === "opening") {
-            cyclePlaceOpeningPreview();
-          } else if (flipMode === "mirror") {
-            setPreviewHand((hand) => (hand === "left" ? "right" : "left"));
-          }
-        } else {
-          cycleSelectedOpeningPose();
-          flipMirrorSelected();
-        }
+        cycleFlipSelection();
         return;
       }
 
@@ -485,13 +417,10 @@ export function PlansPage() {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [
-    canFlipPlaceOrSelectionKey,
+    canCycleFlip,
     canRotateSelection,
-    cyclePlaceOpeningPreview,
-    cycleSelectedOpeningPose,
+    cycleFlipSelection,
     deleteSelected,
-    flipMirrorSelected,
-    placeKind,
     rotateSelectedObjects,
     selectedIds.length,
   ]);
@@ -509,9 +438,7 @@ export function PlansPage() {
         [floorId]: {
           ...current,
           lines: current.lines.map((line) =>
-            selectedIdSet.has(line.id) &&
-            !isLineLocked(line) &&
-            shapeKind(line) === "wall"
+            selectedIdSet.has(line.id) && !isLineLocked(line)
               ? { ...line, thicknessMm }
               : line,
           ),
@@ -562,13 +489,11 @@ export function PlansPage() {
     }
     const selected = selectedLine ?? undefined;
     const origin =
-      selected !== undefined &&
-      (shapeKind(selected) === "wall" || shapeKind(selected) === "line")
+      selected !== undefined
         ? { x: selected.x2, y: selected.y2 }
         : { x: 0, y: 0 };
     const wall: PlanLine = {
       id: crypto.randomUUID(),
-      kind: "wall",
       x1: origin.x,
       y1: origin.y,
       x2: origin.x + lengthMm,
@@ -581,7 +506,13 @@ export function PlansPage() {
     });
     setSelectedForFloor([wall.id]);
     setPlaceKind(null);
-    setActiveTool("select");
+  }
+
+  function onObjectPlaced(kind: PlanCatalogKind) {
+    if (catalogItem(kind).selectAfterPlace) {
+      setPlaceKind(null);
+      setActiveTool("select");
+    }
   }
 
   function zoomFromToolbar(factor: number) {
@@ -624,16 +555,12 @@ export function PlansPage() {
               onToggleLock={toggleSelectedLock}
               rightAngle={rightAngle}
               onRightAngleChange={setRightAngle}
-              wallThicknessMm={wallThicknessMm}
-              onWallThicknessChange={onWallThicknessChange}
               placeKind={placeKind}
               onPlaceKindChange={setPlaceKind}
               canRotateSelection={canRotateSelection}
-              canFlipSelection={canFlipSelection}
-              canFlipHandSelection={canFlipHandSelection}
+              canCycleFlip={canCycleFlip}
               onRotateSelection={rotateSelectedObjects}
-              onFlipFacing={flipSelectedFacing}
-              onFlipHand={flipSelectedHand}
+              onCycleFlip={cycleFlipSelection}
             />
             <PlanSizeFields
               selectedLine={selectedLine}
@@ -641,6 +568,8 @@ export function PlansPage() {
               mixedSelection={mixedSelection}
               locked={selectedLocked}
               gridMm={drawing.gridMm}
+              wallThicknessMm={wallThicknessMm}
+              onWallThicknessChange={onWallThicknessChange}
               onReplaceSelected={replaceSelected}
               onReplaceSelectedObject={replaceSelectedObject}
               onAddWall={addWallByLength}
@@ -662,6 +591,7 @@ export function PlansPage() {
               onPreviewRotationDegChange={setPreviewRotationDeg}
               rightAngle={rightAngle}
               wallThicknessMm={wallThicknessMm}
+              onObjectPlaced={onObjectPlaced}
             />
           </CardContent>
         </Card>
@@ -706,6 +636,8 @@ function PlanSizeFields({
   mixedSelection,
   locked,
   gridMm,
+  wallThicknessMm,
+  onWallThicknessChange,
   onReplaceSelected,
   onReplaceSelectedObject,
   onAddWall,
@@ -715,25 +647,16 @@ function PlanSizeFields({
   mixedSelection: boolean;
   locked: boolean;
   gridMm: number;
+  wallThicknessMm: number;
+  onWallThicknessChange: (thicknessMm: number) => void;
   onReplaceSelected: (line: PlanLine) => void;
   onReplaceSelectedObject: (object: PlanObject) => void;
   onAddWall: (lengthMm: number) => void;
 }) {
-  const kind = selectedLine === null ? null : shapeKind(selectedLine);
   const lengthMm =
-    selectedLine !== null && (kind === "wall" || kind === "line")
-      ? Math.round(lineLengthMm(selectedLine))
-      : null;
-  const box =
-    selectedLine !== null && kind === "rectangle"
-      ? rectangleSizeMm(selectedLine)
-      : selectedLine !== null && kind === "ellipse"
-        ? ellipseSizeMm(selectedLine)
-        : null;
+    selectedLine !== null ? Math.round(lineLengthMm(selectedLine)) : null;
 
   const [lengthDraft, setLengthDraft] = React.useState("1000");
-  const [widthDraft, setWidthDraft] = React.useState("");
-  const [heightDraft, setHeightDraft] = React.useState("");
   const [objectWidthDraft, setObjectWidthDraft] = React.useState("");
   const [objectDepthDraft, setObjectDepthDraft] = React.useState("");
 
@@ -744,11 +667,7 @@ function PlanSizeFields({
     if (lengthMm !== null) {
       setLengthDraft(String(lengthMm));
     }
-    if (box !== null) {
-      setWidthDraft(String(Math.round(box.widthMm)));
-      setHeightDraft(String(Math.round(box.heightMm)));
-    }
-  }, [selectedLine?.id, lengthMm, box?.widthMm, box?.heightMm]);
+  }, [selectedLine?.id, lengthMm]);
 
   React.useEffect(() => {
     if (selectedObject !== null) {
@@ -830,93 +749,91 @@ function PlanSizeFields({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-muted-foreground">
-        {kind === "rectangle" || kind === "ellipse" ? "Size" : "Length"}
-      </span>
-      {box !== null && selectedLine !== null ? (
+      <span className="text-xs text-muted-foreground">Length</span>
+      <Input
+        type="number"
+        min={1}
+        aria-label="Length in millimetres"
+        className="h-7 w-24"
+        disabled={locked && selectedLine !== null && lengthMm !== null}
+        value={lengthDraft}
+        onChange={(event) => setLengthDraft(event.target.value)}
+        onBlur={() => {
+          if (selectedLine === null || lengthMm === null) {
+            return;
+          }
+          commitNumber(lengthDraft, (nextLength) => {
+            onReplaceSelected(setLineLength(selectedLine, nextLength));
+          });
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <span className="text-xs text-muted-foreground">mm</span>
+      {selectedLine !== null ? (
         <>
-          <Input
-            type="number"
-            min={1}
-            aria-label="Width in millimetres"
-            className="h-7 w-24"
-            disabled={locked}
-            value={widthDraft}
-            onChange={(event) => setWidthDraft(event.target.value)}
-            onBlur={() =>
-              commitNumber(widthDraft, (widthMm) => {
-                const heightMm = Number(heightDraft);
-                if (!Number.isFinite(heightMm) || heightMm <= 0) {
-                  return;
-                }
-                onReplaceSelected(
-                  kind === "ellipse"
-                    ? setEllipseSize(selectedLine, widthMm, heightMm)
-                    : setRectangleSize(selectedLine, widthMm, heightMm),
-                );
-              })
-            }
-          />
-          <span className="text-xs text-muted-foreground">×</span>
-          <Input
-            type="number"
-            min={1}
-            aria-label="Height in millimetres"
-            className="h-7 w-24"
-            disabled={locked}
-            value={heightDraft}
-            onChange={(event) => setHeightDraft(event.target.value)}
-            onBlur={() =>
-              commitNumber(heightDraft, (heightMm) => {
-                const widthMm = Number(widthDraft);
-                if (!Number.isFinite(widthMm) || widthMm <= 0) {
-                  return;
-                }
-                onReplaceSelected(
-                  kind === "ellipse"
-                    ? setEllipseSize(selectedLine, widthMm, heightMm)
-                    : setRectangleSize(selectedLine, widthMm, heightMm),
-                );
-              })
-            }
-          />
-          <span className="text-xs text-muted-foreground">mm</span>
-        </>
-      ) : (
-        <>
-          <Input
-            type="number"
-            min={1}
-            aria-label="Length in millimetres"
-            className="h-7 w-24"
-            disabled={locked && selectedLine !== null && lengthMm !== null}
-            value={lengthDraft}
-            onChange={(event) => setLengthDraft(event.target.value)}
-            onBlur={() => {
-              if (selectedLine === null || lengthMm === null) {
+          <span className="text-xs text-muted-foreground">Thickness</span>
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            value={[String(wallThicknessMm)]}
+            onValueChange={(values) => {
+              const next = values.at(-1);
+              if (next === undefined) {
                 return;
               }
-              commitNumber(lengthDraft, (nextLength) => {
-                onReplaceSelected(setLineLength(selectedLine, nextLength));
-              });
+              const thicknessMm = Number(next);
+              if (Number.isFinite(thicknessMm)) {
+                onWallThicknessChange(thicknessMm);
+              }
             }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.currentTarget.blur();
+            aria-label="Wall thickness"
+          >
+            {WALL_THICKNESS_OPTIONS_MM.map((thicknessMm) => (
+              <ToggleGroupItem
+                key={thicknessMm}
+                value={String(thicknessMm)}
+                aria-label={`${thicknessMm} millimetres`}
+              >
+                {thicknessMm}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <Input
+            type="number"
+            inputMode="decimal"
+            min={1}
+            step={1}
+            aria-label="Custom wall thickness in millimetres"
+            className="h-7 w-20"
+            placeholder="Custom"
+            value={
+              WALL_THICKNESS_OPTIONS_MM.some(
+                (option) => option === wallThicknessMm,
+              )
+                ? ""
+                : String(wallThicknessMm)
+            }
+            onChange={(event) => {
+              const thicknessMm = Number(event.target.value);
+              if (Number.isFinite(thicknessMm) && thicknessMm > 0) {
+                onWallThicknessChange(thicknessMm);
               }
             }}
           />
-          <span className="text-xs text-muted-foreground">mm</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => commitNumber(lengthDraft, onAddWall)}
-          >
-            Add wall
-          </Button>
         </>
-      )}
+      ) : null}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => commitNumber(lengthDraft, onAddWall)}
+      >
+        Add wall
+      </Button>
     </div>
   );
 }

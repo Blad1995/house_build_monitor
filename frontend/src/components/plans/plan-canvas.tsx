@@ -29,12 +29,10 @@ import {
   isObjectLocked,
   lineLengthMm,
   screenToWorld,
-  shapeKind,
   snapRadiusMm,
   snapWorldPoint,
   translateObject,
   translateShape,
-  translateShapeStart,
   updateLineEndpoint,
   zoomAtPoint,
   type PlanCatalogKind,
@@ -43,23 +41,14 @@ import {
   type PlanHand,
   type PlanLine,
   type PlanObject,
-  type PlanShapeKind,
   type PlanViewState,
 } from "@/lib/plan-drawing";
 import { cn } from "cn";
 
 const WHEEL_ZOOM_FACTOR = 1.12;
 
-function drawKind(tool: PlanToolId): PlanShapeKind | null {
-  if (
-    tool === "wall" ||
-    tool === "line" ||
-    tool === "rectangle" ||
-    tool === "ellipse"
-  ) {
-    return tool;
-  }
-  return null;
+function isDrawTool(tool: PlanToolId): boolean {
+  return tool === "wall";
 }
 
 type PlanCanvasProps = {
@@ -77,6 +66,7 @@ type PlanCanvasProps = {
   onPreviewRotationDegChange: (rotationDeg: number) => void;
   rightAngle: boolean;
   wallThicknessMm: number;
+  onObjectPlaced?: (kind: PlanCatalogKind) => void;
   className?: string;
 };
 
@@ -130,6 +120,7 @@ export function PlanCanvas({
   onPreviewRotationDegChange,
   rightAngle,
   wallThicknessMm,
+  onObjectPlaced,
   className,
 }: PlanCanvasProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -195,7 +186,7 @@ export function PlanCanvas({
   } | null>(null);
 
   React.useEffect(() => {
-    if (activeTool !== "line") {
+    if (!isDrawTool(activeTool)) {
       lineAnchorRef.current = null;
       linePointerRef.current = null;
       setPreviewLine(null);
@@ -231,7 +222,7 @@ export function PlanCanvas({
     (orthogonal: boolean, joinShapes?: boolean) => void
   >(() => {});
   refreshPreviewRef.current = (orthogonal: boolean, joinShapes = false) => {
-    if (drawKind(activeToolRef.current) === null) {
+    if (!isDrawTool(activeToolRef.current)) {
       return;
     }
     const anchor = lineAnchorRef.current;
@@ -331,9 +322,7 @@ export function PlanCanvas({
     }
     const currentDrawing = drawingRef.current;
     const currentView = viewRef.current;
-    const kind = drawKind(activeToolRef.current);
     const shift = options.orthogonal ?? false;
-    const square = shift && (kind === "rectangle" || kind === "ellipse");
     const endpoints = collectLineEndpoints(
       currentDrawing.lines,
       options.exceptLineId,
@@ -343,8 +332,7 @@ export function PlanCanvas({
       scale: currentView.scale,
       endpoints,
       anchor: options.anchor ?? null,
-      orthogonal: shift && !square,
-      square,
+      orthogonal: shift,
       joinShapes: options.joinShapes ?? false,
       joinLines: currentDrawing.lines,
       exceptLineId: options.exceptLineId,
@@ -431,28 +419,24 @@ export function PlanCanvas({
     x2: number,
     y2: number,
   ): PlanLine {
-    const kind = drawKind(activeToolRef.current) ?? "wall";
     return {
       id: "preview",
-      kind,
       x1,
       y1,
       x2,
       y2,
-      thicknessMm: kind === "wall" ? thicknessRef.current : 0,
+      thicknessMm: thicknessRef.current,
     };
   }
 
   function addLine(x1: number, y1: number, x2: number, y2: number) {
-    const kind = drawKind(activeToolRef.current) ?? "wall";
     const candidate: PlanLine = {
       id: crypto.randomUUID(),
-      kind,
       x1,
       y1,
       x2,
       y2,
-      thicknessMm: kind === "wall" ? thicknessRef.current : 0,
+      thicknessMm: thicknessRef.current,
     };
     if (lineLengthMm(candidate) < MIN_LINE_LENGTH_MM) {
       return;
@@ -484,6 +468,7 @@ export function PlanCanvas({
       objects: [...current.objects, placed],
     });
     onSelectedIdsChange([placed.id]);
+    onObjectPlaced?.(kind);
   }
 
   function removeLine(lineId: string) {
@@ -781,7 +766,24 @@ export function PlanCanvas({
     });
   }
 
+  function startPanCapture(event: React.PointerEvent<SVGSVGElement>) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    panRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startPanX: view.panX,
+      startPanY: view.panY,
+    };
+  }
+
   function handlePointerDown(event: React.PointerEvent<SVGSVGElement>) {
+    if (event.button === 1) {
+      event.preventDefault();
+      startPanCapture(event);
+      return;
+    }
+
     if (event.button !== 0) {
       return;
     }
@@ -789,14 +791,7 @@ export function PlanCanvas({
     const tool = activeToolRef.current;
 
     if (tool === "pan" && placeKindRef.current === null) {
-      event.currentTarget.setPointerCapture(event.pointerId);
-      panRef.current = {
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        startPanX: view.panX,
-        startPanY: view.panY,
-      };
+      startPanCapture(event);
       return;
     }
 
@@ -969,7 +964,7 @@ export function PlanCanvas({
       return;
     }
 
-    if (drawKind(tool) !== null) {
+    if (isDrawTool(tool)) {
       const orthogonal = rightAngleRef.current;
       const joinShapes = event.ctrlKey;
       const anchor = lineAnchorRef.current;
@@ -1159,27 +1154,13 @@ export function PlanCanvas({
       if (point === null) {
         return;
       }
-      const nextLines = current.lines.map((line) => {
-        if (line.id !== endpointDrag.lineId) {
-          return line;
-        }
-        const kind = shapeKind(line);
-        if (
-          endpointDrag.endpoint === "start" &&
-          (kind === "rectangle" || kind === "ellipse")
-        ) {
-          return translateShapeStart(line, point.x, point.y);
-        }
-        return (
-          updateLineEndpoint(
-            [line],
-            line.id,
-            endpointDrag.endpoint,
-            point.x,
-            point.y,
-          )[0] ?? line
-        );
-      });
+      const nextLines = updateLineEndpoint(
+        current.lines,
+        endpointDrag.lineId,
+        endpointDrag.endpoint,
+        point.x,
+        point.y,
+      );
       onDrawingChange({ ...drawingRef.current, lines: nextLines });
       return;
     }
@@ -1188,7 +1169,7 @@ export function PlanCanvas({
     const anchor = lineAnchorRef.current;
     if (
       placeKindRef.current === null &&
-      drawKind(activeToolRef.current) !== null &&
+      isDrawTool(activeToolRef.current) &&
       linePointer !== null &&
       linePointer.pointerId === event.pointerId &&
       anchor !== null
@@ -1389,7 +1370,7 @@ export function PlanCanvas({
       ? "cursor-crosshair"
       : activeTool === "pan"
         ? "cursor-grab active:cursor-grabbing"
-        : drawKind(activeTool) !== null
+        : isDrawTool(activeTool)
           ? "cursor-crosshair"
           : activeTool === "delete"
             ? "cursor-pointer"
@@ -1468,19 +1449,13 @@ export function PlanCanvas({
                 ? " · Move near a wall to snap"
                 : ""}
             </span>
-          ) : drawKind(activeTool) !== null ? (
+          ) : isDrawTool(activeTool) ? (
             <span>
               {rightAngle
-                ? activeTool === "ellipse"
-                  ? "Right angle is on · circles"
-                  : activeTool === "rectangle"
-                    ? "Right angle is on · squares"
-                    : "Right angle is on"
+                ? "Right angle is on"
                 : "Turn on Right angle for a right angle"}
               {" · "}Ctrl snaps to other shapes
-              {activeTool === "wall"
-                ? ` · thickness ${wallThicknessMm} mm`
-                : ""}
+              {` · thickness ${wallThicknessMm} mm`}
             </span>
           ) : activeTool === "select" &&
             (selectedLines.length > 0 || selectedObjects.length > 0) ? (
@@ -1498,12 +1473,13 @@ export function PlanCanvas({
             <span>Click a shape to remove it</span>
           ) : (
             <span className="text-muted-foreground/80">
-              Draw walls, lines, rectangles, and ellipses
+              Draw walls and place home items
             </span>
           )}
         </div>
         <div className="rounded-md border bg-background/90 px-2 py-1 text-xs text-muted-foreground tabular-nums shadow-sm">
-          1 px ≈ {Math.round(1 / view.scale)} mm · grid {gridMm} mm
+          1 px ≈ {Math.round(1 / view.scale)} mm · grid {gridMm} mm ·
+          middle-drag pans
         </div>
       </div>
     </div>
