@@ -57,6 +57,21 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     selectAfterPlace: true,
   },
   {
+    kind: "cupboard-overhead",
+    label: "Overhead cupboard",
+    category: "kitchen",
+    placement: "wall",
+    defaultWidthMm: 600,
+    defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
+    canRotate: false,
+    canFlip: false,
+    rotationMode: "wall",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: false,
+    selectAfterPlace: true,
+  },
+  {
     kind: "stove-induction",
     label: "Induction stove",
     category: "kitchen",
@@ -78,6 +93,36 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 910,
     defaultDepthMm: 750,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "fridge-60",
+    label: "Fridge 60 cm (double door)",
+    category: "kitchen",
+    placement: "free",
+    defaultWidthMm: 600,
+    defaultDepthMm: 600,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "fridge-90",
+    label: "Fridge 90 cm (double door)",
+    category: "kitchen",
+    placement: "free",
+    defaultWidthMm: 900,
+    defaultDepthMm: 600,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -502,7 +547,7 @@ export function catalogItem(kind: PlanCatalogKind): PlanCatalogItem {
   return item;
 }
 
-/** True when the kind is a wall-snapped door or window. */
+/** True when the kind snaps to a wall (openings, overhead cupboards, etc.). */
 export function isOpeningKind(kind: PlanCatalogKind): boolean {
   return catalogItem(kind).placement === "wall";
 }

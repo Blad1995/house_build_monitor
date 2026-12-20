@@ -69,7 +69,16 @@ const CATALOG_MENU_CATEGORIES: {
   {
     category: "kitchen",
     label: "Kitchen",
-    kindOrder: ["cupboard", "stove-induction", "fridge", "dishwasher", "oven"],
+    kindOrder: [
+      "cupboard",
+      "cupboard-overhead",
+      "stove-induction",
+      "fridge-60",
+      "fridge-90",
+      "fridge",
+      "dishwasher",
+      "oven",
+    ],
   },
   {
     category: "bedroom",

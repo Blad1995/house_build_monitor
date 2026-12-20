@@ -745,6 +745,68 @@ function symbolPlant(ctx: SymbolContext): React.ReactNode {
   );
 }
 
+function symbolCupboardOverhead(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const props = commonProps(ctx, locked);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const gap = Math.min(40, object.widthMm * 0.02);
+  const shelfY = -halfD + object.depthMm * 0.35;
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        {...props}
+      />
+      <line
+        x1={0}
+        y1={-halfD}
+        x2={0}
+        y2={halfD}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={-halfW}
+        y1={shelfY}
+        x2={halfW}
+        y2={shelfY}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 0.9}
+        strokeDasharray={ctx.dashed ? "4 3" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={-halfW + object.widthMm / 4 - gap}
+        y1={0}
+        x2={-halfW + object.widthMm / 4 + gap}
+        y2={0}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 1.3}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={halfW - object.widthMm / 4 - gap}
+        y1={0}
+        x2={halfW - object.widthMm / 4 + gap}
+        y2={0}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 1.3}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
 function symbolCupboard(ctx: SymbolContext): React.ReactNode {
   const { object } = ctx;
   const locked = isObjectLocked(object);
@@ -1446,8 +1508,11 @@ const CATALOG_SYMBOLS: Record<
   "tv-wall": symbolTvWall,
   plant: symbolPlant,
   cupboard: symbolCupboard,
+  "cupboard-overhead": symbolCupboardOverhead,
   "stove-induction": symbolStoveInduction,
   fridge: symbolFridge,
+  "fridge-60": symbolFridge,
+  "fridge-90": symbolFridge,
   dishwasher: symbolDishwasher,
   oven: symbolOven,
   bed: symbolBed,
