@@ -449,6 +449,192 @@ function windowSwingTick(object: PlanObject): string {
   return `M ${hingeX} 0 L ${endX} ${y}`;
 }
 
+function symbolCouch(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const backH = Math.min(120, object.depthMm * 0.22);
+  const seatRx = Math.min(halfW * 0.15, 120);
+  const props = commonProps(ctx, locked);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD + backH}
+        width={object.widthMm}
+        height={object.depthMm - backH}
+        rx={seatRx}
+        {...props}
+      />
+      <path
+        d={`M ${-halfW} ${-halfD + backH} Q ${0} ${
+          -halfD - backH * 0.4
+        } ${halfW} ${-halfD + backH}`}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+function symbolToilet(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const tankH = Math.min(object.depthMm * 0.28, 200);
+  const props = commonProps(ctx, locked);
+  const bowlRx = halfW * 0.85;
+  const bowlRy = (halfD - tankH * 0.5) * 0.75;
+  const bowlCy = tankH * 0.35;
+  return (
+    <>
+      <rect
+        x={-halfW + object.widthMm * 0.08}
+        y={-halfD}
+        width={object.widthMm * 0.84}
+        height={tankH}
+        {...props}
+      />
+      <ellipse
+        cx={0}
+        cy={bowlCy}
+        rx={bowlRx}
+        ry={bowlRy}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+function symbolSink(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const inset = Math.min(40, object.widthMm * 0.06);
+  const basinInsetX = object.widthMm * 0.18;
+  const basinInsetY = object.depthMm * 0.2;
+  const props = commonProps(ctx, locked);
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        rx={inset}
+        {...props}
+      />
+      <ellipse
+        cx={0}
+        cy={0}
+        rx={halfW - basinInsetX}
+        ry={halfD - basinInsetY}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
+function symbolShower(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const props = commonProps(ctx, locked);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const cornerLen = Math.min(halfW, halfD) * 0.35;
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const lineStroke = {
+    className: lineClass,
+    strokeWidth: SCREEN_STROKE_PX,
+    strokeDasharray: dash,
+    vectorEffect: "non-scaling-stroke" as const,
+  };
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        {...props}
+      />
+      <circle
+        cx={0}
+        cy={0}
+        r={Math.min(24, object.widthMm * 0.04)}
+        className={props.className}
+        fill="currentColor"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={-halfW}
+        y1={-halfD}
+        x2={-halfW + cornerLen}
+        y2={-halfD + cornerLen}
+        {...lineStroke}
+      />
+      <line
+        x1={halfW}
+        y1={-halfD}
+        x2={halfW - cornerLen}
+        y2={-halfD + cornerLen}
+        {...lineStroke}
+      />
+    </>
+  );
+}
+
+function symbolBathtub(ctx: SymbolContext): React.ReactNode {
+  const { object } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const outerRx = Math.min(halfD * 0.45, 180);
+  const rimInset = Math.min(50, object.widthMm * 0.04, object.depthMm * 0.06);
+  const props = commonProps(ctx, locked);
+  return (
+    <>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        rx={outerRx}
+        {...props}
+      />
+      <rect
+        x={-halfW + rimInset}
+        y={-halfD + rimInset}
+        width={object.widthMm - rimInset * 2}
+        height={object.depthMm - rimInset * 2}
+        rx={Math.max(outerRx - rimInset, 20)}
+        className={props.className}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+}
+
 function symbolWindowOpening(ctx: SymbolContext): React.ReactNode {
   const { object } = ctx;
   const locked = isObjectLocked(object);
@@ -494,7 +680,12 @@ const CATALOG_SYMBOLS: Record<
 > = {
   chair: symbolChair,
   table: symbolTable,
+  couch: symbolCouch,
   "stairs-u": symbolStairsU,
+  toilet: symbolToilet,
+  sink: symbolSink,
+  shower: symbolShower,
+  bathtub: symbolBathtub,
   "door-opening": symbolDoorOpening,
   "door-sliding": symbolPocketDoor,
   "window-opening": symbolWindowOpening,

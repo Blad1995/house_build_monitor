@@ -19,8 +19,6 @@ export const DEFAULT_WALL_THICKNESS_MM = 220;
 /** Thickness choices shown in the wall toolbar. Other values are custom. */
 export const WALL_THICKNESS_OPTIONS_MM = [100, 150, 220] as const;
 
-export type PlanShapeKind = "wall" | "line" | "rectangle" | "ellipse";
-
 export type PlanLine = {
   id: string;
   x1: number;
@@ -28,15 +26,9 @@ export type PlanLine = {
   x2: number;
   y2: number;
   thicknessMm: number;
-  /** Missing kind is a wall, so older in-memory drawings still render. */
-  kind?: PlanShapeKind;
   /** Locked shapes stay selected but cannot be moved or resized. */
   locked?: boolean;
 };
-
-export function shapeKind(line: Pick<PlanLine, "kind">): PlanShapeKind {
-  return line.kind ?? "wall";
-}
 
 export function isLineLocked(line: Pick<PlanLine, "locked">): boolean {
   return line.locked === true;
@@ -45,7 +37,12 @@ export function isLineLocked(line: Pick<PlanLine, "locked">): boolean {
 export type PlanCatalogKind =
   | "chair"
   | "table"
+  | "couch"
   | "stairs-u"
+  | "toilet"
+  | "sink"
+  | "shower"
+  | "bathtub"
   | "door-opening"
   | "door-sliding"
   | "window-opening"
@@ -275,8 +272,6 @@ export type SnapPointOptions = {
   endpoints?: readonly { x: number; y: number }[];
   anchor?: { x: number; y: number } | null;
   orthogonal?: boolean;
-  /** Right-angle snap on a rectangle or ellipse locks equal width and height. */
-  square?: boolean;
   /** Hold Ctrl to snap onto corners and edges of other shapes. */
   joinShapes?: boolean;
   joinLines?: readonly PlanLine[];
@@ -343,27 +338,7 @@ export function closestPointOnSegment(
 }
 
 function shapeOutline(line: PlanLine): { x: number; y: number }[] {
-  const kind = shapeKind(line);
-  if (kind === "wall") {
-    return wallCorners(line);
-  }
-  if (kind === "rectangle") {
-    return rectangleCorners(line);
-  }
-  if (kind === "ellipse") {
-    const rx = Math.abs(line.x2 - line.x1);
-    const ry = Math.abs(line.y2 - line.y1);
-    return [
-      { x: line.x1 - rx, y: line.y1 - ry },
-      { x: line.x1 + rx, y: line.y1 - ry },
-      { x: line.x1 + rx, y: line.y1 + ry },
-      { x: line.x1 - rx, y: line.y1 + ry },
-    ];
-  }
-  return [
-    { x: line.x1, y: line.y1 },
-    { x: line.x2, y: line.y2 },
-  ];
+  return wallCorners(line);
 }
 
 /**
@@ -380,9 +355,7 @@ export function collectJoinTargets(
     }
     const outline = shapeOutline(line);
     points.push(...outline);
-    if (shapeKind(line) === "wall" || shapeKind(line) === "line") {
-      points.push({ x: line.x1, y: line.y1 }, { x: line.x2, y: line.y2 });
-    }
+    points.push({ x: line.x1, y: line.y1 }, { x: line.x2, y: line.y2 });
     for (let index = 0; index < outline.length; index += 1) {
       const start = outline[index];
       const end = outline[(index + 1) % outline.length];
@@ -453,7 +426,6 @@ export function snapWorldPoint(
     endpoints = [],
     anchor = null,
     orthogonal = false,
-    square = false,
     joinShapes = false,
     joinLines = [],
     exceptLineId,
@@ -462,16 +434,7 @@ export function snapWorldPoint(
   let sx = x;
   let sy = y;
 
-  if (square && anchor !== null) {
-    const grid = snapToGridPoint(sx, sy, gridMm);
-    const dx = grid.x - anchor.x;
-    const dy = grid.y - anchor.y;
-    const side = Math.max(Math.abs(dx), Math.abs(dy));
-    const signX = dx === 0 ? 1 : Math.sign(dx);
-    const signY = dy === 0 ? 1 : Math.sign(dy);
-    sx = anchor.x + signX * side;
-    sy = anchor.y + signY * side;
-  } else if (orthogonal && anchor !== null) {
+  if (orthogonal && anchor !== null) {
     const ortho = applyOrthogonal(sx, sy, anchor.x, anchor.y);
     const horizontal = ortho.y === anchor.y;
     if (horizontal) {
@@ -501,33 +464,6 @@ export function snapWorldPoint(
   }
 
   return { x: sx, y: sy };
-}
-
-export function rectangleCorners(
-  line: Pick<PlanLine, "x1" | "y1" | "x2" | "y2">,
-): { x: number; y: number }[] {
-  return [
-    { x: line.x1, y: line.y1 },
-    { x: line.x2, y: line.y1 },
-    { x: line.x2, y: line.y2 },
-    { x: line.x1, y: line.y2 },
-  ];
-}
-
-export function rectangleSizeMm(
-  line: Pick<PlanLine, "x1" | "y1" | "x2" | "y2">,
-) {
-  return {
-    widthMm: Math.abs(line.x2 - line.x1),
-    heightMm: Math.abs(line.y2 - line.y1),
-  };
-}
-
-export function ellipseSizeMm(line: Pick<PlanLine, "x1" | "y1" | "x2" | "y2">) {
-  return {
-    widthMm: Math.abs(line.x2 - line.x1) * 2,
-    heightMm: Math.abs(line.y2 - line.y1) * 2,
-  };
 }
 
 export function collectLineEndpoints(
@@ -574,38 +510,6 @@ export function hitTestLine(
   line: PlanLine,
   extraMm: number,
 ): boolean {
-  const kind = shapeKind(line);
-  if (kind === "rectangle") {
-    const left = Math.min(line.x1, line.x2) - extraMm;
-    const right = Math.max(line.x1, line.x2) + extraMm;
-    const top = Math.min(line.y1, line.y2) - extraMm;
-    const bottom = Math.max(line.y1, line.y2) + extraMm;
-    return (
-      worldX >= left && worldX <= right && worldY >= top && worldY <= bottom
-    );
-  }
-  if (kind === "ellipse") {
-    const rx = Math.abs(line.x2 - line.x1) + extraMm;
-    const ry = Math.abs(line.y2 - line.y1) + extraMm;
-    if (rx <= 0 || ry <= 0) {
-      return false;
-    }
-    const nx = (worldX - line.x1) / rx;
-    const ny = (worldY - line.y1) / ry;
-    return nx * nx + ny * ny <= 1;
-  }
-  if (kind === "line") {
-    return (
-      distancePointToSegment(
-        worldX,
-        worldY,
-        line.x1,
-        line.y1,
-        line.x2,
-        line.y2,
-      ) <= extraMm
-    );
-  }
   const half =
     (line.thicknessMm > 0 ? line.thicknessMm : DEFAULT_WALL_THICKNESS_MM) / 2;
   return (
@@ -653,30 +557,14 @@ function shapeBounds(line: PlanLine): {
   top: number;
   bottom: number;
 } {
-  const kind = shapeKind(line);
-  if (kind === "ellipse") {
-    const rx = Math.abs(line.x2 - line.x1);
-    const ry = Math.abs(line.y2 - line.y1);
-    return {
-      left: line.x1 - rx,
-      right: line.x1 + rx,
-      top: line.y1 - ry,
-      bottom: line.y1 + ry,
-    };
-  }
-  let left = Math.min(line.x1, line.x2);
-  let right = Math.max(line.x1, line.x2);
-  let top = Math.min(line.y1, line.y2);
-  let bottom = Math.max(line.y1, line.y2);
-  if (kind === "wall") {
-    const half =
-      (line.thicknessMm > 0 ? line.thicknessMm : DEFAULT_WALL_THICKNESS_MM) / 2;
-    left -= half;
-    right += half;
-    top -= half;
-    bottom += half;
-  }
-  return { left, right, top, bottom };
+  const half =
+    (line.thicknessMm > 0 ? line.thicknessMm : DEFAULT_WALL_THICKNESS_MM) / 2;
+  return {
+    left: Math.min(line.x1, line.x2) - half,
+    right: Math.max(line.x1, line.x2) + half,
+    top: Math.min(line.y1, line.y2) - half,
+    bottom: Math.max(line.y1, line.y2) + half,
+  };
 }
 
 export function findLineAtPoint(
@@ -721,9 +609,7 @@ export function updateLineThickness(
   thicknessMm: number,
 ): PlanLine[] {
   return lines.map((line) =>
-    line.id === lineId && shapeKind(line) === "wall"
-      ? { ...line, thicknessMm }
-      : line,
+    line.id === lineId ? { ...line, thicknessMm } : line,
   );
 }
 
@@ -738,50 +624,6 @@ export function setLineLength(line: PlanLine, lengthMm: number): PlanLine {
     ...line,
     x2: line.x1 + (line.x2 - line.x1) * scale,
     y2: line.y1 + (line.y2 - line.y1) * scale,
-  };
-}
-
-export function setRectangleSize(
-  line: PlanLine,
-  widthMm: number,
-  heightMm: number,
-): PlanLine {
-  const signX = line.x2 >= line.x1 ? 1 : -1;
-  const signY = line.y2 >= line.y1 ? 1 : -1;
-  return {
-    ...line,
-    x2: line.x1 + signX * widthMm,
-    y2: line.y1 + signY * heightMm,
-  };
-}
-
-export function setEllipseSize(
-  line: PlanLine,
-  widthMm: number,
-  heightMm: number,
-): PlanLine {
-  const signX = line.x2 >= line.x1 ? 1 : -1;
-  const signY = line.y2 >= line.y1 ? 1 : -1;
-  return {
-    ...line,
-    x2: line.x1 + signX * (widthMm / 2),
-    y2: line.y1 + signY * (heightMm / 2),
-  };
-}
-
-export function translateShapeStart(
-  line: PlanLine,
-  x: number,
-  y: number,
-): PlanLine {
-  const dx = x - line.x1;
-  const dy = y - line.y1;
-  return {
-    ...line,
-    x1: x,
-    y1: y,
-    x2: line.x2 + dx,
-    y2: line.y2 + dy,
   };
 }
 

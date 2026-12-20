@@ -3,7 +3,6 @@
 import * as React from "react";
 import {
   ChevronDownIcon,
-  CircleIcon,
   FlipHorizontal2Icon,
   HandIcon,
   LockIcon,
@@ -12,7 +11,6 @@ import {
   PlusIcon,
   RectangleHorizontalIcon,
   RotateCwIcon,
-  SquareIcon,
   Trash2Icon,
   UnlockIcon,
 } from "lucide-react";
@@ -28,7 +26,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -39,19 +36,9 @@ import {
 } from "@/components/ui/tooltip";
 import { HOUSE } from "@/content/house";
 import { catalogItem, type PlanCatalogItem } from "@/lib/plan-catalog";
-import {
-  WALL_THICKNESS_OPTIONS_MM,
-  type PlanCatalogKind,
-} from "@/lib/plan-drawing";
+import { type PlanCatalogKind } from "@/lib/plan-drawing";
 
-export type PlanToolId =
-  | "pan"
-  | "select"
-  | "wall"
-  | "line"
-  | "rectangle"
-  | "ellipse"
-  | "delete";
+export type PlanToolId = "pan" | "select" | "wall" | "delete";
 
 type PlanToolbarProps = {
   activeTool: PlanToolId;
@@ -66,16 +53,12 @@ type PlanToolbarProps = {
   onToggleLock?: () => void;
   rightAngle?: boolean;
   onRightAngleChange?: (enabled: boolean) => void;
-  wallThicknessMm: number;
-  onWallThicknessChange: (thicknessMm: number) => void;
   placeKind?: PlanCatalogKind | null;
   onPlaceKindChange?: (kind: PlanCatalogKind) => void;
   onRotateSelection?: () => void;
-  onFlipFacing?: () => void;
-  onFlipHand?: () => void;
+  onCycleFlip?: () => void;
   canRotateSelection?: boolean;
-  canFlipSelection?: boolean;
-  canFlipHandSelection?: boolean;
+  canCycleFlip?: boolean;
 };
 
 const CATALOG_MENU_CATEGORIES: {
@@ -86,7 +69,12 @@ const CATALOG_MENU_CATEGORIES: {
   {
     category: "furniture",
     label: "Furniture",
-    kindOrder: ["table", "chair"],
+    kindOrder: ["table", "chair", "couch"],
+  },
+  {
+    category: "bathroom",
+    label: "Bathroom",
+    kindOrder: ["toilet", "sink", "shower", "bathtub"],
   },
   {
     category: "openings",
@@ -118,16 +106,12 @@ export function PlanToolbar({
   onToggleLock,
   rightAngle = false,
   onRightAngleChange,
-  wallThicknessMm,
-  onWallThicknessChange,
   placeKind = null,
   onPlaceKindChange,
   onRotateSelection,
-  onFlipFacing,
-  onFlipHand,
+  onCycleFlip,
   canRotateSelection = false,
-  canFlipSelection = false,
-  canFlipHandSelection = false,
+  canCycleFlip = false,
 }: PlanToolbarProps) {
   const homeItemsLabel =
     placeKind !== null && placeKind !== undefined
@@ -162,18 +146,6 @@ export function PlanToolbar({
             <RectangleHorizontalIcon />
             Wall
             <ShortcutKey>W</ShortcutKey>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="line" aria-label="Draw line">
-            <MinusIcon />
-            Line
-          </ToggleGroupItem>
-          <ToggleGroupItem value="rectangle" aria-label="Draw rectangle">
-            <SquareIcon />
-            Rectangle
-          </ToggleGroupItem>
-          <ToggleGroupItem value="ellipse" aria-label="Draw ellipse">
-            <CircleIcon />
-            Ellipse
           </ToggleGroupItem>
           <ToggleGroupItem value="delete" aria-label="Delete">
             <Trash2Icon />
@@ -251,42 +223,20 @@ export function PlanToolbar({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!canFlipSelection}
+                disabled={!canCycleFlip}
                 onClick={() => {
-                  onFlipFacing?.();
+                  onCycleFlip?.();
                 }}
-                aria-label="Flip opening to other side of wall"
+                aria-label="Flip (F)"
               />
             }
           >
             <FlipHorizontal2Icon />
-            Flip side
+            Flip
+            <ShortcutKey>F</ShortcutKey>
           </TooltipTrigger>
           <TooltipContent>
-            Flip which side of the wall the opening uses
-          </TooltipContent>
-        </Tooltip>
-
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!canFlipHandSelection}
-                onClick={() => {
-                  onFlipHand?.();
-                }}
-                aria-label="Flip opening hand or mirror stairs"
-              />
-            }
-          >
-            <FlipHorizontal2Icon className="scale-x-[-1]" />
-            Flip hand
-          </TooltipTrigger>
-          <TooltipContent>
-            Flip hinge or slide hand for openings; mirror U-shaped stairs
+            Cycle opening side and hand (four poses); mirror U-shaped stairs
           </TooltipContent>
         </Tooltip>
 
@@ -305,8 +255,7 @@ export function PlanToolbar({
             Right angle
           </TooltipTrigger>
           <TooltipContent>
-            Keep walls and lines at a right angle. Rectangles become squares and
-            ellipses become circles.
+            Keep walls at a right angle when drawing or moving endpoints.
           </TooltipContent>
         </Tooltip>
 
@@ -341,60 +290,6 @@ export function PlanToolbar({
               : "Lock so the shape cannot move"}
           </TooltipContent>
         </Tooltip>
-
-        <Separator orientation="vertical" className="hidden h-6 sm:block" />
-
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Thickness</span>
-          <ToggleGroup
-            variant="outline"
-            size="sm"
-            value={[String(wallThicknessMm)]}
-            onValueChange={(values) => {
-              const next = values.at(-1);
-              if (next === undefined) {
-                return;
-              }
-              const thicknessMm = Number(next);
-              if (Number.isFinite(thicknessMm)) {
-                onWallThicknessChange(thicknessMm);
-              }
-            }}
-            aria-label="Wall thickness"
-          >
-            {WALL_THICKNESS_OPTIONS_MM.map((thicknessMm) => (
-              <ToggleGroupItem
-                key={thicknessMm}
-                value={String(thicknessMm)}
-                aria-label={`${thicknessMm} millimetres`}
-              >
-                {thicknessMm}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <Input
-            type="number"
-            inputMode="decimal"
-            min={1}
-            step={1}
-            aria-label="Custom wall thickness in millimetres"
-            className="h-7 w-20"
-            placeholder="Custom"
-            value={
-              WALL_THICKNESS_OPTIONS_MM.some(
-                (option) => option === wallThicknessMm,
-              )
-                ? ""
-                : String(wallThicknessMm)
-            }
-            onChange={(event) => {
-              const thicknessMm = Number(event.target.value);
-              if (Number.isFinite(thicknessMm) && thicknessMm > 0) {
-                onWallThicknessChange(thicknessMm);
-              }
-            }}
-          />
-        </div>
 
         <Separator orientation="vertical" className="hidden h-6 sm:block" />
 

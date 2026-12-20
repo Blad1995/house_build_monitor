@@ -4,7 +4,6 @@ import {
   distancePointToSegment,
   MIN_OBJECT_SIZE_MM,
   normalizeRotationDeg,
-  shapeKind,
   snapRadiusMm,
   snapWorldPoint,
   type PlanCatalogKind,
@@ -21,7 +20,7 @@ export type PlanFlipMode = "opening" | "mirror" | "none";
 export type PlanCatalogItem = {
   kind: PlanCatalogKind;
   label: string;
-  category: "furniture" | "openings" | "stairs";
+  category: "furniture" | "bathroom" | "openings" | "stairs";
   placement: PlanPlacement;
   defaultWidthMm: number;
   defaultDepthMm: number;
@@ -31,6 +30,7 @@ export type PlanCatalogItem = {
   flipMode: PlanFlipMode;
   canResize: boolean;
   canResizeDepth: boolean;
+  selectAfterPlace: boolean;
 };
 
 export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
@@ -47,6 +47,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     flipMode: "none",
     canResize: true,
     canResizeDepth: true,
+    selectAfterPlace: false,
   },
   {
     kind: "table",
@@ -61,6 +62,22 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     flipMode: "none",
     canResize: true,
     canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "couch",
+    label: "Couch",
+    category: "furniture",
+    placement: "free",
+    defaultWidthMm: 2000,
+    defaultDepthMm: 900,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
   },
   {
     kind: "stairs-u",
@@ -75,6 +92,67 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     flipMode: "mirror",
     canResize: true,
     canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "toilet",
+    label: "Toilet",
+    category: "bathroom",
+    placement: "free",
+    defaultWidthMm: 400,
+    defaultDepthMm: 700,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "sink",
+    label: "Sink",
+    category: "bathroom",
+    placement: "free",
+    defaultWidthMm: 550,
+    defaultDepthMm: 450,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "shower",
+    label: "Shower",
+    category: "bathroom",
+    placement: "free",
+    defaultWidthMm: 900,
+    defaultDepthMm: 900,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "bathtub",
+    label: "Bathtub",
+    category: "bathroom",
+    placement: "free",
+    defaultWidthMm: 1700,
+    defaultDepthMm: 750,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
   },
   {
     kind: "door-opening",
@@ -89,6 +167,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     flipMode: "opening",
     canResize: true,
     canResizeDepth: false,
+    selectAfterPlace: true,
   },
   {
     kind: "door-sliding",
@@ -103,6 +182,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     flipMode: "opening",
     canResize: true,
     canResizeDepth: false,
+    selectAfterPlace: true,
   },
   {
     kind: "window-opening",
@@ -117,6 +197,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     flipMode: "opening",
     canResize: true,
     canResizeDepth: false,
+    selectAfterPlace: true,
   },
   {
     kind: "window-sliding",
@@ -131,6 +212,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     flipMode: "opening",
     canResize: true,
     canResizeDepth: false,
+    selectAfterPlace: true,
   },
 ];
 
@@ -729,9 +811,6 @@ export function snapOpeningToWall(args: {
   let foundWall = false;
 
   for (const line of lines) {
-    if (shapeKind(line) !== "wall") {
-      continue;
-    }
     const distance = distancePointToSegment(
       x,
       y,
