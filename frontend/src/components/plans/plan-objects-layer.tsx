@@ -469,9 +469,9 @@ function symbolCouch(ctx: SymbolContext): React.ReactNode {
         {...props}
       />
       <path
-        d={`M ${-halfW} ${-halfD + backH} Q ${0} ${
-          -halfD - backH * 0.4
-        } ${halfW} ${-halfD + backH}`}
+        d={`M ${-halfW} ${-halfD + backH} Q ${0} ${-halfD + backH * 0.2} ${halfW} ${
+          -halfD + backH
+        }`}
         className={lineClass}
         strokeWidth={SCREEN_STROKE_PX}
         strokeDasharray={ctx.dashed ? "6 4" : undefined}
@@ -494,12 +494,13 @@ function symbolCouchCorner(ctx: SymbolContext): React.ReactNode {
   const backH = Math.min(120, arm * 0.24);
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const dash = ctx.dashed ? "6 4" : undefined;
   const pathD = [
     `M ${-halfW} ${halfD}`,
-    `L ${-halfW} ${-halfD + arm}`,
-    `L ${halfW - arm} ${-halfD + arm}`,
+    `L ${-halfW} ${-halfD}`,
     `L ${halfW - arm} ${-halfD}`,
-    `L ${halfW} ${-halfD}`,
+    `L ${halfW - arm} ${-halfD + arm}`,
+    `L ${halfW} ${-halfD + arm}`,
     `L ${halfW} ${halfD}`,
     "Z",
   ].join(" ");
@@ -507,28 +508,17 @@ function symbolCouchCorner(ctx: SymbolContext): React.ReactNode {
     <>
       <path d={pathD} {...props} />
       <path
-        d={`M ${-halfW} ${-halfD + arm} L ${halfW - arm} ${-halfD + arm}`}
+        d={`M ${-halfW} ${-halfD + backH} L ${halfW - arm} ${-halfD + backH}`}
         className={lineClass}
         strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
       <path
-        d={`M ${halfW - arm} ${-halfD + arm} L ${halfW - arm} ${-halfD}`}
+        d={`M ${-halfW + backH} ${-halfD} L ${-halfW + backH} ${-halfD + arm}`}
         className={lineClass}
         strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
-      />
-      <rect
-        x={-halfW}
-        y={halfD - backH - arm * 0.15}
-        width={object.widthMm - arm * 0.4}
-        height={backH}
-        className={props.className}
-        fill="none"
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
     </>
@@ -753,7 +743,9 @@ function symbolCupboardOverhead(ctx: SymbolContext): React.ReactNode {
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
   const gap = Math.min(40, object.widthMm * 0.02);
-  const shelfY = -halfD + object.depthMm * 0.35;
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const handleHalf = Math.min(28, object.depthMm * 0.22);
+  const handleY = -halfD + object.depthMm * 0.5;
   return (
     <>
       <rect
@@ -761,7 +753,12 @@ function symbolCupboardOverhead(ctx: SymbolContext): React.ReactNode {
         y={-halfD}
         width={object.widthMm}
         height={object.depthMm}
-        {...props}
+        className={lineClass}
+        fill="none"
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash ?? "6 4"}
+        vectorEffect="non-scaling-stroke"
+        opacity={ctx.selected ? 1 : 0.9}
       />
       <line
         x1={0}
@@ -769,38 +766,39 @@ function symbolCupboardOverhead(ctx: SymbolContext): React.ReactNode {
         x2={0}
         y2={halfD}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeWidth={SCREEN_STROKE_PX * 0.85}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
       <line
         x1={-halfW}
-        y1={shelfY}
+        y1={-halfD + object.depthMm * 0.22}
         x2={halfW}
-        y2={shelfY}
+        y2={-halfD + object.depthMm * 0.22}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 0.9}
-        strokeDasharray={ctx.dashed ? "4 3" : undefined}
+        strokeWidth={SCREEN_STROKE_PX * 0.85}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
+        opacity={0.85}
       />
       <line
         x1={-halfW + object.widthMm / 4 - gap}
-        y1={0}
+        y1={handleY - handleHalf}
         x2={-halfW + object.widthMm / 4 + gap}
-        y2={0}
+        y2={handleY + handleHalf}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.3}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeWidth={SCREEN_STROKE_PX * 1.2}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
       <line
         x1={halfW - object.widthMm / 4 - gap}
-        y1={0}
+        y1={handleY - handleHalf}
         x2={halfW - object.widthMm / 4 + gap}
-        y2={0}
+        y2={handleY + handleHalf}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.3}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeWidth={SCREEN_STROKE_PX * 1.2}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
     </>
@@ -865,12 +863,13 @@ function symbolStoveInduction(ctx: SymbolContext): React.ReactNode {
   const halfD = object.depthMm / 2;
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
-  const r = Math.min(object.widthMm, object.depthMm) * 0.14;
+  const span = 0.25;
+  const r = Math.min(object.widthMm, object.depthMm) * span * 0.38;
   const positions = [
-    { cx: -halfW * 0.42, cy: -halfD * 0.42 },
-    { cx: halfW * 0.1, cy: -halfD * 0.42 },
-    { cx: -halfW * 0.42, cy: halfD * 0.1 },
-    { cx: halfW * 0.1, cy: halfD * 0.1 },
+    { cx: -halfW * span, cy: -halfD * span },
+    { cx: halfW * span, cy: -halfD * span },
+    { cx: -halfW * span, cy: halfD * span },
+    { cx: halfW * span, cy: halfD * span },
   ];
   return (
     <>
@@ -905,7 +904,10 @@ function symbolFridge(ctx: SymbolContext): React.ReactNode {
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
   const doorW = object.widthMm / 2;
-  const handleLen = Math.min(80, object.depthMm * 0.2);
+  const handleLen = Math.min(100, object.depthMm * 0.26);
+  const handleInset = doorW * 0.15;
+  const leftHandleX = -halfW + handleInset;
+  const rightHandleX = halfW - handleInset;
   return (
     <>
       <rect
@@ -926,9 +928,9 @@ function symbolFridge(ctx: SymbolContext): React.ReactNode {
         vectorEffect="non-scaling-stroke"
       />
       <line
-        x1={-halfW + doorW * 0.15}
+        x1={leftHandleX}
         y1={0}
-        x2={-halfW + doorW * 0.15}
+        x2={leftHandleX}
         y2={handleLen}
         className={lineClass}
         strokeWidth={SCREEN_STROKE_PX * 1.2}
@@ -936,9 +938,9 @@ function symbolFridge(ctx: SymbolContext): React.ReactNode {
         vectorEffect="non-scaling-stroke"
       />
       <line
-        x1={doorW * 0.15}
+        x1={rightHandleX}
         y1={0}
-        x2={doorW * 0.15}
+        x2={rightHandleX}
         y2={handleLen}
         className={lineClass}
         strokeWidth={SCREEN_STROKE_PX * 1.2}
@@ -1305,11 +1307,25 @@ function symbolToilet(ctx: SymbolContext): React.ReactNode {
   const halfD = object.depthMm / 2;
   const tankH = Math.min(object.depthMm * 0.28, 200);
   const props = commonProps(ctx, locked);
-  const bowlRx = halfW * 0.85;
-  const bowlRy = (halfD - tankH * 0.5) * 0.75;
-  const bowlCy = tankH * 0.35;
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const tankBottom = -halfD + tankH;
+  const bowlRx = halfW * 0.82;
+  const bowlZoneH = halfD - tankBottom;
+  const bowlRy = bowlZoneH * 0.42;
+  const bowlCy = tankBottom + bowlRy * 0.88;
   return (
     <>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 0.75}
+        strokeDasharray={ctx.dashed ? "6 4" : "8 5"}
+        vectorEffect="non-scaling-stroke"
+        opacity={0.55}
+      />
       <rect
         x={-halfW + object.widthMm * 0.08}
         y={-halfD}
