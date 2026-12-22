@@ -626,8 +626,8 @@ function symbolTvOnStand(ctx: SymbolContext): React.ReactNode {
   const halfD = object.depthMm / 2;
   const standH = object.depthMm * 0.45;
   const screenH = object.depthMm - standH;
+  const screenInset = object.widthMm * 0.04;
   const props = commonProps(ctx, locked);
-  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
   return (
     <>
       <rect
@@ -638,23 +638,13 @@ function symbolTvOnStand(ctx: SymbolContext): React.ReactNode {
         {...props}
       />
       <rect
-        x={-halfW * 0.92}
+        x={-halfW + screenInset}
         y={-halfD}
-        width={object.widthMm * 0.92}
+        width={object.widthMm - screenInset * 2}
         height={screenH}
         className={props.className}
         fill="none"
         strokeWidth={SCREEN_STROKE_PX * 1.1}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
-      />
-      <line
-        x1={0}
-        y1={-halfD + screenH * 0.35}
-        x2={0}
-        y2={-halfD + screenH * 0.85}
-        className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX}
         strokeDasharray={ctx.dashed ? "6 4" : undefined}
         vectorEffect="non-scaling-stroke"
       />
@@ -669,6 +659,9 @@ function symbolTvWall(ctx: SymbolContext): React.ReactNode {
   const halfD = object.depthMm / 2;
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const thinDepth = object.depthMm < 120;
+  const detailStroke = thinDepth ? SCREEN_STROKE_PX * 0.75 : SCREEN_STROKE_PX;
+  const dash = ctx.dashed ? "6 4" : undefined;
   return (
     <>
       <rect
@@ -684,8 +677,8 @@ function symbolTvWall(ctx: SymbolContext): React.ReactNode {
         x2={halfW * 0.85}
         y2={0}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.2}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeWidth={detailStroke * 1.1}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
       <path
@@ -693,8 +686,8 @@ function symbolTvWall(ctx: SymbolContext): React.ReactNode {
           halfW * 0.15
         } ${halfD}`}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeWidth={detailStroke}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
     </>
@@ -707,15 +700,16 @@ function symbolPlant(ctx: SymbolContext): React.ReactNode {
   const halfW = object.widthMm / 2;
   const halfD = object.depthMm / 2;
   const potH = object.depthMm * 0.28;
+  const potW = object.widthMm * 0.55;
   const r = Math.min(halfW, halfD - potH) * 0.75;
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
   return (
     <>
       <rect
-        x={-halfW * 0.55}
+        x={-potW / 2}
         y={halfD - potH}
-        width={object.widthMm * 0.55}
+        width={potW}
         height={potH}
         {...props}
       />
@@ -979,13 +973,23 @@ function symbolDishwasher(ctx: SymbolContext): React.ReactNode {
         x2={halfW}
         y2={-halfD + object.depthMm * 0.22}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX}
+        strokeWidth={SCREEN_STROKE_PX * 1.35}
+        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <rect
+        x={-halfW + object.widthMm * 0.08}
+        y={-halfD + object.depthMm * 0.04}
+        width={object.widthMm * 0.84}
+        height={object.depthMm * 0.14}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 0.85}
         strokeDasharray={ctx.dashed ? "6 4" : undefined}
         vectorEffect="non-scaling-stroke"
       />
       <line
         x1={0}
-        y1={-halfD + object.depthMm * 0.12}
+        y1={-halfD + object.depthMm * 0.1}
         x2={0}
         y2={-halfD + object.depthMm * 0.2}
         className={lineClass}
@@ -1021,9 +1025,10 @@ function symbolOven(ctx: SymbolContext): React.ReactNode {
         height={object.depthMm - inset * 2.2}
         className={props.className}
         fill="none"
-        strokeWidth={SCREEN_STROKE_PX}
+        strokeWidth={SCREEN_STROKE_PX * 0.7}
         strokeDasharray={ctx.dashed ? "6 4" : undefined}
         vectorEffect="non-scaling-stroke"
+        opacity={0.85}
       />
       <line
         x1={-halfW}
@@ -1145,6 +1150,10 @@ function symbolNightStand(ctx: SymbolContext): React.ReactNode {
   const halfD = object.depthMm / 2;
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const doorY0 = object.depthMm * 0.08;
+  const doorY1 = object.depthMm * 0.52;
+  const handleLen = Math.min(36, object.widthMm * 0.14);
   return (
     <>
       <rect
@@ -1155,23 +1164,23 @@ function symbolNightStand(ctx: SymbolContext): React.ReactNode {
         {...props}
       />
       <line
-        x1={-halfW}
-        y1={0}
-        x2={halfW}
-        y2={0}
+        x1={-halfW + object.widthMm * 0.12}
+        y1={-halfD + doorY0}
+        x2={-halfW + object.widthMm * 0.12}
+        y2={-halfD + doorY1}
         className={lineClass}
         strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
       <line
-        x1={0}
-        y1={0}
-        x2={0}
-        y2={halfD - object.depthMm * 0.15}
+        x1={-halfW + object.widthMm * 0.12}
+        y1={-halfD + (doorY0 + doorY1) / 2 - handleLen / 2}
+        x2={-halfW + object.widthMm * 0.12 + handleLen}
+        y2={-halfD + (doorY0 + doorY1) / 2 - handleLen / 2}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.2}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeWidth={SCREEN_STROKE_PX * 1.15}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
     </>
@@ -1232,6 +1241,8 @@ function symbolOfficeChair(ctx: SymbolContext): React.ReactNode {
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
   const baseR = Math.min(halfW * 0.55, 180);
+  const seatW = object.widthMm * 0.7;
+  const seatX = -object.widthMm * 0.35;
   return (
     <>
       <circle
@@ -1244,17 +1255,17 @@ function symbolOfficeChair(ctx: SymbolContext): React.ReactNode {
         vectorEffect="non-scaling-stroke"
       />
       <rect
-        x={-halfW * 0.7}
+        x={seatX}
         y={-halfD + seatInset}
-        width={object.widthMm * 0.7}
+        width={seatW}
         height={object.depthMm * 0.55}
         rx={30}
         {...props}
       />
       <rect
-        x={-halfW * 0.7}
+        x={seatX}
         y={-halfD}
-        width={object.widthMm * 0.7}
+        width={seatW}
         height={backH}
         className={props.className}
         fill="none"
@@ -1363,6 +1374,10 @@ function symbolSink(ctx: SymbolContext): React.ReactNode {
   const basinInsetX = object.widthMm * 0.18;
   const basinInsetY = object.depthMm * 0.2;
   const props = commonProps(ctx, locked);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const tapY = halfD - object.depthMm * 0.18;
+  const drainR = Math.min(14, object.widthMm * 0.03);
   return (
     <>
       <rect
@@ -1381,7 +1396,26 @@ function symbolSink(ctx: SymbolContext): React.ReactNode {
         className={props.className}
         fill="none"
         strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <circle
+        cx={0}
+        cy={tapY}
+        r={drainR}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 0.9}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={0}
+        y1={-halfD + object.depthMm * 0.12}
+        x2={0}
+        y2={tapY - drainR * 1.2}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 0.85}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
     </>
@@ -1436,6 +1470,26 @@ function symbolShower(ctx: SymbolContext): React.ReactNode {
         y2={-halfD + cornerLen}
         {...lineStroke}
       />
+      <path
+        d={`M ${-halfW + cornerLen * 0.4} ${halfD - cornerLen * 0.25} A ${
+          cornerLen * 0.65
+        } ${cornerLen * 0.65} 0 0 1 ${-halfW + cornerLen} ${halfD}`}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 0.9}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={-halfW + object.widthMm * 0.08}
+        y1={halfD - object.depthMm * 0.06}
+        x2={halfW - object.widthMm * 0.08}
+        y2={halfD - object.depthMm * 0.06}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 0.85}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+        opacity={0.9}
+      />
     </>
   );
 }
@@ -1448,6 +1502,10 @@ function symbolBathtub(ctx: SymbolContext): React.ReactNode {
   const outerRx = Math.min(halfD * 0.45, 180);
   const rimInset = Math.min(50, object.widthMm * 0.04, object.depthMm * 0.06);
   const props = commonProps(ctx, locked);
+  const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const drainY = halfD - object.depthMm * 0.14;
+  const drainR = Math.min(12, object.widthMm * 0.025);
   return (
     <>
       <rect
@@ -1467,7 +1525,16 @@ function symbolBathtub(ctx: SymbolContext): React.ReactNode {
         className={props.className}
         fill="none"
         strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <circle
+        cx={0}
+        cy={drainY}
+        r={drainR}
+        className={lineClass}
+        strokeWidth={SCREEN_STROKE_PX * 0.85}
+        strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
     </>
@@ -1828,9 +1895,9 @@ function symbolWindowOpening(ctx: SymbolContext): React.ReactNode {
       />
       <rect
         x={-halfW + frameInset}
-        y={-halfD + frameInset * 0.5}
+        y={-halfD + frameInset}
         width={object.widthMm - frameInset * 2}
-        height={object.depthMm - frameInset}
+        height={object.depthMm - frameInset * 2}
         className={props.className}
         fill="none"
         strokeWidth={SCREEN_STROKE_PX * 0.85}
