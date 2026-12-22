@@ -63,6 +63,25 @@ function commonProps(ctx: SymbolContext, locked: boolean) {
   };
 }
 
+type DetailStrokeTier = "light" | "normal" | "emphasis";
+
+const DETAIL_STROKE_MULTIPLIERS: Record<DetailStrokeTier, number> = {
+  light: 0.7,
+  normal: 1,
+  emphasis: 1.2,
+};
+
+function detailStrokeProps(
+  ctx: Pick<SymbolContext, "dashed">,
+  tier: DetailStrokeTier = "normal",
+) {
+  return {
+    strokeWidth: SCREEN_STROKE_PX * DETAIL_STROKE_MULTIPLIERS[tier],
+    strokeDasharray: ctx.dashed ? "6 4" : undefined,
+    vectorEffect: "non-scaling-stroke" as const,
+  };
+}
+
 function symbolChair(ctx: SymbolContext): React.ReactNode {
   const { object } = ctx;
   const locked = isObjectLocked(object);
@@ -734,7 +753,6 @@ function symbolCupboardOverhead(ctx: SymbolContext): React.ReactNode {
   const locked = isObjectLocked(object);
   const halfW = object.widthMm / 2;
   const halfD = object.depthMm / 2;
-  const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
   const gap = Math.min(40, object.widthMm * 0.02);
   const dash = ctx.dashed ? "6 4" : undefined;
@@ -781,9 +799,7 @@ function symbolCupboardOverhead(ctx: SymbolContext): React.ReactNode {
         x2={-halfW + object.widthMm / 4 + gap}
         y2={handleY + handleHalf}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.2}
-        strokeDasharray={dash}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "emphasis")}
       />
       <line
         x1={halfW - object.widthMm / 4 - gap}
@@ -791,9 +807,7 @@ function symbolCupboardOverhead(ctx: SymbolContext): React.ReactNode {
         x2={halfW - object.widthMm / 4 + gap}
         y2={handleY + handleHalf}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.2}
-        strokeDasharray={dash}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "emphasis")}
       />
     </>
   );
@@ -832,9 +846,7 @@ function symbolCupboard(ctx: SymbolContext): React.ReactNode {
         x2={-halfW + object.widthMm / 4 + gap}
         y2={-halfD + object.depthMm / 2}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.3}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "emphasis")}
       />
       <line
         x1={halfW - object.widthMm / 4 - gap}
@@ -842,9 +854,7 @@ function symbolCupboard(ctx: SymbolContext): React.ReactNode {
         x2={halfW - object.widthMm / 4 + gap}
         y2={-halfD + object.depthMm / 2}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.3}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "emphasis")}
       />
     </>
   );
@@ -927,9 +937,7 @@ function symbolFridge(ctx: SymbolContext): React.ReactNode {
         x2={leftHandleX}
         y2={handleLen}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.2}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "emphasis")}
       />
       <line
         x1={rightHandleX}
@@ -937,9 +945,7 @@ function symbolFridge(ctx: SymbolContext): React.ReactNode {
         x2={rightHandleX}
         y2={handleLen}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX * 1.2}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "emphasis")}
       />
     </>
   );
@@ -1014,14 +1020,12 @@ function symbolOven(ctx: SymbolContext): React.ReactNode {
       />
       <rect
         x={-halfW + inset}
-        y={-halfD + inset * 1.4}
+        y={-halfD + inset}
         width={object.widthMm - inset * 2}
-        height={object.depthMm - inset * 2.2}
+        height={object.depthMm - inset * 2}
         className={props.className}
         fill="none"
-        strokeWidth={SCREEN_STROKE_PX * 0.7}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "light")}
         opacity={0.85}
       />
       <line
@@ -1188,7 +1192,10 @@ function symbolWardrobe(ctx: SymbolContext): React.ReactNode {
   const halfD = object.depthMm / 2;
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
-  const gap = Math.min(40, object.widthMm * 0.015);
+  const gap = Math.min(40, object.widthMm * 0.02);
+  const handleY = -halfD + object.depthMm / 2;
+  const rodY = -halfD + object.depthMm * 0.24;
+  const rodInset = object.widthMm * 0.1;
   return (
     <>
       <rect
@@ -1204,23 +1211,33 @@ function symbolWardrobe(ctx: SymbolContext): React.ReactNode {
         x2={0}
         y2={halfD}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "normal")}
       />
-      {[-1, 1].map((side) => (
-        <line
-          key={side}
-          x1={side * (object.widthMm / 4)}
-          y1={-halfD + object.depthMm * 0.42}
-          x2={side * (object.widthMm / 4)}
-          y2={-halfD + object.depthMm * 0.42 + gap * 3}
-          className={lineClass}
-          strokeWidth={SCREEN_STROKE_PX * 1.3}
-          strokeDasharray={ctx.dashed ? "6 4" : undefined}
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
+      <line
+        x1={-halfW + rodInset}
+        y1={rodY}
+        x2={halfW - rodInset}
+        y2={rodY}
+        className={lineClass}
+        {...detailStrokeProps(ctx, "light")}
+        opacity={0.9}
+      />
+      <line
+        x1={-halfW + object.widthMm / 4 - gap}
+        y1={handleY}
+        x2={-halfW + object.widthMm / 4 + gap}
+        y2={handleY}
+        className={lineClass}
+        {...detailStrokeProps(ctx, "emphasis")}
+      />
+      <line
+        x1={halfW - object.widthMm / 4 - gap}
+        y1={handleY}
+        x2={halfW - object.widthMm / 4 + gap}
+        y2={handleY}
+        className={lineClass}
+        {...detailStrokeProps(ctx, "emphasis")}
+      />
     </>
   );
 }
@@ -1234,7 +1251,7 @@ function symbolOfficeChair(ctx: SymbolContext): React.ReactNode {
   const backH = Math.min(90, object.depthMm * 0.18);
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
-  const baseR = Math.min(halfW * 0.55, 180);
+  const baseR = Math.min(halfW * 0.42, 130);
   const seatW = object.widthMm * 0.7;
   const seatX = -object.widthMm * 0.35;
   return (
@@ -1278,11 +1295,15 @@ function symbolBookshelf(ctx: SymbolContext): React.ReactNode {
   const halfD = object.depthMm / 2;
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
-  const shelves = 4;
-  const step = object.depthMm / (shelves + 1);
+  const shelves = object.depthMm < 420 ? 2 : 3;
+  const minStep = Math.max(90, object.depthMm * 0.18);
+  const step = Math.max(object.depthMm / (shelves + 1), minStep);
   const ticks: React.ReactNode[] = [];
   for (let i = 1; i <= shelves; i += 1) {
     const y = -halfD + step * i;
+    if (y >= halfD - step * 0.35) {
+      continue;
+    }
     ticks.push(
       <line
         key={i}
@@ -1291,9 +1312,8 @@ function symbolBookshelf(ctx: SymbolContext): React.ReactNode {
         x2={halfW}
         y2={y}
         className={lineClass}
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={ctx.dashed ? "6 4" : undefined}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "light")}
+        opacity={0.9}
       />,
     );
   }
@@ -1494,7 +1514,7 @@ function symbolBathtub(ctx: SymbolContext): React.ReactNode {
   const halfW = object.widthMm / 2;
   const halfD = object.depthMm / 2;
   const outerRx = Math.min(halfD * 0.45, 180);
-  const rimInset = Math.min(50, object.widthMm * 0.04, object.depthMm * 0.06);
+  const rimInset = Math.min(36, object.widthMm * 0.032, object.depthMm * 0.045);
   const props = commonProps(ctx, locked);
   const lineClass = cn("fill-none", lineStrokeClasses(ctx, locked));
   const dash = ctx.dashed ? "6 4" : undefined;
@@ -1518,9 +1538,7 @@ function symbolBathtub(ctx: SymbolContext): React.ReactNode {
         rx={Math.max(outerRx - rimInset, 20)}
         className={props.className}
         fill="none"
-        strokeWidth={SCREEN_STROKE_PX}
-        strokeDasharray={dash}
-        vectorEffect="non-scaling-stroke"
+        {...detailStrokeProps(ctx, "light")}
       />
       <circle
         cx={0}
