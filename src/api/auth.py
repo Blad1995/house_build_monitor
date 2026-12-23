@@ -16,6 +16,7 @@ from services.sessions import (
     issue_session,
     read_session_user_id,
 )
+from services.users import users_exist
 from settings import Environment, get_settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -48,7 +49,7 @@ async def post_login(
         secure=settings.environment is Environment.PRODUCTION,
     )
     log.info("login.succeeded")
-    return SessionResponse(required=True, username=user.username)
+    return SessionResponse(required=True, username=user.username, has_users=True)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -70,14 +71,31 @@ async def get_session(
 ) -> SessionResponse:
     """Report whether login is required and who is signed in."""
     settings = get_settings()
+    accounts_exist = await users_exist(session)
     if settings.environment is Environment.LOCAL:
-        return SessionResponse(required=False, username=None)
+        return SessionResponse(
+            required=False,
+            username=None,
+            has_users=accounts_exist,
+        )
 
     user_id = read_session_user_id(request.cookies.get(SESSION_COOKIE))
     if user_id is None:
-        return SessionResponse(required=True, username=None)
+        return SessionResponse(
+            required=True,
+            username=None,
+            has_users=accounts_exist,
+        )
 
     user = await get_user_by_id(session, user_id=user_id)
     if user is None:
-        return SessionResponse(required=True, username=None)
-    return SessionResponse(required=True, username=user.username)
+        return SessionResponse(
+            required=True,
+            username=None,
+            has_users=accounts_exist,
+        )
+    return SessionResponse(
+        required=True,
+        username=user.username,
+        has_users=accounts_exist,
+    )

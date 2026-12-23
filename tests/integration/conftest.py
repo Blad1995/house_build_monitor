@@ -58,11 +58,10 @@ async def db_engine():
     await engine.dispose()
 
 
-@pytest.fixture()
-async def client(db_engine) -> AsyncGenerator[AsyncClient]:
-    """HTTP client with async database dependencies bound to the test engine."""
+async def _client_for_engine(engine) -> AsyncGenerator[AsyncClient]:
+    """Bind FastAPI DB dependencies to ``engine`` and yield an HTTP client."""
     session_factory = async_sessionmaker(
-        bind=db_engine,
+        bind=engine,
         autoflush=False,
         expire_on_commit=False,
         class_=AsyncSession,
@@ -90,6 +89,34 @@ async def client(db_engine) -> AsyncGenerator[AsyncClient]:
     async with AsyncClient(transport=transport, base_url="http://test") as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+async def empty_schema_engine():
+    """In-memory async SQLite engine with no tables created."""
+    engine = create_async_engine(
+        _TEST_DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    enable_sqlite_foreign_keys(engine.sync_engine)
+    assert_safe_test_database(_TEST_DATABASE_URL, engine)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture()
+async def client(db_engine) -> AsyncGenerator[AsyncClient]:
+    """HTTP client with async database dependencies bound to the test engine."""
+    async for test_client in _client_for_engine(db_engine):
+        yield test_client
+
+
+@pytest.fixture()
+async def empty_schema_client(empty_schema_engine) -> AsyncGenerator[AsyncClient]:
+    """HTTP client bound to an in-memory engine that has no schema."""
+    async for test_client in _client_for_engine(empty_schema_engine):
+        yield test_client
 
 
 @pytest.fixture()

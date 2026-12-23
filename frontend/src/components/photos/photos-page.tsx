@@ -23,7 +23,13 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiDelete, apiGet, apiSend, ApiError } from "@/lib/api";
+import {
+  apiDelete,
+  apiGet,
+  apiSend,
+  ApiError,
+  formatApiError,
+} from "@/lib/api";
 import { NAME_FILTER_DEBOUNCE_MS } from "@/lib/invoice-filters";
 import {
   distinctPlaces,
@@ -151,60 +157,42 @@ export function PhotosPage() {
     setPhotos(photoData);
   }, []);
 
-  React.useEffect(() => {
-    let cancelled = false;
+  const loadPage = React.useCallback(async () => {
+    setLoading(true);
+    setFetchError(null);
+    setDataError(null);
 
-    async function load() {
-      setLoading(true);
-      setFetchError(null);
-      setDataError(null);
-
-      try {
-        const [photoData, scheduleData] = await Promise.all([
-          listPhotos(),
-          apiGet<unknown>("/schedule"),
-        ]);
-        if (cancelled) {
-          return;
-        }
-        if (!isPhotoList(photoData)) {
-          setDataError(INVALID_PHOTOS_MESSAGE);
-          setPhotos([]);
-          setPhases([]);
-          return;
-        }
-        if (!isSchedulePhases(scheduleData)) {
-          setDataError(INVALID_SCHEDULE_MESSAGE);
-          setPhotos([]);
-          setPhases([]);
-          return;
-        }
-        setPhotos(photoData);
-        setPhases(scheduleData.phases);
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof ApiError) {
-          setFetchError(error.message);
-        } else {
-          setFetchError("Request failed.");
-        }
+    try {
+      const [photoData, scheduleData] = await Promise.all([
+        listPhotos(),
+        apiGet<unknown>("/schedule"),
+      ]);
+      if (!isPhotoList(photoData)) {
+        setDataError(INVALID_PHOTOS_MESSAGE);
         setPhotos([]);
         setPhases([]);
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        return;
       }
+      if (!isSchedulePhases(scheduleData)) {
+        setDataError(INVALID_SCHEDULE_MESSAGE);
+        setPhotos([]);
+        setPhases([]);
+        return;
+      }
+      setPhotos(photoData);
+      setPhases(scheduleData.phases);
+    } catch (error) {
+      setFetchError(formatApiError(error));
+      setPhotos([]);
+      setPhases([]);
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  React.useEffect(() => {
+    void loadPage();
+  }, [loadPage]);
 
   const visiblePhotos = React.useMemo(
     () => filterPhotos(photos, filters),
@@ -420,12 +408,11 @@ export function PhotosPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Photos</h1>
           <p className="text-sm text-muted-foreground">
             Construction site photos filed by phase, trade, and place.
-            {showCatalog ? (
+            {showCatalog && photos.length > 0 ? (
               <>
                 {" "}
                 Showing {visiblePhotos.length} of {photos.length} photo
-                {photos.length === 1 ? "" : "s"}
-                {photos.length > 0 ? ", newest filed first." : "."}
+                {photos.length === 1 ? "" : "s"}, newest filed first.
               </>
             ) : null}
           </p>
@@ -438,7 +425,7 @@ export function PhotosPage() {
         ) : null}
       </div>
 
-      {showCatalog ? (
+      {showCatalog && photos.length > 0 ? (
         <PhotoFilterBar
           photos={photos}
           phases={phases}
@@ -454,7 +441,19 @@ export function PhotosPage() {
       {fetchError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load photos</AlertTitle>
-          <AlertDescription>{fetchError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{fetchError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadPage();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 

@@ -38,7 +38,11 @@ async def test_login_valid_credentials_returns_session_cookie(
     )
 
     assert response.status_code == 200
-    assert response.json() == {"required": True, "username": "login_user"}
+    assert response.json() == {
+        "required": True,
+        "username": "login_user",
+        "has_users": True,
+    }
     set_cookie = response.headers.get("set-cookie", "")
     assert "session=" in set_cookie
     assert "Max-Age=3600" in set_cookie
@@ -166,3 +170,40 @@ async def test_list_invoices_without_cookie_returns_200_in_local(
     response = await client.get("/invoices")
     assert response.status_code == 200
     assert response.json() == []
+
+
+async def test_session_has_users_false_then_true_in_local(
+    client: AsyncClient,
+    seed_session: AsyncSession,
+) -> None:
+    empty = await client.get("/auth/session")
+    assert empty.status_code == 200
+    assert empty.json() == {
+        "required": False,
+        "username": None,
+        "has_users": False,
+    }
+
+    await create_user(seed_session, username="session_user", password="valid-password")
+    await seed_session.commit()
+
+    after = await client.get("/auth/session")
+    assert after.status_code == 200
+    assert after.json() == {
+        "required": False,
+        "username": None,
+        "has_users": True,
+    }
+
+
+async def test_session_has_users_false_in_sandbox_without_cookie(
+    client: AsyncClient,
+    sandbox_settings: None,
+) -> None:
+    response = await client.get("/auth/session")
+    assert response.status_code == 200
+    assert response.json() == {
+        "required": True,
+        "username": None,
+        "has_users": False,
+    }

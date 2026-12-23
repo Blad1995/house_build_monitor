@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { InvoiceHeaderForm } from "@/components/invoices/invoice-header-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -14,7 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, apiGet, apiSend } from "@/lib/api";
+import { ApiError, apiGet, apiSend, formatApiError } from "@/lib/api";
 import { compareByLocale } from "@/lib/locale";
 import type {
   Invoice,
@@ -38,45 +39,27 @@ export default function NewInvoicePage() {
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
 
-  React.useEffect(() => {
-    let cancelled = false;
+  const loadFormData = React.useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
 
-    async function load() {
-      setLoading(true);
-      setLoadError(null);
-
-      try {
-        const [supplierData, invoiceData] = await Promise.all([
-          apiGet<Supplier[]>("/suppliers"),
-          apiGet<Invoice[]>("/invoices"),
-        ]);
-        if (cancelled) {
-          return;
-        }
-        setSuppliers(supplierData);
-        setCategoryOptions(distinctCategories(invoiceData));
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof ApiError) {
-          setLoadError(`Request failed (${error.status}): ${error.message}`);
-        } else {
-          setLoadError("Request failed.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+    try {
+      const [supplierData, invoiceData] = await Promise.all([
+        apiGet<Supplier[]>("/suppliers"),
+        apiGet<Invoice[]>("/invoices"),
+      ]);
+      setSuppliers(supplierData);
+      setCategoryOptions(distinctCategories(invoiceData));
+    } catch (error) {
+      setLoadError(formatApiError(error));
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  React.useEffect(() => {
+    void loadFormData();
+  }, [loadFormData]);
 
   async function handleSubmit(body: NewInvoiceBody | InvoicePatch) {
     setSubmitError(null);
@@ -116,7 +99,19 @@ export default function NewInvoicePage() {
       {loadError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load form data</AlertTitle>
-          <AlertDescription>{loadError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{loadError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadFormData();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 

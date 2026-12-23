@@ -76,7 +76,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "cn";
-import { ApiError, apiGet } from "@/lib/api";
+import { ApiError, apiGet, formatApiError } from "@/lib/api";
 import {
   anyBudgetItemHasLinks,
   budgetItemHasLinks,
@@ -675,48 +675,30 @@ export function BudgetPage() {
     }
   }, [linkTarget]);
 
-  React.useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      setLoading(true);
-      setFetchError(null);
-      try {
-        const [budget, invoiceData] = await Promise.all([
-          listBudgetItems(),
-          apiGet<unknown>("/invoices"),
-        ]);
-        if (cancelled) {
-          return;
-        }
-        setItems(budget.items);
-        setTotalPlanned(budget.total_planned);
-        setTotalReal(budget.total_real);
-        if (isInvoiceList(invoiceData)) {
-          setInvoices(invoiceData);
-        }
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof ApiError) {
-          setFetchError(error.message);
-        } else {
-          setFetchError("Request failed.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+  const loadPageData = React.useCallback(async () => {
+    setLoading(true);
+    setFetchError(null);
+    try {
+      const [budget, invoiceData] = await Promise.all([
+        listBudgetItems(),
+        apiGet<unknown>("/invoices"),
+      ]);
+      setItems(budget.items);
+      setTotalPlanned(budget.total_planned);
+      setTotalReal(budget.total_real);
+      if (isInvoiceList(invoiceData)) {
+        setInvoices(invoiceData);
       }
+    } catch (error) {
+      setFetchError(formatApiError(error));
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  React.useEffect(() => {
+    void loadPageData();
+  }, [loadPageData]);
 
   const categoryOptions = React.useMemo(
     () => categorySuggestions(items),
@@ -795,7 +777,19 @@ export function BudgetPage() {
       {fetchError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load budget</AlertTitle>
-          <AlertDescription>{fetchError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{fetchError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadPageData();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -815,7 +809,24 @@ export function BudgetPage() {
       {loading ? <BudgetTableSkeleton /> : null}
 
       {showContent ? (
-        <>
+        items.length === 0 ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <WalletIcon />
+              </EmptyMedia>
+              <EmptyTitle>No budget items</EmptyTitle>
+              <EmptyDescription>
+                Add an item with a planned gross amount, then link invoices or
+                lines to track real spend.
+              </EmptyDescription>
+            </EmptyHeader>
+            <Button type="button" onClick={openCreate}>
+              <PlusIcon />
+              New item
+            </Button>
+          </Empty>
+        ) : (
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-4">
               <div>
@@ -842,119 +853,100 @@ export function BudgetPage() {
               </dl>
             </CardHeader>
             <CardContent className="px-0 pb-0 sm:px-6 sm:pb-6">
-              {items.length === 0 ? (
-                <Empty className="border-0">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <WalletIcon />
-                    </EmptyMedia>
-                    <EmptyTitle>No budget items</EmptyTitle>
-                    <EmptyDescription>
-                      Add an item with a planned gross amount, then link
-                      invoices or lines to track real spend.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                  <Button type="button" onClick={openCreate}>
-                    <PlusIcon />
-                    New item
-                  </Button>
-                </Empty>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead className="text-right">Planned</TableHead>
-                      <TableHead className="text-right">Real</TableHead>
-                      <TableHead>Invoices</TableHead>
-                      <TableHead className="w-[8.5rem]">
-                        <span className="sr-only">Actions</span>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.map((item) => {
-                      const invoiceNames = linkedInvoiceNames(item);
-                      const hasLinks = budgetItemHasLinks(item);
-                      const spendComparison = budgetSpendComparison(item);
-                      return (
-                        <TableRow
-                          key={item.id}
-                          className={cn(
-                            spendComparison === "over" &&
-                              "bg-destructive/5 hover:bg-destructive/10",
-                          )}
-                        >
-                          <TableCell className="font-medium">
-                            {item.name}
-                          </TableCell>
-                          <TableCell>{item.category}</TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatCzk(item.planned_price)}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex flex-col items-end gap-0.5 tabular-nums">
-                              <span>
-                                {hasLinks && item.real_price !== null
-                                  ? formatCzk(item.real_price)
-                                  : "—"}
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead className="text-right">Planned</TableHead>
+                    <TableHead className="text-right">Real</TableHead>
+                    <TableHead>Invoices</TableHead>
+                    <TableHead className="w-[8.5rem]">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((item) => {
+                    const invoiceNames = linkedInvoiceNames(item);
+                    const hasLinks = budgetItemHasLinks(item);
+                    const spendComparison = budgetSpendComparison(item);
+                    return (
+                      <TableRow
+                        key={item.id}
+                        className={cn(
+                          spendComparison === "over" &&
+                            "bg-destructive/5 hover:bg-destructive/10",
+                        )}
+                      >
+                        <TableCell className="font-medium">
+                          {item.name}
+                        </TableCell>
+                        <TableCell>{item.category}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatCzk(item.planned_price)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex flex-col items-end gap-0.5 tabular-nums">
+                            <span>
+                              {hasLinks && item.real_price !== null
+                                ? formatCzk(item.real_price)
+                                : "—"}
+                            </span>
+                            {spendComparison === "over" ? (
+                              <span className="text-xs font-medium text-destructive">
+                                Over planned
                               </span>
-                              {spendComparison === "over" ? (
-                                <span className="text-xs font-medium text-destructive">
-                                  Over planned
-                                </span>
-                              ) : null}
-                              {spendComparison === "under" ? (
-                                <span className="text-xs text-muted-foreground">
-                                  Under planned
-                                </span>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                          <TableCell className="max-w-[14rem] truncate text-muted-foreground">
-                            {hasLinks ? invoiceNames : "Not linked"}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => openLinks(item)}
-                                aria-label={`Link invoices for ${item.name}`}
-                              >
-                                <LinkIcon />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => openEdit(item)}
-                                aria-label={`Edit ${item.name}`}
-                              >
-                                <PencilIcon />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => setDeleteTarget(item)}
-                                aria-label={`Delete ${item.name}`}
-                              >
-                                <Trash2Icon />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              )}
+                            ) : null}
+                            {spendComparison === "under" ? (
+                              <span className="text-xs text-muted-foreground">
+                                Under planned
+                              </span>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                        <TableCell className="max-w-[14rem] truncate text-muted-foreground">
+                          {hasLinks ? invoiceNames : "Not linked"}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => openLinks(item)}
+                              aria-label={`Link invoices for ${item.name}`}
+                            >
+                              <LinkIcon />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => openEdit(item)}
+                              aria-label={`Edit ${item.name}`}
+                            >
+                              <PencilIcon />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => setDeleteTarget(item)}
+                              aria-label={`Delete ${item.name}`}
+                            >
+                              <Trash2Icon />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             </CardContent>
           </Card>
-        </>
+        )
       ) : null}
 
       <BudgetItemForm

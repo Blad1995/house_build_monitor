@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { FileTextIcon } from "lucide-react";
+import { FileTextIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 
 import { InvoiceFilterBar } from "@/components/invoices/invoice-filter-bar";
@@ -11,6 +11,7 @@ import { useInvoiceListFilters } from "@/components/invoices/use-invoice-list-fi
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -39,7 +40,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { apiGet, ApiError } from "@/lib/api";
+import { apiGet, formatApiError } from "@/lib/api";
 import {
   summarizeInvoices,
   sortInvoices,
@@ -163,59 +164,43 @@ export function InvoiceDashboard() {
   const [sort, setSort] = React.useState<InvoiceSort>(DEFAULT_SORT);
   const [categoryOptions, setCategoryOptions] = React.useState<string[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
+  const [catalogEmpty, setCatalogEmpty] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [fetchError, setFetchError] = React.useState<string | null>(null);
   const [dataError, setDataError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    let cancelled = false;
+  const loadInvoices = React.useCallback(async () => {
+    setLoading(true);
+    setFetchError(null);
+    setDataError(null);
 
-    async function load() {
-      setLoading(true);
-      setFetchError(null);
-      setDataError(null);
+    const path = queryString ? `/invoices?${queryString}` : "/invoices";
 
-      const path = queryString ? `/invoices?${queryString}` : "/invoices";
-
-      try {
-        const data = await apiGet<unknown>(path);
-        if (cancelled) {
-          return;
-        }
-        if (!isInvoiceList(data)) {
-          setDataError(
-            "The API returned invoice data with invalid money fields.",
-          );
-          setInvoices([]);
-          return;
-        }
-        setInvoices(data);
-        if (queryString === "") {
-          setCategoryOptions(distinctCategories(data));
-        }
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof ApiError) {
-          setFetchError(`Request failed (${error.status}): ${error.message}`);
-        } else {
-          setFetchError("Request failed.");
-        }
+    try {
+      const data = await apiGet<unknown>(path);
+      if (!isInvoiceList(data)) {
+        setDataError(
+          "The API returned invoice data with invalid money fields.",
+        );
         setInvoices([]);
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        return;
       }
+      setInvoices(data);
+      if (queryString === "") {
+        setCategoryOptions(distinctCategories(data));
+        setCatalogEmpty(data.length === 0);
+      }
+    } catch (error) {
+      setFetchError(formatApiError(error));
+      setInvoices([]);
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, [queryString]);
+
+  React.useEffect(() => {
+    void loadInvoices();
+  }, [loadInvoices]);
 
   const summary = React.useMemo(() => summarizeInvoices(invoices), [invoices]);
   const sortedInvoices = React.useMemo(
@@ -256,18 +241,32 @@ export function InvoiceDashboard() {
         </p>
       </div>
 
-      <InvoiceFilterBar
-        filters={filters}
-        nameDraft={nameDraft}
-        categoryOptions={categoryOptions}
-        onNameDraftChange={setNameDraft}
-        onFiltersChange={setFilters}
-      />
+      {!catalogEmpty ? (
+        <InvoiceFilterBar
+          filters={filters}
+          nameDraft={nameDraft}
+          categoryOptions={categoryOptions}
+          onNameDraftChange={setNameDraft}
+          onFiltersChange={setFilters}
+        />
+      ) : null}
 
       {fetchError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load invoices</AlertTitle>
-          <AlertDescription>{fetchError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{fetchError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadInvoices();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -281,362 +280,391 @@ export function InvoiceDashboard() {
       {loading ? (
         <DashboardSkeleton />
       ) : !fetchError && !dataError ? (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Total gross</CardTitle>
-                <CardDescription>
-                  {summary.count} invoice{summary.count === 1 ? "" : "s"} in
-                  view
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {formatCzk(summary.gross)}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Paid</CardTitle>
-                <CardDescription>Sum of paid amounts</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {formatCzk(summary.paid)}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Remaining</CardTitle>
-                <CardDescription>Gross minus paid per invoice</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {formatCzk(summary.remaining)}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Mortgage-eligible gross</CardTitle>
-                <CardDescription>Invoices marked for mortgage</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {formatCzk(summary.mortgageGross)}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Gross by category</CardTitle>
-                <CardDescription>Filtered invoice totals</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {categoryChartData.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No data to chart.
+        catalogEmpty ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FileTextIcon />
+              </EmptyMedia>
+              <EmptyTitle>No invoices yet</EmptyTitle>
+              <EmptyDescription>
+                Create an invoice header first, then add lines on the detail
+                page.
+              </EmptyDescription>
+            </EmptyHeader>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/invoices/new" />}
+            >
+              <PlusIcon />
+              New invoice
+            </Button>
+          </Empty>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Total gross</CardTitle>
+                  <CardDescription>
+                    {summary.count} invoice{summary.count === 1 ? "" : "s"} in
+                    view
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {formatCzk(summary.gross)}
                   </p>
-                ) : (
-                  <ChartContainer
-                    config={categoryChartConfig}
-                    className={
-                      categoryVertical ? "w-full" : "aspect-video w-full"
-                    }
-                    style={
-                      categoryVertical
-                        ? { height: categoryChartHeight }
-                        : undefined
-                    }
-                  >
-                    <BarChart
-                      data={categoryChartData}
-                      layout={categoryVertical ? "vertical" : "horizontal"}
-                      margin={
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Paid</CardTitle>
+                  <CardDescription>Sum of paid amounts</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {formatCzk(summary.paid)}
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Remaining</CardTitle>
+                  <CardDescription>
+                    Gross minus paid per invoice
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {formatCzk(summary.remaining)}
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Mortgage-eligible gross</CardTitle>
+                  <CardDescription>
+                    Invoices marked for mortgage
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {formatCzk(summary.mortgageGross)}
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Gross by category</CardTitle>
+                  <CardDescription>Filtered invoice totals</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {categoryChartData.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No data to chart.
+                    </p>
+                  ) : (
+                    <ChartContainer
+                      config={categoryChartConfig}
+                      className={
+                        categoryVertical ? "w-full" : "aspect-video w-full"
+                      }
+                      style={
                         categoryVertical
-                          ? { left: 8, right: 16 }
-                          : { bottom: 8 }
+                          ? { height: categoryChartHeight }
+                          : undefined
                       }
                     >
-                      <CartesianGrid vertical={!categoryVertical} horizontal />
-                      {categoryVertical ? (
-                        <>
-                          <XAxis
-                            type="number"
-                            tickFormatter={(value: number) =>
-                              chartValueToCzk(value)
-                            }
-                          />
-                          <YAxis
-                            type="category"
-                            dataKey="category"
-                            width={120}
-                            tickLine={false}
-                          />
-                        </>
-                      ) : (
-                        <>
-                          <XAxis
-                            dataKey="category"
-                            tickLine={false}
-                            tickMargin={8}
-                          />
-                          <YAxis
-                            width={112}
-                            tickFormatter={(value: number) =>
-                              chartValueToCzk(value)
-                            }
-                          />
-                        </>
-                      )}
-                      <ChartTooltip
-                        content={
-                          <ChartTooltipContent
-                            formatter={(value) =>
-                              chartValueToCzk(Number(value))
-                            }
-                          />
+                      <BarChart
+                        data={categoryChartData}
+                        layout={categoryVertical ? "vertical" : "horizontal"}
+                        margin={
+                          categoryVertical
+                            ? { left: 8, right: 16 }
+                            : { bottom: 8 }
                         }
-                      />
-                      <Bar
-                        dataKey="gross"
-                        fill="var(--color-gross)"
-                        radius={4}
-                      />
-                    </BarChart>
-                  </ChartContainer>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Gross by month</CardTitle>
-                <CardDescription>Payment date month</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2">
-                {monthChartData.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No dated invoices.
-                  </p>
-                ) : (
-                  <ChartContainer
-                    config={monthChartConfig}
-                    className="aspect-video w-full"
-                  >
-                    <BarChart data={monthChartData} margin={{ bottom: 8 }}>
-                      <CartesianGrid vertical={false} />
-                      <XAxis
-                        dataKey="month"
-                        tickLine={false}
-                        tickMargin={8}
-                        tickFormatter={formatMonthTick}
-                      />
-                      <YAxis
-                        width={112}
-                        tickFormatter={(value: number) =>
-                          chartValueToCzk(value)
-                        }
-                      />
-                      <ChartTooltip
-                        content={
-                          <ChartTooltipContent
-                            labelFormatter={(label) =>
-                              typeof label === "string"
-                                ? formatMonthTick(label)
-                                : String(label)
-                            }
-                            formatter={(value) =>
-                              chartValueToCzk(Number(value))
-                            }
-                          />
-                        }
-                      />
-                      <Bar
-                        dataKey="gross"
-                        fill="var(--color-gross)"
-                        radius={4}
-                      />
-                    </BarChart>
-                  </ChartContainer>
-                )}
-                {summary.undatedCount > 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {summary.undatedCount} invoice
-                    {summary.undatedCount === 1 ? " has" : "s have"} no payment
-                    date.
-                  </p>
-                ) : null}
-              </CardContent>
-            </Card>
-          </div>
-
-          {invoices.length === 0 ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <FileTextIcon />
-                </EmptyMedia>
-                <EmptyTitle>
-                  {filterActive
-                    ? "No invoices match these filters"
-                    : "No invoices yet"}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {filterActive ? (
-                    "Try clearing or changing the filters above."
-                  ) : (
-                    <>
-                      Add an invoice on the{" "}
-                      <Link
-                        href="/invoices"
-                        className="underline underline-offset-4 hover:underline"
                       >
-                        Invoices page
-                      </Link>
-                      .
-                    </>
-                  )}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <Card>
-              <CardHeader>
-                <CardTitle>Invoices</CardTitle>
-                <CardDescription>{sortDescription(sort)}</CardDescription>
-              </CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <SortableHead
-                        label="Name"
-                        sortKey="name"
-                        sort={sort}
-                        onSort={(key) =>
-                          setSort((current) => nextSort(current, key))
-                        }
-                      />
-                      <SortableHead
-                        label="Category"
-                        sortKey="category"
-                        sort={sort}
-                        onSort={(key) =>
-                          setSort((current) => nextSort(current, key))
-                        }
-                      />
-                      <SortableHead
-                        label="Payment date"
-                        sortKey="payment_date"
-                        sort={sort}
-                        onSort={(key) =>
-                          setSort((current) => nextSort(current, key))
-                        }
-                      />
-                      <SortableHead
-                        label="Gross"
-                        sortKey="gross"
-                        align="right"
-                        sort={sort}
-                        onSort={(key) =>
-                          setSort((current) => nextSort(current, key))
-                        }
-                      />
-                      <SortableHead
-                        label="Paid"
-                        sortKey="paid"
-                        align="right"
-                        sort={sort}
-                        onSort={(key) =>
-                          setSort((current) => nextSort(current, key))
-                        }
-                      />
-                      <SortableHead
-                        label="Remaining"
-                        sortKey="remaining"
-                        align="right"
-                        sort={sort}
-                        onSort={(key) =>
-                          setSort((current) => nextSort(current, key))
-                        }
-                      />
-                      <SortableHead
-                        label="Paid status"
-                        sortKey="paid_status"
-                        sort={sort}
-                        onSort={(key) =>
-                          setSort((current) => nextSort(current, key))
-                        }
-                      />
-                      <SortableHead
-                        label="Mortgage"
-                        sortKey="mortgage"
-                        sort={sort}
-                        onSort={(key) =>
-                          setSort((current) => nextSort(current, key))
-                        }
-                      />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {sortedInvoices.map((invoice) => {
-                      const remaining = subtractAmounts(
-                        invoice.price_with_vat,
-                        invoice.paid_amount,
-                      );
-                      return (
-                        <TableRow key={invoice.id}>
-                          <TableCell className="font-medium">
-                            <Link
-                              href={`/invoices/${invoice.id}`}
-                              className="underline-offset-4 hover:underline"
-                            >
-                              {invoice.name}
-                            </Link>
-                          </TableCell>
-                          <TableCell>{invoice.category}</TableCell>
-                          <TableCell>
-                            {formatPaymentDate(invoice.payment_date)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatCzk(invoice.price_with_vat)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatCzk(invoice.paid_amount)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatCzk(remaining)}
-                          </TableCell>
-                          <TableCell>
-                            {paidStatusLabel(invoice.paid_status)}
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={
-                                invoice.mortgage_can_cover
-                                  ? "default"
-                                  : "secondary"
+                        <CartesianGrid
+                          vertical={!categoryVertical}
+                          horizontal
+                        />
+                        {categoryVertical ? (
+                          <>
+                            <XAxis
+                              type="number"
+                              tickFormatter={(value: number) =>
+                                chartValueToCzk(value)
                               }
-                            >
-                              {invoice.mortgage_can_cover ? "Yes" : "No"}
-                            </Badge>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          )}
-        </>
+                            />
+                            <YAxis
+                              type="category"
+                              dataKey="category"
+                              width={120}
+                              tickLine={false}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <XAxis
+                              dataKey="category"
+                              tickLine={false}
+                              tickMargin={8}
+                            />
+                            <YAxis
+                              width={112}
+                              tickFormatter={(value: number) =>
+                                chartValueToCzk(value)
+                              }
+                            />
+                          </>
+                        )}
+                        <ChartTooltip
+                          content={
+                            <ChartTooltipContent
+                              formatter={(value) =>
+                                chartValueToCzk(Number(value))
+                              }
+                            />
+                          }
+                        />
+                        <Bar
+                          dataKey="gross"
+                          fill="var(--color-gross)"
+                          radius={4}
+                        />
+                      </BarChart>
+                    </ChartContainer>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Gross by month</CardTitle>
+                  <CardDescription>Payment date month</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2">
+                  {monthChartData.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No dated invoices.
+                    </p>
+                  ) : (
+                    <ChartContainer
+                      config={monthChartConfig}
+                      className="aspect-video w-full"
+                    >
+                      <BarChart data={monthChartData} margin={{ bottom: 8 }}>
+                        <CartesianGrid vertical={false} />
+                        <XAxis
+                          dataKey="month"
+                          tickLine={false}
+                          tickMargin={8}
+                          tickFormatter={formatMonthTick}
+                        />
+                        <YAxis
+                          width={112}
+                          tickFormatter={(value: number) =>
+                            chartValueToCzk(value)
+                          }
+                        />
+                        <ChartTooltip
+                          content={
+                            <ChartTooltipContent
+                              labelFormatter={(label) =>
+                                typeof label === "string"
+                                  ? formatMonthTick(label)
+                                  : String(label)
+                              }
+                              formatter={(value) =>
+                                chartValueToCzk(Number(value))
+                              }
+                            />
+                          }
+                        />
+                        <Bar
+                          dataKey="gross"
+                          fill="var(--color-gross)"
+                          radius={4}
+                        />
+                      </BarChart>
+                    </ChartContainer>
+                  )}
+                  {summary.undatedCount > 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {summary.undatedCount} invoice
+                      {summary.undatedCount === 1 ? " has" : "s have"} no
+                      payment date.
+                    </p>
+                  ) : null}
+                </CardContent>
+              </Card>
+            </div>
+
+            {invoices.length === 0 ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <FileTextIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>
+                    {filterActive
+                      ? "No invoices match these filters"
+                      : "No invoices yet"}
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    {filterActive
+                      ? "Try clearing or changing the filters above."
+                      : "Create an invoice header first, then add lines on the detail page."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                {!filterActive ? (
+                  <Button
+                    variant="outline"
+                    nativeButton={false}
+                    render={<Link href="/invoices/new" />}
+                  >
+                    <PlusIcon />
+                    New invoice
+                  </Button>
+                ) : null}
+              </Empty>
+            ) : (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Invoices</CardTitle>
+                  <CardDescription>{sortDescription(sort)}</CardDescription>
+                </CardHeader>
+                <CardContent className="px-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <SortableHead
+                          label="Name"
+                          sortKey="name"
+                          sort={sort}
+                          onSort={(key) =>
+                            setSort((current) => nextSort(current, key))
+                          }
+                        />
+                        <SortableHead
+                          label="Category"
+                          sortKey="category"
+                          sort={sort}
+                          onSort={(key) =>
+                            setSort((current) => nextSort(current, key))
+                          }
+                        />
+                        <SortableHead
+                          label="Payment date"
+                          sortKey="payment_date"
+                          sort={sort}
+                          onSort={(key) =>
+                            setSort((current) => nextSort(current, key))
+                          }
+                        />
+                        <SortableHead
+                          label="Gross"
+                          sortKey="gross"
+                          align="right"
+                          sort={sort}
+                          onSort={(key) =>
+                            setSort((current) => nextSort(current, key))
+                          }
+                        />
+                        <SortableHead
+                          label="Paid"
+                          sortKey="paid"
+                          align="right"
+                          sort={sort}
+                          onSort={(key) =>
+                            setSort((current) => nextSort(current, key))
+                          }
+                        />
+                        <SortableHead
+                          label="Remaining"
+                          sortKey="remaining"
+                          align="right"
+                          sort={sort}
+                          onSort={(key) =>
+                            setSort((current) => nextSort(current, key))
+                          }
+                        />
+                        <SortableHead
+                          label="Paid status"
+                          sortKey="paid_status"
+                          sort={sort}
+                          onSort={(key) =>
+                            setSort((current) => nextSort(current, key))
+                          }
+                        />
+                        <SortableHead
+                          label="Mortgage"
+                          sortKey="mortgage"
+                          sort={sort}
+                          onSort={(key) =>
+                            setSort((current) => nextSort(current, key))
+                          }
+                        />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {sortedInvoices.map((invoice) => {
+                        const remaining = subtractAmounts(
+                          invoice.price_with_vat,
+                          invoice.paid_amount,
+                        );
+                        return (
+                          <TableRow key={invoice.id}>
+                            <TableCell className="font-medium">
+                              <Link
+                                href={`/invoices/${invoice.id}`}
+                                className="underline-offset-4 hover:underline"
+                              >
+                                {invoice.name}
+                              </Link>
+                            </TableCell>
+                            <TableCell>{invoice.category}</TableCell>
+                            <TableCell>
+                              {formatPaymentDate(invoice.payment_date)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {formatCzk(invoice.price_with_vat)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {formatCzk(invoice.paid_amount)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {formatCzk(remaining)}
+                            </TableCell>
+                            <TableCell>
+                              {paidStatusLabel(invoice.paid_status)}
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={
+                                  invoice.mortgage_can_cover
+                                    ? "default"
+                                    : "secondary"
+                                }
+                              >
+                                {invoice.mortgage_can_cover ? "Yes" : "No"}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            )}
+          </>
+        )
       ) : null}
     </div>
   );

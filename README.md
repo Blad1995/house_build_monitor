@@ -34,11 +34,13 @@ With the default `HOUSE_BUILD_MONITOR_ENVIRONMENT=local` in hybrid dev (API on t
 
 ### Hybrid local dev (hot reload)
 
-1. API: `uv run house-build-monitor-api` (listens on `127.0.0.1:8000`)
+1. API: `uv run house-build-monitor-api` (listens on `127.0.0.1:8000`; runs `alembic upgrade head` on the configured database before serving)
 2. UI: `cd frontend && bun install && bun run dev` (port 3000)
 3. Caddy on the host: `caddy run --config deploy/Caddyfile.local` (listens on `8080`)
 
 Then open `http://localhost:8080` as above.
+
+You can still run `uv run alembic upgrade head` manually (for example before switching database URLs). A second upgrade is a no-op.
 
 See [frontend/README.md](frontend/README.md) for Bun scripts.
 
@@ -47,7 +49,7 @@ See [frontend/README.md](frontend/README.md) for Bun scripts.
 1. `uv sync --group dev`
 2. Copy `.env.example` to `.env` (or use the defaults in `src/settings.py`)
 3. `uv run pre-commit install`
-4. `uv run alembic upgrade head`
+4. Optional: `uv run alembic upgrade head` on an empty database file before first API start. Starting `house-build-monitor-api` or any CLI command applies migrations automatically.
 
 After you change `src/cli.py` or `src/api`, reinstall the package so entrypoints pick up changes: `uv sync --reinstall-package house-build-monitor`.
 
@@ -57,17 +59,21 @@ SQLite file: `data/house.db` (gitignored). Set `HOUSE_BUILD_MONITOR_DATABASE_URL
 
 Start the server:
 
-- `uv run house-build-monitor-api`
+- `uv run house-build-monitor-api` (applies Alembic `upgrade head`, then serves)
 
 Open interactive docs at `http://127.0.0.1:8000/docs`.
 
 Money amounts in JSON are decimal strings (for example `"100.00"`).
 
+### Health
+
+- `GET /health` — `200` with `{"status":"ok"}` when the database can read the `invoices` table (schema ready). `503` with detail `Database schema is not ready` when core tables are missing.
+
 ### Authentication
 
 - `POST /auth/login` — body `{ "username", "password" }`; sets the one-hour session cookie on success.
 - `POST /auth/logout` — clears the cookie.
-- `GET /auth/session` — `{ "required", "username" }` for the UI and middleware.
+- `GET /auth/session` — `{ "required", "username", "has_users" }` for the UI and middleware. `has_users` is whether any login account exists (accounts are created only via CLI).
 
 Outside `local`, protected routes return `401` without a valid cookie.
 
@@ -104,9 +110,9 @@ To use PostgreSQL instead, set:
 
 `HOUSE_BUILD_MONITOR_DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME`
 
-Then run `uv run alembic upgrade head` on that empty database. Switching engines does not copy the SQLite file or move photo files under `data/media`.
+Then run `uv run alembic upgrade head` on that empty database, or start the API once so it upgrades automatically. Switching engines does not copy the SQLite file or move photo files under `data/media`.
 
-- `uv run alembic upgrade head`
+- `uv run alembic upgrade head` (optional if the API or CLI has already upgraded)
 - `uv run alembic revision --autogenerate -m "message"`
 
 See [AGENTS.md](AGENTS.md) for layer layout and database rules.

@@ -11,6 +11,7 @@ import typer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.connection import session_manager
+from database.schema import upgrade_schema
 from logging_setup import configure_logging
 from models import InvoiceLineUpdate, InvoiceUpdate, NewInvoice, NewInvoiceLine
 from services.invoices import (
@@ -46,6 +47,7 @@ app.add_typer(user_app, name="user")
 def main() -> None:
     """Track house build progress and expenses."""
     configure_logging(get_settings())
+    upgrade_schema()
 
 
 def parse_decimal(value: str, field_name: str) -> Decimal:
