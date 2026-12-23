@@ -16,6 +16,15 @@ export const MIN_OBJECT_SIZE_MM = 100;
 /** Default interior wall thickness in millimetres. */
 export const DEFAULT_WALL_THICKNESS_MM = 220;
 
+/** Default socket height above the finished floor, in millimetres. */
+export const DEFAULT_SOCKET_HEIGHT_MM = 300;
+
+/** Lowest socket height that can be stored, in millimetres. */
+export const MIN_SOCKET_HEIGHT_MM = 0;
+
+/** Highest socket height that can be stored, in millimetres. */
+export const MAX_SOCKET_HEIGHT_MM = 3000;
+
 /** Thickness choices shown in the wall toolbar. Other values are custom. */
 export const WALL_THICKNESS_OPTIONS_MM = [100, 150, 220] as const;
 
@@ -67,7 +76,10 @@ export type PlanCatalogKind =
   | "door-opening"
   | "door-sliding"
   | "window-opening"
-  | "window-sliding";
+  | "window-sliding"
+  | "socket-single"
+  | "socket-double"
+  | "socket-ethernet";
 
 export type PlanHand = "left" | "right";
 export type PlanFacing = 1 | -1;
@@ -84,6 +96,8 @@ export type PlanObject = {
   facing: PlanFacing;
   hand: PlanHand;
   locked?: boolean;
+  /** Height of a wall socket above the finished floor, in millimetres. */
+  heightMm?: number;
 };
 
 export type PlanDrawingDocument = {

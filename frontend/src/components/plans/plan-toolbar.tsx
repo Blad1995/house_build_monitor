@@ -124,6 +124,11 @@ const CATALOG_MENU_CATEGORIES: {
     label: "Stairs",
     kindOrder: ["stairs-u"],
   },
+  {
+    category: "electrical",
+    label: "Electrical",
+    kindOrder: ["socket-single", "socket-double", "socket-ethernet"],
+  },
 ];
 
 export function PlanToolbar({
@@ -269,7 +274,8 @@ export function PlanToolbar({
             <ShortcutKey>F</ShortcutKey>
           </TooltipTrigger>
           <TooltipContent>
-            Cycle opening side and hand (four poses); mirror U-shaped stairs
+            Cycle opening side and hand, flip socket wall side, or mirror
+            U-shaped stairs
           </TooltipContent>
         </Tooltip>
 
