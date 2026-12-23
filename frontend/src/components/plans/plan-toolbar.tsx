@@ -127,7 +127,12 @@ const CATALOG_MENU_CATEGORIES: {
   {
     category: "electrical",
     label: "Electrical",
-    kindOrder: ["socket-single", "socket-double", "socket-ethernet"],
+    kindOrder: [
+      "socket-single",
+      "socket-double",
+      "socket-ethernet",
+      "switch-light",
+    ],
   },
 ];
 

@@ -1,6 +1,7 @@
 import {
   closestPointOnSegment,
   DEFAULT_SOCKET_HEIGHT_MM,
+  DEFAULT_SWITCH_HEIGHT_MM,
   DEFAULT_WALL_THICKNESS_MM,
   distancePointToSegment,
   MAX_SOCKET_HEIGHT_MM,
@@ -602,6 +603,25 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     overlay: true,
     canSetHeight: true,
     defaultHeightMm: DEFAULT_SOCKET_HEIGHT_MM,
+  },
+  {
+    kind: "switch-light",
+    label: "Light switch",
+    category: "electrical",
+    placement: "wall",
+    defaultWidthMm: 180,
+    defaultDepthMm: 90,
+    canRotate: false,
+    canFlip: true,
+    rotationMode: "wall",
+    flipMode: "facing",
+    canResize: false,
+    canResizeDepth: false,
+    selectAfterPlace: true,
+    matchWallThickness: false,
+    overlay: true,
+    canSetHeight: true,
+    defaultHeightMm: DEFAULT_SWITCH_HEIGHT_MM,
   },
 ];
 
