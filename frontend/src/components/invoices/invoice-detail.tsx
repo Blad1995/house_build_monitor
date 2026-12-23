@@ -21,7 +21,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, apiDelete, apiGet, apiSend } from "@/lib/api";
+import {
+  ApiError,
+  apiDelete,
+  apiGet,
+  apiSend,
+  formatApiError,
+} from "@/lib/api";
 import { compareByLocale } from "@/lib/locale";
 import type {
   Invoice,
@@ -85,55 +91,39 @@ export function InvoiceDetail({ invoiceId }: InvoiceDetailProps) {
   const [deletePending, setDeletePending] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
+  const loadInvoice = React.useCallback(async () => {
     if (numericId === null) {
       return;
     }
 
-    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    setNotFound(false);
 
-    async function load() {
-      setLoading(true);
-      setLoadError(null);
-      setNotFound(false);
-
-      try {
-        const [invoiceData, supplierData, allInvoices] = await Promise.all([
-          apiGet<Invoice>(`/invoices/${numericId}`),
-          apiGet<Supplier[]>("/suppliers"),
-          apiGet<Invoice[]>("/invoices"),
-        ]);
-        if (cancelled) {
-          return;
-        }
-        setInvoice(invoiceData);
-        setSuppliers(supplierData);
-        setCategoryOptions(distinctCategories(allInvoices));
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof ApiError && error.status === 404) {
-          setNotFound(true);
-          setInvoice(null);
-        } else if (error instanceof ApiError) {
-          setLoadError(`Request failed (${error.status}): ${error.message}`);
-        } else {
-          setLoadError("Request failed.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+    try {
+      const [invoiceData, supplierData, allInvoices] = await Promise.all([
+        apiGet<Invoice>(`/invoices/${numericId}`),
+        apiGet<Supplier[]>("/suppliers"),
+        apiGet<Invoice[]>("/invoices"),
+      ]);
+      setInvoice(invoiceData);
+      setSuppliers(supplierData);
+      setCategoryOptions(distinctCategories(allInvoices));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        setNotFound(true);
+        setInvoice(null);
+      } else {
+        setLoadError(formatApiError(error));
       }
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, [numericId]);
+
+  React.useEffect(() => {
+    void loadInvoice();
+  }, [loadInvoice]);
 
   async function handleHeaderSubmit(body: NewInvoiceBody | InvoicePatch) {
     if (numericId === null) {
@@ -261,7 +251,19 @@ export function InvoiceDetail({ invoiceId }: InvoiceDetailProps) {
       {loadError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load invoice</AlertTitle>
-          <AlertDescription>{loadError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{loadError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadInvoice();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 

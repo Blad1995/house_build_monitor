@@ -8,7 +8,7 @@
 | `database/` | SQLAlchemy tables, connection, ORM-to-domain in `converter.py` only |
 | `services/` | Domain logic (invoice net/VAT, CRUD) |
 | `api/` | FastAPI routes; call services; map `api/schemas.py` |
-| `cli.py` | Typer CLI |
+| `cli.py` | Typer CLI; `@app.callback` runs Alembic `upgrade head` before subcommands |
 
 ## Invariants
 
@@ -36,7 +36,7 @@ Routers mount on the app in `api/app.py` with no global prefix. Swagger is at `/
 | `api/schedule.py` | `/schedule/*` |
 | `api/photos.py` | `/photos/*` |
 | `api/plans.py` | `/plans/*` |
-| `api/app.py` | `GET /health` |
+| `api/app.py` | `GET /health` (200 when `invoices` exists; 503 `Database schema is not ready` otherwise); `run()` runs Alembic `upgrade head` before uvicorn |
 
 Handlers map requests and responses through `api/schemas.py`. Routes do not build domain models from ORM rows.
 
@@ -56,5 +56,7 @@ Use Loguru (`from loguru import logger`). Configure logging only in `logging_set
 - Docstrings use NumPy style: business outcome on the first line. Add Parameters / Returns / Raises only when the signature is not enough.
 
 ## Database migrations
+
+`database/schema.py` exposes `upgrade_schema()` (Alembic `upgrade head` via `alembic.ini` at the repo root). `api.app.run()` and the CLI `@app.callback` call it before serving or subcommands. Tests import `api.app` without running upgrades; integration tests use in-memory SQLite with `create_all`.
 
 See [alembic/AGENTS.md](../alembic/AGENTS.md).

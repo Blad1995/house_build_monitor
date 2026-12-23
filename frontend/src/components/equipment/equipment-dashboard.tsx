@@ -20,11 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Empty,
   EmptyDescription,
@@ -33,7 +29,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiDelete, apiGet, ApiError } from "@/lib/api";
+import { apiDelete, apiGet, ApiError, formatApiError } from "@/lib/api";
 import { isEquipmentList, type EquipmentItem } from "@/lib/equipment";
 import {
   distinctItemTypes,
@@ -87,48 +83,30 @@ export function EquipmentDashboard() {
   const [deletePending, setDeletePending] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    let cancelled = false;
+  const loadEquipment = React.useCallback(async () => {
+    setLoading(true);
+    setFetchError(null);
+    setDataError(null);
 
-    async function load() {
-      setLoading(true);
-      setFetchError(null);
-      setDataError(null);
-
-      try {
-        const data = await apiGet<unknown>("/equipment");
-        if (cancelled) {
-          return;
-        }
-        if (!isEquipmentList(data)) {
-          setDataError(INVALID_LIST_MESSAGE);
-          setItems([]);
-          return;
-        }
-        setItems(data);
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof ApiError) {
-          setFetchError(error.message);
-        } else {
-          setFetchError("Request failed.");
-        }
+    try {
+      const data = await apiGet<unknown>("/equipment");
+      if (!isEquipmentList(data)) {
+        setDataError(INVALID_LIST_MESSAGE);
         setItems([]);
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        return;
       }
+      setItems(data);
+    } catch (error) {
+      setFetchError(formatApiError(error));
+      setItems([]);
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  React.useEffect(() => {
+    void loadEquipment();
+  }, [loadEquipment]);
 
   function openCreate() {
     setEditingItem(null);
@@ -207,8 +185,8 @@ export function EquipmentDashboard() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Equipment</h1>
           <p className="text-sm text-muted-foreground">
-            House equipment catalog grouped by room and item type. Filter by name,
-            room, type, and status.
+            House equipment catalog grouped by room and item type. Filter by
+            name, room, type, and status.
           </p>
         </div>
         {showCatalog ? (
@@ -219,7 +197,7 @@ export function EquipmentDashboard() {
         ) : null}
       </div>
 
-      {showCatalog ? (
+      {showCatalog && items.length > 0 ? (
         <EquipmentFilterBar
           items={items}
           filters={filters}
@@ -234,7 +212,19 @@ export function EquipmentDashboard() {
       {fetchError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load equipment</AlertTitle>
-          <AlertDescription>{fetchError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{fetchError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadEquipment();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -263,7 +253,7 @@ export function EquipmentDashboard() {
               </EmptyMedia>
               <EmptyTitle>No equipment in the catalog</EmptyTitle>
               <EmptyDescription>
-                The catalog has no rows yet.
+                Add equipment to track ideas, shortlists, and purchases.
               </EmptyDescription>
             </EmptyHeader>
             <Button type="button" onClick={openCreate}>

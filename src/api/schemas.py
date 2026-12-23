@@ -255,6 +255,7 @@ class LoginRequest(BaseModel):
 class SessionResponse(BaseModel):
     required: bool
     username: str | None
+    has_users: bool
 
 
 class EquipmentResponse(BaseModel):

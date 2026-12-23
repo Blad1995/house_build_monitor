@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from loguru import logger
 from pwdlib.hashers.argon2 import Argon2Hasher
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +22,12 @@ class UsernameTakenError(Exception):
 def _is_username_unique_violation(exc: IntegrityError) -> bool:
     message = str(exc.orig) if exc.orig is not None else str(exc)
     return "uq_users_username" in message or "users.username" in message
+
+
+async def users_exist(session: AsyncSession) -> bool:
+    """Return whether at least one login account is stored."""
+    result = await session.execute(select(db.User.id).limit(1))
+    return result.first() is not None
 
 
 async def create_user(session: AsyncSession, username: str, password: str) -> User:
