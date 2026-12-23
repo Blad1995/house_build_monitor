@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -15,6 +16,10 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def _utc_now_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):
@@ -446,6 +451,25 @@ class MortgageRatePeriod(Base):
     annual_interest_percent: Mapped[Decimal] = mapped_column(Numeric(6, 3))
     fixed_monthly_payment: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     mortgage: Mapped[Mortgage] = relationship(back_populates="rate_periods")
+
+
+class FloorPlan(Base):
+    __tablename__ = "floor_plans"
+    __table_args__ = (
+        CheckConstraint(
+            "floor_id IN ('ground', 'upper')",
+            name="ck_floor_plans_floor_id",
+        ),
+    )
+
+    floor_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    document: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(),
+        server_default=text("CURRENT_TIMESTAMP"),
+        onupdate=_utc_now_naive,
+        nullable=False,
+    )
 
 
 class MortgagePayment(Base):

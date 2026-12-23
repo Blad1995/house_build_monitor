@@ -13,7 +13,7 @@
 ## Invariants
 
 - Map database rows to domain models only in `database/converter.py`.
-- `GET` handlers use `get_db_connection` in `api/deps.py` (no commit). `POST`, `PATCH`, and `DELETE` use `get_db_transaction` (one commit per request).
+- `GET` handlers use `get_db_connection` in `api/deps.py` (no commit). `POST`, `PUT`, `PATCH`, and `DELETE` use `get_db_transaction` (one commit per request).
 - Routes and services are `async def` with `AsyncSession`.
 - `price_with_vat` is computed in API response mapping. It is not stored.
 - The database layer does not compute VAT or validate line sums. Services own money rules.
@@ -35,6 +35,7 @@ Routers mount on the app in `api/app.py` with no global prefix. Swagger is at `/
 | `api/mortgages.py` | `/mortgages/*` |
 | `api/schedule.py` | `/schedule/*` |
 | `api/photos.py` | `/photos/*` |
+| `api/plans.py` | `/plans/*` |
 | `api/app.py` | `GET /health` |
 
 Handlers map requests and responses through `api/schemas.py`. Routes do not build domain models from ORM rows.

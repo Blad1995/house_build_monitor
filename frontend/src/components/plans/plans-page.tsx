@@ -22,6 +22,8 @@ import {
   snapOpeningToWall,
   wallFixtureFaceCenter,
 } from "@/lib/plan-catalog";
+import { ApiError } from "@/lib/api";
+import { fetchPlanDrawings, savePlanDrawing } from "@/lib/plans";
 import {
   createEmptyDrawing,
   DEFAULT_PLAN_VIEW,
@@ -62,6 +64,34 @@ function initialSelectionByFloor(): Record<string, string[]> {
   return Object.fromEntries(HOUSE.floors.map((floor) => [floor.id, []]));
 }
 
+function drawingPersistenceKey(drawing: PlanDrawingDocument): string {
+  return JSON.stringify({
+    gridMm: drawing.gridMm,
+    lines: drawing.lines,
+    objects: drawing.objects,
+  });
+}
+
+function mergeLoadedDrawings(
+  loaded: Record<string, PlanDrawingDocument>,
+): Record<string, PlanDrawingDocument> {
+  return Object.fromEntries(
+    HOUSE.floors.map((floor) => [
+      floor.id,
+      loaded[floor.id] ?? createEmptyDrawing(floor.id),
+    ]),
+  );
+}
+
+function initialSavedSignaturesByFloor(): Record<string, string> {
+  return Object.fromEntries(
+    HOUSE.floors.map((floor) => [
+      floor.id,
+      drawingPersistenceKey(createEmptyDrawing(floor.id)),
+    ]),
+  );
+}
+
 export function PlansPage() {
   const defaultFloorId = HOUSE.floors[0]?.id ?? "ground";
   const [floorId, setFloorId] = React.useState(defaultFloorId);
@@ -84,6 +114,50 @@ export function PlansPage() {
     DEFAULT_WALL_THICKNESS_MM,
   );
   const [rightAngle, setRightAngle] = React.useState(false);
+  const [plansLoadState, setPlansLoadState] = React.useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [plansLoadError, setPlansLoadError] = React.useState<string | null>(
+    null,
+  );
+  const [savedSignaturesByFloor, setSavedSignaturesByFloor] = React.useState(
+    initialSavedSignaturesByFloor,
+  );
+  const [savePending, setSavePending] = React.useState(false);
+  const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+
+  const loadPlans = React.useCallback(async () => {
+    setPlansLoadState("loading");
+    setPlansLoadError(null);
+    try {
+      const loaded = await fetchPlanDrawings();
+      const merged = mergeLoadedDrawings(loaded);
+      setDrawingsByFloor(merged);
+      setSavedSignaturesByFloor(
+        Object.fromEntries(
+          HOUSE.floors.map((floor) => [
+            floor.id,
+            drawingPersistenceKey(merged[floor.id]),
+          ]),
+        ),
+      );
+      setPlansLoadState("ready");
+    } catch (error) {
+      setPlansLoadState("error");
+      setPlansLoadError(
+        error instanceof ApiError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : "Failed to load saved plans",
+      );
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadPlans();
+  }, [loadPlans]);
 
   const view = viewsByFloor[floorId] ?? DEFAULT_PLAN_VIEW;
   const drawing = ensureDrawingForFloor(floorId, drawingsByFloor[floorId]);
@@ -147,6 +221,60 @@ export function PlansPage() {
     canFlipSelection ||
     canMirrorSelection ||
     canFacingFlipSelection;
+
+  const isDirty =
+    plansLoadState === "ready" &&
+    drawingPersistenceKey(drawing) !== savedSignaturesByFloor[floorId];
+
+  function handleFloorChange(nextFloorId: string) {
+    if (nextFloorId === floorId) {
+      return;
+    }
+    if (plansLoadState === "ready") {
+      const currentDrawing = ensureDrawingForFloor(
+        floorId,
+        drawingsByFloor[floorId],
+      );
+      const floorDirty =
+        drawingPersistenceKey(currentDrawing) !==
+        savedSignaturesByFloor[floorId];
+      if (
+        floorDirty &&
+        !window.confirm(
+          "You have unsaved changes on this floor. Switch without saving?",
+        )
+      ) {
+        return;
+      }
+    }
+    setFloorId(nextFloorId);
+  }
+
+  async function handleSavePlan() {
+    setSaveMessage(null);
+    setSaveError(null);
+    setSavePending(true);
+    try {
+      const toSave = ensureDrawingForFloor(floorId, drawingsByFloor[floorId]);
+      await savePlanDrawing(floorId, toSave);
+      const signature = drawingPersistenceKey(toSave);
+      setSavedSignaturesByFloor((current) => ({
+        ...current,
+        [floorId]: signature,
+      }));
+      setSaveMessage("Plan saved");
+    } catch (error) {
+      setSaveError(
+        error instanceof ApiError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : "Save failed",
+      );
+    } finally {
+      setSavePending(false);
+    }
+  }
 
   function setViewForFloor(next: PlanViewState) {
     setViewsByFloor((current) => ({
@@ -611,12 +739,32 @@ export function PlansPage() {
 
   return (
     <div className="flex flex-col gap-6 md:p-2">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Plans</h1>
-        <p className="text-sm text-muted-foreground">
-          Interior layout playground in millimetres. Architectural PDFs stay on
-          the House page.
-        </p>
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Plans</h1>
+          <p className="text-sm text-muted-foreground">
+            Interior layout playground in millimetres. Architectural PDFs stay
+            on the House page.
+          </p>
+          {plansLoadError !== null ? (
+            <p className="text-sm text-destructive">{plansLoadError}</p>
+          ) : null}
+          {saveMessage !== null ? (
+            <p className="text-sm text-muted-foreground">{saveMessage}</p>
+          ) : null}
+          {saveError !== null ? (
+            <p className="text-sm text-destructive">{saveError}</p>
+          ) : null}
+        </div>
+        <Button
+          type="button"
+          disabled={
+            plansLoadState !== "ready" || savePending || !isDirty
+          }
+          onClick={() => void handleSavePlan()}
+        >
+          {savePending ? "Saving…" : "Save"}
+        </Button>
       </div>
 
       <TooltipProvider>
@@ -629,7 +777,7 @@ export function PlansPage() {
               activeTool={activeTool}
               onActiveToolChange={onActiveToolChange}
               floorId={floorId}
-              onFloorChange={setFloorId}
+              onFloorChange={handleFloorChange}
               onZoomIn={() => zoomFromToolbar(1.2)}
               onZoomOut={() => zoomFromToolbar(1 / 1.2)}
               onResetView={resetView}
@@ -659,6 +807,21 @@ export function PlansPage() {
             />
           </CardHeader>
           <CardContent className="pt-4">
+            {plansLoadState === "loading" ? (
+              <p className="text-sm text-muted-foreground">Loading saved plan…</p>
+            ) : null}
+            {plansLoadState === "error" ? (
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Saved plans could not be loaded. Retry or fix the connection and
+                  refresh.
+                </p>
+                <Button type="button" variant="outline" onClick={() => void loadPlans()}>
+                  Retry load
+                </Button>
+              </div>
+            ) : null}
+            {plansLoadState === "ready" ? (
             <PlanCanvas
               view={view}
               onViewChange={setViewForFloor}
@@ -676,6 +839,7 @@ export function PlansPage() {
               wallThicknessMm={wallThicknessMm}
               onObjectPlaced={onObjectPlaced}
             />
+            ) : null}
           </CardContent>
         </Card>
       </TooltipProvider>
