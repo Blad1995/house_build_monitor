@@ -24,7 +24,7 @@ uv run alembic revision --autogenerate -m "short message"
 
 ## Engines and files
 
-Default SQLite file: `data/house.db`. Database URL from `HOUSE_BUILD_MONITOR_DATABASE_URL` or `DATABASE_URL` (former wins). Accepted PostgreSQL URL forms: `postgresql://`, `postgresql+psycopg://`, `postgresql+asyncpg://`. Settings normalize sync URLs for Alembic and async URLs for the runtime. Vercel API builds run `scripts/vercel_api_build.py` via `[tool.vercel.scripts]`; it exits non-zero without a Postgres URL on Vercel, then runs `alembic upgrade head`.
+Default SQLite file: `data/house.db`. Database URL from `HOUSE_BUILD_MONITOR_DATABASE_URL` or `DATABASE_URL` (former wins). Accepted PostgreSQL URL forms: `postgresql://`, `postgresql+psycopg://`, `postgresql+asyncpg://`. Settings normalize sync URLs for Alembic and async URLs for the runtime. Vercel API builds run `scripts/vercel_api_build.py` via `[tool.vercel.scripts]`; production exits non-zero without a Postgres URL, preview skips migrations when unset, then otherwise runs `alembic upgrade head`.
 
 SQLite connections enable `PRAGMA foreign_keys=ON` in `database.connection`. Changing database engine does not copy the SQLite file or `data/media`.
 
