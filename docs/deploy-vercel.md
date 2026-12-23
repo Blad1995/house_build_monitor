@@ -4,17 +4,6 @@ One Vercel project serves the Next.js UI (`frontend/`) and the FastAPI API (repo
 
 The coordinator creates the Vercel project and runs the first deploy. This repository only ships configuration and documentation.
 
-## Authentication on Vercel
-
-Use **[Vercel Deployment Protection](https://vercel.com/docs/security/deployment-protection)** (SSO, password, or trusted IPs) for who can open the site. Vercel Services cannot run Next.js **Edge** `middleware.ts`, so the built-in app login is turned off in production deploys.
-
-Set `HOUSE_BUILD_MONITOR_DISABLE_APP_LOGIN=true` on **both** the `web` and `api` services (project environment variables apply to the whole project). With that flag:
-
-- FastAPI `/auth/session` returns `required: false` and protected API routes do not require a session cookie.
-- The Next.js app shell (`src/app/(app)/layout.tsx`) does not redirect to `/login`.
-
-Local and Docker Compose behavior is unchanged: no `DISABLE_APP_LOGIN`, sandbox/production-style login still applies outside `local`, and the app shell enforces sessions the same way as before (Node.js session gate in the `(app)` layout, not Edge middleware).
-
 ## Prerequisites
 
 - Vercel team linked to the GitHub repository
@@ -23,13 +12,12 @@ Local and Docker Compose behavior is unchanged: no `DISABLE_APP_LOGIN`, sandbox/
 
 ## Required environment variables
 
-Set these on the Vercel project for **Production** (and Preview if previews should match production auth).
+Set these on the Vercel project for **Production** (and Preview if previews should require login).
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `HOUSE_BUILD_MONITOR_ENVIRONMENT` | Yes | Set to `production` (Blob storage, secure cookies, etc.). |
-| `HOUSE_BUILD_MONITOR_DISABLE_APP_LOGIN` | Yes | Set to `true` so platform Deployment Protection is the only gate. |
-| `HOUSE_BUILD_MONITOR_SESSION_SECRET` | Yes | At least 16 characters (still validated in production). Never commit this value. |
+| `HOUSE_BUILD_MONITOR_ENVIRONMENT` | Yes | Set to `production` so login is required for the API and UI. |
+| `HOUSE_BUILD_MONITOR_SESSION_SECRET` | Yes | At least 16 characters. Signs session cookies. Never commit this value. |
 | `DATABASE_URL` or `HOUSE_BUILD_MONITOR_DATABASE_URL` | Yes | Postgres connection string for the deployed database. `HOUSE_BUILD_MONITOR_DATABASE_URL` wins when both are set. |
 
 Vercel Postgres typically injects `DATABASE_URL` as `postgresql://…`. The app accepts `postgresql://`, `postgresql+psycopg://`, and `postgresql+asyncpg://` and normalizes them for SQLAlchemy and Alembic.
@@ -38,12 +26,11 @@ Example (values from the dashboard, not literals to copy):
 
 ```
 HOUSE_BUILD_MONITOR_ENVIRONMENT=production
-HOUSE_BUILD_MONITOR_DISABLE_APP_LOGIN=true
 HOUSE_BUILD_MONITOR_SESSION_SECRET=<random string, 16+ chars>
 DATABASE_URL=postgresql://…
 ```
 
-`API_INTERNAL_URL` is **not** set manually. The `web` service binding in `vercel.json` injects the internal URL of the `api` service for optional session checks when app login is enabled.
+`API_INTERNAL_URL` is **not** set manually. The `web` service binding in `vercel.json` injects the internal URL of the `api` service for Next.js middleware session checks.
 
 ## Local commands (unchanged)
 
@@ -53,7 +40,7 @@ DATABASE_URL=postgresql://…
 
 ## First user after deploy
 
-Only needed if you turn app login back on or use `/auth/login` manually. From a machine that can reach the database:
+From a machine that can reach the database (local shell with the same `DATABASE_URL`, or a one-off Vercel command if you add one later):
 
 ```bash
 uv run house-build-monitor user create YOUR_USERNAME
@@ -74,7 +61,5 @@ Create and connect a private Blob store to the project in the Vercel dashboard (
 Uploads still go through `POST /api/photos` (server upload). Very large files may hit function payload limits; see [Vercel Blob server upload](https://vercel.com/docs/vercel-blob/server-upload).
 
 ## Limitations on Vercel
-
 - **Python 3.14** is pinned in `.python-version`; confirm the Vercel Python runtime supports 3.14 for your account.
 - **Vercel Services** multi-service projects may have platform constraints on Hobby; verify Services are enabled for team `blad1995` when linking the project.
-- **No Edge middleware** in this project’s `frontend/` tree: Services builds reject Edge middleware; use Deployment Protection plus `HOUSE_BUILD_MONITOR_DISABLE_APP_LOGIN` instead of relocating login into Edge.
