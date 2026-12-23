@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from loguru import logger
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import get_db_connection, get_db_transaction, require_user
 from api.schemas import PlanDrawingResponse, PlanListResponse, SavePlanDrawingRequest
 from models.plan import PlanFloorIdMismatchError, PlanValidationError, UnknownFloorIdError
-from services.plans import list_plan_slots, save_active_drawing
+from services.plan_export_pdf import render_plan_pdf
+from services.plans import get_active_drawing, list_plan_slots, save_active_drawing
 
 router = APIRouter(
     prefix="/plans",
@@ -68,3 +69,25 @@ async def put_plan(
         _raise_plan_service_error(exc, log, event_prefix="save_plan")
     log.debug("save_plan.completed")
     return PlanDrawingResponse.from_drawing(saved)
+
+
+@router.get("/{floor_id}/export.pdf")
+async def get_plan_export_pdf(
+    floor_id: str,
+    session: Annotated[AsyncSession, Depends(get_db_connection)],
+) -> Response:
+    """Return a simplified dimensioned PDF for the active drawing on one floor."""
+    log = logger.bind(floor_id=floor_id)
+    try:
+        drawing = await get_active_drawing(session, floor_id=floor_id)
+    except UnknownFloorIdError as exc:
+        _raise_plan_service_error(exc, log, event_prefix="export_plan")
+    if drawing is None:
+        log.warning("export_plan.no_drawing")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"no saved drawing for floor_id: {floor_id}",
+        )
+    pdf_bytes = render_plan_pdf(drawing)
+    log.debug("export_plan.completed")
+    return Response(content=pdf_bytes, media_type="application/pdf")

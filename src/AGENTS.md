@@ -35,7 +35,7 @@ Routers mount on the app in `api/app.py` with no global prefix. Swagger is at `/
 | `api/mortgages.py` | `/mortgages/*` |
 | `api/schedule.py` | `/schedule/*` |
 | `api/photos.py` | `/photos/*` |
-| `api/plans.py` | `/plans/*` |
+| `api/plans.py` | `/plans/*`; `GET /plans/{floor_id}/export.pdf` → `application/pdf` |
 | `api/app.py` | `GET /health` |
 
 Handlers map requests and responses through `api/schemas.py`. Routes do not build domain models from ORM rows.
