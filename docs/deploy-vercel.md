@@ -46,20 +46,8 @@ From a machine that can reach the database (local shell with the same `DATABASE_
 uv run house-build-monitor user create YOUR_USERNAME
 ```
 
-## Photo storage (Vercel Blob)
-
-In **production**, photo bytes are stored in a **private** Vercel Blob store (`VercelBlobObjectStorage`). In **local** and **sandbox**, files stay under `HOUSE_BUILD_MONITOR_MEDIA_ROOT` (default `data/media`). Database keys and browser URLs (`/api/photos/{id}/display`, `/file`) are unchanged.
-
-Create and connect a private Blob store to the project in the Vercel dashboard (this repository does not create the store). Typical env vars when connected:
-
-| Variable | Purpose |
-| --- | --- |
-| `BLOB_STORE_ID` | Connected store (with OIDC on Vercel) |
-| `VERCEL_OIDC_TOKEN` | Issued on Vercel deployments |
-| `BLOB_READ_WRITE_TOKEN` | Optional; use for local `vercel env pull` testing against a dev store |
-
-Uploads still go through `POST /api/photos` (server upload). Very large files may hit function payload limits; see [Vercel Blob server upload](https://vercel.com/docs/vercel-blob/server-upload).
-
 ## Limitations on Vercel
+
+- **Photo files** use `HOUSE_BUILD_MONITOR_MEDIA_ROOT` (default `data/media`) on the local filesystem. Serverless function storage is ephemeral; uploaded photos are not durable across invocations unless you later add blob storage.
 - **Python 3.14** is pinned in `.python-version`; confirm the Vercel Python runtime supports 3.14 for your account.
 - **Vercel Services** multi-service projects may have platform constraints on Hobby; verify Services are enabled for team `blad1995` when linking the project.

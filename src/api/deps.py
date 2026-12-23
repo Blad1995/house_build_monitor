@@ -6,17 +6,13 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.connection import session_manager
-from services.blob_object_storage import VercelBlobObjectStorage
-from services.object_storage import LocalFilesystemStorage, ObjectStorage
+from services.object_storage import LocalFilesystemStorage
 from services.sessions import SESSION_COOKIE, read_session_user_id
 from settings import Environment, get_settings
 
 
-def get_object_storage() -> ObjectStorage:
-    settings = get_settings()
-    if settings.environment is Environment.PRODUCTION:
-        return VercelBlobObjectStorage()
-    return LocalFilesystemStorage(root=settings.media_root)
+def get_object_storage() -> LocalFilesystemStorage:
+    return LocalFilesystemStorage(root=get_settings().media_root)
 
 
 async def require_user(request: Request) -> None:

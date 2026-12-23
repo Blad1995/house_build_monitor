@@ -18,7 +18,6 @@
 - `price_with_vat` is computed in API response mapping. It is not stored.
 - The database layer does not compute VAT or validate line sums. Services own money rules.
 - Configuration lives in `settings.py` with env prefix `HOUSE_BUILD_MONITOR_`.
-- Photo bytes: `LocalFilesystemStorage` unless `environment` is `production` (`VercelBlobObjectStorage` via `get_object_storage()`).
 - Async engine and sessions: `database.connection.session_manager`.
 
 ## HTTP API
