@@ -3,7 +3,6 @@
   "services": {
     "web": {
       "root": "frontend/",
-      "framework": "nextjs",
       "bindings": [
         {
           "type": "service",
@@ -15,7 +14,6 @@
     },
     "api": {
       "root": ".",
-      "framework": "fastapi",
       "entrypoint": "api.app:app",
       "routes": [
         {
