@@ -18,7 +18,7 @@ Next.js (App Router), TypeScript, Tailwind CSS v4, Bun. Browser entry is Caddy o
 | --------------------------------------------- | --------------------------------------------------------- |
 | `src/app/`                                    | Routes (`(app)/` for main shell; `/login` outside it)     |
 | `src/components/`                             | UI components                                             |
-| `src/components/plans/`                       | Floor-plan editor; server persistence via `src/lib/plans.ts` and `/plans` API |
+| `src/components/plans/`                       | Floor-plan editor (`plans-page.tsx`); persistence via `src/lib/plans.ts` and `/plans` API; **Export PDF** downloads a server-rendered simplified construction PDF via `GET /plans/{floor_id}/export.pdf` (disabled when no saved drawing). Not the House page’s browser-local architectural PDF uploads (`src/components/house/`). |
 | `src/lib/api.ts`                              | Shared fetch helpers to `/api`                            |
 | `deploy/Caddyfile` / `deploy/Caddyfile.local` | Compose and local proxy config                            |
 
