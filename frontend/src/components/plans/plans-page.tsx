@@ -11,9 +11,13 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HOUSE } from "@/content/house";
 import {
+  canSetObjectHeight,
   catalogItem,
+  flipObjectFacing,
   flipObjectHand,
+  objectHeightMm,
   rotateObjectBy,
+  setObjectHeight,
   setObjectSize,
 } from "@/lib/plan-catalog";
 import {
@@ -21,7 +25,9 @@ import {
   DEFAULT_PLAN_VIEW,
   DEFAULT_WALL_THICKNESS_MM,
   WALL_THICKNESS_OPTIONS_MM,
+  MAX_SOCKET_HEIGHT_MM,
   MIN_OBJECT_SIZE_MM,
+  MIN_SOCKET_HEIGHT_MM,
   ensureDrawingForFloor,
   isLineLocked,
   isObjectLocked,
@@ -124,12 +130,21 @@ export function PlansPage() {
         !isObjectLocked(object) &&
         catalogItem(object.kind).flipMode === "mirror",
     );
+  const canFacingFlipSelection =
+    (placeCatalog !== null && placeCatalog.flipMode === "facing") ||
+    selectedObjects.some(
+      (object) =>
+        !isObjectLocked(object) &&
+        catalogItem(object.kind).flipMode === "facing",
+    );
   const canCycleFlip =
     (placeCatalog !== null &&
       (placeCatalog.flipMode === "opening" ||
-        placeCatalog.flipMode === "mirror")) ||
+        placeCatalog.flipMode === "mirror" ||
+        placeCatalog.flipMode === "facing")) ||
     canFlipSelection ||
-    canMirrorSelection;
+    canMirrorSelection ||
+    canFacingFlipSelection;
 
   function setViewForFloor(next: PlanViewState) {
     setViewsByFloor((current) => ({
@@ -292,6 +307,38 @@ export function PlansPage() {
     }
   }, [canFlipSelection, floorId, selectedIds]);
 
+  const flipFacingSelected = React.useCallback(() => {
+    if (!canFacingFlipSelection) {
+      return;
+    }
+    const selectedIdSet = new Set(selectedIds);
+    let previewFacingNext: PlanFacing | null = null;
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      const objects = current.objects.map((object) => {
+        if (
+          !selectedIdSet.has(object.id) ||
+          isObjectLocked(object) ||
+          catalogItem(object.kind).flipMode !== "facing"
+        ) {
+          return object;
+        }
+        const next = flipObjectFacing(object);
+        if (next.facing !== object.facing) {
+          previewFacingNext = next.facing;
+        }
+        return next;
+      });
+      return {
+        ...drawings,
+        [floorId]: { ...current, objects },
+      };
+    });
+    if (previewFacingNext !== null) {
+      setPreviewFacing(previewFacingNext);
+    }
+  }, [canFacingFlipSelection, floorId, selectedIds]);
+
   const flipMirrorSelected = React.useCallback(() => {
     if (!canMirrorSelection) {
       return;
@@ -331,6 +378,8 @@ export function PlansPage() {
         cyclePlaceOpeningPreview();
       } else if (flipMode === "mirror") {
         setPreviewHand((hand) => (hand === "left" ? "right" : "left"));
+      } else if (flipMode === "facing") {
+        setPreviewFacing((facing) => (facing === 1 ? -1 : 1));
       }
       return;
     }
@@ -341,13 +390,17 @@ export function PlansPage() {
       cycleSelectedOpeningPose();
     } else if (canMirrorSelection) {
       flipMirrorSelected();
+    } else if (canFacingFlipSelection) {
+      flipFacingSelected();
     }
   }, [
     canCycleFlip,
+    canFacingFlipSelection,
     canFlipSelection,
     canMirrorSelection,
     cyclePlaceOpeningPreview,
     cycleSelectedOpeningPose,
+    flipFacingSelected,
     flipMirrorSelected,
     placeKind,
   ]);
@@ -659,9 +712,14 @@ function PlanSizeFields({
   const [lengthDraft, setLengthDraft] = React.useState("1000");
   const [objectWidthDraft, setObjectWidthDraft] = React.useState("");
   const [objectDepthDraft, setObjectDepthDraft] = React.useState("");
+  const [objectHeightDraft, setObjectHeightDraft] = React.useState("");
 
+  const objectCanResize =
+    selectedObject !== null && catalogItem(selectedObject.kind).canResize;
   const objectCanResizeDepth =
     selectedObject !== null && catalogItem(selectedObject.kind).canResizeDepth;
+  const objectCanSetHeight =
+    selectedObject !== null && canSetObjectHeight(selectedObject.kind);
 
   React.useEffect(() => {
     if (lengthMm !== null) {
@@ -673,6 +731,7 @@ function PlanSizeFields({
     if (selectedObject !== null) {
       setObjectWidthDraft(String(Math.round(selectedObject.widthMm)));
       setObjectDepthDraft(String(Math.round(selectedObject.depthMm)));
+      setObjectHeightDraft(String(objectHeightMm(selectedObject)));
     }
   }, [selectedObject]);
 
@@ -708,41 +767,79 @@ function PlanSizeFields({
         );
       });
     };
+    const commitHeight = () => {
+      const heightMm = Number(objectHeightDraft);
+      if (
+        !Number.isFinite(heightMm) ||
+        heightMm < MIN_SOCKET_HEIGHT_MM ||
+        heightMm > MAX_SOCKET_HEIGHT_MM
+      ) {
+        setObjectHeightDraft(String(objectHeightMm(selectedObject)));
+        return;
+      }
+      onReplaceSelectedObject(setObjectHeight(selectedObject, heightMm));
+    };
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">Size</span>
-        <Input
-          type="number"
-          min={MIN_OBJECT_SIZE_MM}
-          aria-label="Width in millimetres"
-          className="h-7 w-24"
-          disabled={locked}
-          value={objectWidthDraft}
-          onChange={(event) => setObjectWidthDraft(event.target.value)}
-          onBlur={commitWidth}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        <span className="text-xs text-muted-foreground">×</span>
-        <Input
-          type="number"
-          min={MIN_OBJECT_SIZE_MM}
-          aria-label="Depth in millimetres"
-          className="h-7 w-24"
-          disabled={locked || !objectCanResizeDepth}
-          value={objectDepthDraft}
-          onChange={(event) => setObjectDepthDraft(event.target.value)}
-          onBlur={commitDepth}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        <span className="text-xs text-muted-foreground">mm</span>
+        {objectCanResize ? (
+          <>
+            <span className="text-xs text-muted-foreground">Size</span>
+            <Input
+              type="number"
+              min={MIN_OBJECT_SIZE_MM}
+              aria-label="Width in millimetres"
+              className="h-7 w-24"
+              disabled={locked}
+              value={objectWidthDraft}
+              onChange={(event) => setObjectWidthDraft(event.target.value)}
+              onBlur={commitWidth}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+            <span className="text-xs text-muted-foreground">×</span>
+            <Input
+              type="number"
+              min={MIN_OBJECT_SIZE_MM}
+              aria-label="Depth in millimetres"
+              className="h-7 w-24"
+              disabled={locked || !objectCanResizeDepth}
+              value={objectDepthDraft}
+              onChange={(event) => setObjectDepthDraft(event.target.value)}
+              onBlur={commitDepth}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+            <span className="text-xs text-muted-foreground">mm</span>
+          </>
+        ) : null}
+        {objectCanSetHeight ? (
+          <>
+            <span className="text-xs text-muted-foreground">Height</span>
+            <Input
+              type="number"
+              min={MIN_SOCKET_HEIGHT_MM}
+              max={MAX_SOCKET_HEIGHT_MM}
+              aria-label="Socket height above the floor in millimetres"
+              className="h-7 w-24"
+              disabled={locked}
+              value={objectHeightDraft}
+              onChange={(event) => setObjectHeightDraft(event.target.value)}
+              onBlur={commitHeight}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+            <span className="text-xs text-muted-foreground">mm above floor</span>
+          </>
+        ) : null}
       </div>
     );
   }

@@ -7,16 +7,19 @@ import { PlanLinesLayer } from "@/components/plans/plan-lines-layer";
 import { PlanObjectsLayer } from "@/components/plans/plan-objects-layer";
 import type { PlanToolId } from "@/components/plans/plan-toolbar";
 import {
+  canSetObjectHeight,
   catalogItem,
   createPlanObject,
   findObjectAtPoint,
   findObjectIdsInRect,
   FREE_ROTATION_HANDLE_SNAP_DEG,
   isOpeningKind,
+  objectHeightMm,
   resizeObjectFromHandle,
   rotationDegFromCenterToPoint,
   setObjectRotation,
   snapOpeningToWall,
+  wallSnapKeepsCatalogSize,
   type PlanObjectResizeHandle,
 } from "@/lib/plan-catalog";
 import {
@@ -157,6 +160,11 @@ export function PlanCanvas({
   const [placeCursor, setPlaceCursor] = React.useState<{
     x: number;
     y: number;
+  } | null>(null);
+  const [hoveredSocket, setHoveredSocket] = React.useState<{
+    heightMm: number;
+    screenX: number;
+    screenY: number;
   } | null>(null);
 
   const drawingRef = React.useRef(drawing);
@@ -394,7 +402,9 @@ export function PlanCanvas({
         x: snap.x,
         y: snap.y,
         rotationDeg: snap.rotationDeg,
-        depthMm: snap.depthMm,
+        depthMm: wallSnapKeepsCatalogSize(kind)
+          ? defaults.depthMm
+          : snap.depthMm,
         facing,
         hand,
       };
@@ -577,7 +587,9 @@ export function PlanCanvas({
                   x: snap.x,
                   y: snap.y,
                   rotationDeg: snap.rotationDeg,
-                  depthMm: snap.depthMm,
+                  depthMm: wallSnapKeepsCatalogSize(sole.kind)
+                    ? moved.depthMm
+                    : snap.depthMm,
                 }
               : object,
           );
@@ -778,6 +790,7 @@ export function PlanCanvas({
   }
 
   function handlePointerDown(event: React.PointerEvent<SVGSVGElement>) {
+    setHoveredSocket(null);
     if (event.button === 1) {
       event.preventDefault();
       startPanCapture(event);
@@ -1031,6 +1044,7 @@ export function PlanCanvas({
         panX: pan.startPanX + dx,
         panY: pan.startPanY + dy,
       });
+      setHoveredSocket(null);
       return;
     }
 
@@ -1205,7 +1219,46 @@ export function PlanCanvas({
       if (point !== null) {
         setPlaceCursor(point);
       }
+      setHoveredSocket(null);
+      return;
     }
+
+    updateHoveredSocket(event.clientX, event.clientY);
+  }
+
+  function updateHoveredSocket(clientX: number, clientY: number) {
+    if (
+      panRef.current !== null ||
+      shapeDragRef.current !== null ||
+      objectRotateDragRef.current !== null ||
+      objectResizeDragRef.current !== null ||
+      endpointDragRef.current !== null ||
+      marqueeRef.current !== null
+    ) {
+      setHoveredSocket(null);
+      return;
+    }
+    const rect = getSvgRect();
+    const point = worldPoint(clientX, clientY);
+    if (rect === null || point === null) {
+      setHoveredSocket(null);
+      return;
+    }
+    const hit = findObjectAtPoint(
+      point.x,
+      point.y,
+      drawingRef.current.objects,
+      hitExtraMm(),
+    );
+    if (hit === null || !canSetObjectHeight(hit.kind)) {
+      setHoveredSocket(null);
+      return;
+    }
+    setHoveredSocket({
+      heightMm: objectHeightMm(hit),
+      screenX: clientX - rect.left,
+      screenY: clientY - rect.top,
+    });
   }
 
   function handlePointerUp(event: React.PointerEvent<SVGSVGElement>) {
@@ -1297,6 +1350,10 @@ export function PlanCanvas({
     handlePointerUp(event);
   }
 
+  function handlePointerLeave() {
+    setHoveredSocket(null);
+  }
+
   const gridMm = drawing.gridMm || DEFAULT_GRID_MM;
 
   const selectedLines = drawing.lines.filter((line) =>
@@ -1349,12 +1406,17 @@ export function PlanCanvas({
   const placeCatalog = placeKind !== null ? catalogItem(placeKind) : null;
   const showPlaceFlipHint =
     placeCatalog !== null &&
-    (placeCatalog.flipMode === "opening" || placeCatalog.flipMode === "mirror");
+    (placeCatalog.flipMode === "opening" ||
+      placeCatalog.flipMode === "mirror" ||
+      placeCatalog.flipMode === "facing");
   const showSelectRotateHint = selectedObjects.some(
     (object) => catalogItem(object.kind).canRotate,
   );
   const showSelectOpeningFlipHint = selectedObjects.some(
     (object) => catalogItem(object.kind).flipMode === "opening",
+  );
+  const showSelectFacingFlipHint = selectedObjects.some(
+    (object) => catalogItem(object.kind).flipMode === "facing",
   );
   const showSelectStairsMirrorHint = selectedObjects.some(
     (object) => catalogItem(object.kind).flipMode === "mirror",
@@ -1396,6 +1458,7 @@ export function PlanCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onPointerLeave={handlePointerLeave}
         role="img"
         aria-label="Floor plan drawing canvas"
       >
@@ -1439,12 +1502,27 @@ export function PlanCanvas({
           ) : null}
         </g>
       </svg>
+      {hoveredSocket !== null ? (
+        <div
+          className="pointer-events-none absolute z-20 rounded-md border bg-background px-2 py-1 text-xs text-foreground shadow-sm"
+          style={{
+            left: hoveredSocket.screenX + 14,
+            top: hoveredSocket.screenY - 10,
+          }}
+        >
+          Height {hoveredSocket.heightMm} mm
+        </div>
+      ) : null}
       <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap items-end justify-between gap-2">
         <div className="rounded-md border bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow-sm">
           {placeKind !== null ? (
             <span>
               Click to place · Esc cancels · R rotates
-              {showPlaceFlipHint ? " · F flips" : ""}
+              {showPlaceFlipHint
+                ? placeCatalog?.flipMode === "facing"
+                  ? " · F flips wall side"
+                  : " · F flips"
+                : ""}
               {placeCatalog?.placement === "wall"
                 ? " · Move near a wall to snap"
                 : ""}
@@ -1466,6 +1544,7 @@ export function PlanCanvas({
               {showSelectRotateHint ? " · R rotates" : ""}
               {showSelectStairsMirrorHint ? " · F mirrors" : ""}
               {showSelectOpeningFlipHint ? " · F flips" : ""}
+              {showSelectFacingFlipHint ? " · F flips wall side" : ""}
             </span>
           ) : activeTool === "select" ? (
             <span>Shift-click or Shift-drag to select several shapes</span>

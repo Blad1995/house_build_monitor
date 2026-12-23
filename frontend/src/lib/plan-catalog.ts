@@ -1,8 +1,11 @@
 import {
   closestPointOnSegment,
+  DEFAULT_SOCKET_HEIGHT_MM,
   DEFAULT_WALL_THICKNESS_MM,
   distancePointToSegment,
+  MAX_SOCKET_HEIGHT_MM,
   MIN_OBJECT_SIZE_MM,
+  MIN_SOCKET_HEIGHT_MM,
   normalizeRotationDeg,
   snapRadiusMm,
   snapWorldPoint,
@@ -15,7 +18,7 @@ import {
 } from "@/lib/plan-drawing";
 
 export type PlanRotationMode = "free" | "quarter" | "wall";
-export type PlanFlipMode = "opening" | "mirror" | "none";
+export type PlanFlipMode = "opening" | "mirror" | "facing" | "none";
 
 export type PlanCatalogItem = {
   kind: PlanCatalogKind;
@@ -27,7 +30,8 @@ export type PlanCatalogItem = {
     | "living-room"
     | "bathroom"
     | "openings"
-    | "stairs";
+    | "stairs"
+    | "electrical";
   placement: PlanPlacement;
   defaultWidthMm: number;
   defaultDepthMm: number;
@@ -38,6 +42,12 @@ export type PlanCatalogItem = {
   canResize: boolean;
   canResizeDepth: boolean;
   selectAfterPlace: boolean;
+  /** Wall items usually take the wall thickness; sockets keep a schematic depth. */
+  matchWallThickness?: boolean;
+  /** Draw and hit-test above furniture so small wall fixtures stay visible. */
+  overlay?: boolean;
+  canSetHeight?: boolean;
+  defaultHeightMm?: number;
 };
 
 export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
@@ -536,6 +546,63 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     canResizeDepth: false,
     selectAfterPlace: true,
   },
+  {
+    kind: "socket-single",
+    label: "Single socket",
+    category: "electrical",
+    placement: "wall",
+    defaultWidthMm: 180,
+    defaultDepthMm: 90,
+    canRotate: false,
+    canFlip: true,
+    rotationMode: "wall",
+    flipMode: "facing",
+    canResize: false,
+    canResizeDepth: false,
+    selectAfterPlace: true,
+    matchWallThickness: false,
+    overlay: true,
+    canSetHeight: true,
+    defaultHeightMm: DEFAULT_SOCKET_HEIGHT_MM,
+  },
+  {
+    kind: "socket-double",
+    label: "Double socket",
+    category: "electrical",
+    placement: "wall",
+    defaultWidthMm: 280,
+    defaultDepthMm: 90,
+    canRotate: false,
+    canFlip: true,
+    rotationMode: "wall",
+    flipMode: "facing",
+    canResize: false,
+    canResizeDepth: false,
+    selectAfterPlace: true,
+    matchWallThickness: false,
+    overlay: true,
+    canSetHeight: true,
+    defaultHeightMm: DEFAULT_SOCKET_HEIGHT_MM,
+  },
+  {
+    kind: "socket-ethernet",
+    label: "Ethernet socket",
+    category: "electrical",
+    placement: "wall",
+    defaultWidthMm: 180,
+    defaultDepthMm: 90,
+    canRotate: false,
+    canFlip: true,
+    rotationMode: "wall",
+    flipMode: "facing",
+    canResize: false,
+    canResizeDepth: false,
+    selectAfterPlace: true,
+    matchWallThickness: false,
+    overlay: true,
+    canSetHeight: true,
+    defaultHeightMm: DEFAULT_SOCKET_HEIGHT_MM,
+  },
 ];
 
 /** Return registry metadata for a catalog kind. */
@@ -550,6 +617,38 @@ export function catalogItem(kind: PlanCatalogKind): PlanCatalogItem {
 /** True when the kind snaps to a wall (openings, overhead cupboards, etc.). */
 export function isOpeningKind(kind: PlanCatalogKind): boolean {
   return catalogItem(kind).placement === "wall";
+}
+
+/** True when wall snap should keep the catalog depth instead of wall thickness. */
+export function wallSnapKeepsCatalogSize(kind: PlanCatalogKind): boolean {
+  return catalogItem(kind).matchWallThickness === false;
+}
+
+/** True when the object is drawn and hit-tested above other plan items. */
+export function isOverlayKind(kind: PlanCatalogKind): boolean {
+  return catalogItem(kind).overlay === true;
+}
+
+/** True when the kind stores a wall height shown on hover. */
+export function canSetObjectHeight(kind: PlanCatalogKind): boolean {
+  return catalogItem(kind).canSetHeight === true;
+}
+
+/** Clamp a socket height into the allowed millimetre range. */
+export function clampSocketHeightMm(heightMm: number): number {
+  return Math.min(
+    MAX_SOCKET_HEIGHT_MM,
+    Math.max(MIN_SOCKET_HEIGHT_MM, Math.round(heightMm)),
+  );
+}
+
+/** Height shown for a socket, falling back to the catalog default. */
+export function objectHeightMm(object: PlanObject): number {
+  const item = catalogItem(object.kind);
+  if (object.heightMm !== undefined && Number.isFinite(object.heightMm)) {
+    return clampSocketHeightMm(object.heightMm);
+  }
+  return item.defaultHeightMm ?? DEFAULT_SOCKET_HEIGHT_MM;
 }
 
 /** Place a new catalog object at a world centre with registry default size. */
@@ -569,6 +668,7 @@ export function createPlanObject(
     rotationDeg: 0,
     facing: 1,
     hand: "left",
+    heightMm: item.defaultHeightMm,
   };
 }
 
@@ -657,13 +757,25 @@ export function rotateObjectBy(
   };
 }
 
-/** Toggle which side of the wall the opening faces when flipping is allowed. */
+/** Toggle which side of the wall the opening or socket faces when flipping is allowed. */
 export function flipObjectFacing(object: PlanObject): PlanObject {
-  if (catalogItem(object.kind).flipMode !== "opening") {
+  const flipMode = catalogItem(object.kind).flipMode;
+  if (flipMode !== "opening" && flipMode !== "facing") {
     return object;
   }
   const nextFacing: PlanFacing = object.facing === 1 ? -1 : 1;
   return { ...object, facing: nextFacing };
+}
+
+/** Set wall height on a socket when the catalog item allows it. */
+export function setObjectHeight(
+  object: PlanObject,
+  heightMm: number,
+): PlanObject {
+  if (!canSetObjectHeight(object.kind) || !Number.isFinite(heightMm)) {
+    return object;
+  }
+  return { ...object, heightMm: clampSocketHeightMm(heightMm) };
 }
 
 /** Toggle hinge hand or stairs mirror when the catalog flip mode allows it. */
@@ -1088,23 +1200,47 @@ export function findObjectIdsInRect(
   return ids;
 }
 
-/** Return the topmost object under a world point, if any. */
-export function findObjectAtPoint(
+function findObjectAtPointInPass(
   worldX: number,
   worldY: number,
   objects: readonly PlanObject[],
   extraMm: number,
+  overlayPass: boolean,
 ): PlanObject | null {
   for (let index = objects.length - 1; index >= 0; index -= 1) {
     const object = objects[index];
     if (object === undefined) {
       continue;
     }
-    if (hitTestObject(worldX, worldY, object, extraMm)) {
+    if (isOverlayKind(object.kind) !== overlayPass) {
+      continue;
+    }
+    const hitExtraMm = overlayPass ? extraMm * 1.6 : extraMm;
+    if (hitTestObject(worldX, worldY, object, hitExtraMm)) {
       return object;
     }
   }
   return null;
+}
+
+/** Return the topmost object under a world point, preferring overlay sockets. */
+export function findObjectAtPoint(
+  worldX: number,
+  worldY: number,
+  objects: readonly PlanObject[],
+  extraMm: number,
+): PlanObject | null {
+  const overlayHit = findObjectAtPointInPass(
+    worldX,
+    worldY,
+    objects,
+    extraMm,
+    true,
+  );
+  if (overlayHit !== null) {
+    return overlayHit;
+  }
+  return findObjectAtPointInPass(worldX, worldY, objects, extraMm, false);
 }
 
 /** Snap a wall opening to the nearest wall centreline or fall back to grid placement. */
