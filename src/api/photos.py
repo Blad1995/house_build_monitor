@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import get_db_connection, get_db_transaction, get_object_storage, require_user
 from api.schemas import PhotoResponse
 from models.photo import MediaKind, NewPhoto, PhotoListFilters, PhotoUpdate
-from services.object_storage import ObjectStorage
+from services.object_storage import LocalFilesystemStorage
 from services.photos import (
     PhotoInvalidTypeError,
     PhotoLinkError,
@@ -80,7 +80,7 @@ def _photo_name_from_upload(file: UploadFile, name: str | None) -> str:
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=PhotoResponse)
 async def post_photo(
     session: Annotated[AsyncSession, Depends(get_db_transaction)],
-    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
+    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
     file: Annotated[UploadFile, File()],
     name: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
@@ -158,7 +158,7 @@ async def get_photo_by_id(
 async def get_photo_display(
     photo_id: int,
     session: Annotated[AsyncSession, Depends(get_db_connection)],
-    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
+    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> Response:
     """Return the derived display JPEG for a photo."""
     log = logger.bind(photo_id=photo_id)
@@ -181,7 +181,7 @@ async def get_photo_display(
 async def get_photo_original(
     photo_id: int,
     session: Annotated[AsyncSession, Depends(get_db_connection)],
-    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
+    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> Response:
     """Return the stored original image bytes."""
     log = logger.bind(photo_id=photo_id)
@@ -205,7 +205,7 @@ async def patch_photo_by_id(
     photo_id: int,
     payload: PhotoUpdate,
     session: Annotated[AsyncSession, Depends(get_db_connection)],
-    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
+    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> PhotoResponse:
     """Replace photo metadata; a phase change relocates stored files."""
     log = logger.bind(photo_id=photo_id, phase_id=payload.phase_id, trade_id=payload.trade_id)
@@ -253,7 +253,7 @@ async def patch_photo_by_id(
 async def delete_photo_by_id(
     photo_id: int,
     session: Annotated[AsyncSession, Depends(get_db_transaction)],
-    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
+    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> Response:
     """Delete a photo and its stored files."""
     log = logger.bind(photo_id=photo_id)
