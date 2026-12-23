@@ -110,13 +110,3 @@ Then run `uv run alembic upgrade head` on that empty database. Switching engines
 - `uv run alembic revision --autogenerate -m "message"`
 
 See [AGENTS.md](AGENTS.md) for layer layout and database rules.
-
-## Deploy on Vercel
-
-Production uses Postgres and `HOUSE_BUILD_MONITOR_ENVIRONMENT=production` (login required). Configure the project with `vercel.json` (Next.js + FastAPI Services) and set:
-
-- `DATABASE_URL` or `HOUSE_BUILD_MONITOR_DATABASE_URL` (Postgres)
-- `HOUSE_BUILD_MONITOR_SESSION_SECRET` (16+ characters, not committed)
-- `HOUSE_BUILD_MONITOR_ENVIRONMENT=production`
-
-Details: [docs/deploy-vercel.md](docs/deploy-vercel.md). Local Docker and SQLite workflows are unchanged.
