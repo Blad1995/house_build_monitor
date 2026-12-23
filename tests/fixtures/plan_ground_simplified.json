@@ -1,0 +1,211 @@
+{
+  "floor_id": "ground",
+  "unit": "mm",
+  "grid_mm": 100,
+  "lines": [
+    {
+      "id": "wall-perim-top",
+      "x1": 90,
+      "y1": 90,
+      "x2": 11370,
+      "y2": 90,
+      "thickness_mm": 180,
+      "locked": true
+    },
+    {
+      "id": "wall-perim-right",
+      "x1": 11370,
+      "y1": 90,
+      "x2": 11370,
+      "y2": 8590,
+      "thickness_mm": 180,
+      "locked": true
+    },
+    {
+      "id": "wall-perim-bottom",
+      "x1": 11370,
+      "y1": 8590,
+      "x2": 90,
+      "y2": 8590,
+      "thickness_mm": 180,
+      "locked": true
+    },
+    {
+      "id": "wall-perim-left",
+      "x1": 90,
+      "y1": 8590,
+      "x2": 90,
+      "y2": 90,
+      "thickness_mm": 180,
+      "locked": true
+    },
+    {
+      "id": "part-horiz-main",
+      "x1": 180,
+      "y1": 4190,
+      "x2": 11280,
+      "y2": 4190,
+      "thickness_mm": 220
+    },
+    {
+      "id": "part-vert-left",
+      "x1": 2805,
+      "y1": 180,
+      "x2": 2805,
+      "y2": 4190,
+      "thickness_mm": 150
+    },
+    {
+      "id": "part-vert-vest",
+      "x1": 4500,
+      "y1": 180,
+      "x2": 4500,
+      "y2": 2800,
+      "thickness_mm": 100
+    },
+    {
+      "id": "part-vert-bath",
+      "x1": 6200,
+      "y1": 180,
+      "x2": 6200,
+      "y2": 2800,
+      "thickness_mm": 100
+    },
+    {
+      "id": "part-vert-bedroom",
+      "x1": 8500,
+      "y1": 180,
+      "x2": 8500,
+      "y2": 4190,
+      "thickness_mm": 150
+    },
+    {
+      "id": "part-horiz-bath",
+      "x1": 4500,
+      "y1": 2800,
+      "x2": 8500,
+      "y2": 2800,
+      "thickness_mm": 100
+    },
+    {
+      "id": "part-horiz-vest",
+      "x1": 4500,
+      "y1": 1800,
+      "x2": 6200,
+      "y2": 1800,
+      "thickness_mm": 100
+    }
+  ],
+  "objects": [
+    {
+      "id": "win-bottom-1",
+      "kind": "window-opening",
+      "x": 2180,
+      "y": 8590,
+      "width_mm": 2400,
+      "depth_mm": 180,
+      "rotation_deg": 180,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "door-bottom",
+      "kind": "door-sliding",
+      "x": 5730,
+      "y": 8590,
+      "width_mm": 1300,
+      "depth_mm": 180,
+      "rotation_deg": 180,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "win-bottom-2",
+      "kind": "window-opening",
+      "x": 9270,
+      "y": 8590,
+      "width_mm": 2400,
+      "depth_mm": 180,
+      "rotation_deg": 180,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "win-right-upper",
+      "kind": "window-opening",
+      "x": 11370,
+      "y": 2460,
+      "width_mm": 2000,
+      "depth_mm": 180,
+      "rotation_deg": 90,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "win-right-lower",
+      "kind": "window-opening",
+      "x": 11370,
+      "y": 6420,
+      "width_mm": 2400,
+      "depth_mm": 180,
+      "rotation_deg": 90,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "door-top-entry",
+      "kind": "door-opening",
+      "x": 5200,
+      "y": 90,
+      "width_mm": 1800,
+      "depth_mm": 180,
+      "rotation_deg": 0,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "win-top-bath",
+      "kind": "window-opening",
+      "x": 7200,
+      "y": 90,
+      "width_mm": 1500,
+      "depth_mm": 180,
+      "rotation_deg": 0,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "door-int-vest",
+      "kind": "door-opening",
+      "x": 4500,
+      "y": 2500,
+      "width_mm": 800,
+      "depth_mm": 100,
+      "rotation_deg": 90,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "door-int-bedroom",
+      "kind": "door-opening",
+      "x": 8500,
+      "y": 2500,
+      "width_mm": 900,
+      "depth_mm": 150,
+      "rotation_deg": 90,
+      "facing": 1,
+      "hand": "left"
+    },
+    {
+      "id": "door-int-left",
+      "kind": "door-opening",
+      "x": 2805,
+      "y": 1200,
+      "width_mm": 800,
+      "depth_mm": 150,
+      "rotation_deg": 90,
+      "facing": 1,
+      "hand": "left"
+    }
+  ]
+}
