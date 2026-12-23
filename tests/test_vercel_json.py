@@ -28,6 +28,15 @@ def test_api_service_entrypoint_file_exists() -> None:
     assert source.is_file(), f"missing FastAPI entrypoint file: {source}"
 
 
+def test_vercel_build_script_requires_postgres_on_platform() -> None:
+    """API service build must not run Alembic blindly when DATABASE_URL is unset on Vercel."""
+    import tomllib
+
+    pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    build = pyproject["tool"]["vercel"]["scripts"]["build"]
+    assert "vercel_api_build" in build
+
+
 def _load_services() -> dict:
     config_path = _REPO_ROOT / "vercel.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))

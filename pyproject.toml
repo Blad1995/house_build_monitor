@@ -43,7 +43,7 @@ packages = ["src/models", "src/database", "src/services", "src/api"]
 entrypoint = "src.api.app:app"
 
 [tool.vercel.scripts]
-build = "uv run alembic upgrade head"
+build = "uv run python scripts/vercel_api_build.py"
 
 [dependency-groups]
 dev = [

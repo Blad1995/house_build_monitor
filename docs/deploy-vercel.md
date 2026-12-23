@@ -19,7 +19,7 @@ Local and Docker Compose behavior is unchanged: no `DISABLE_APP_LOGIN`, sandbox/
 
 - Vercel team linked to the GitHub repository
 - Vercel Postgres (or another Postgres) attached to the project
-- Alembic migrations applied on deploy (configured via `[tool.vercel.scripts]` in `pyproject.toml`)
+- Alembic migrations on deploy via `scripts/vercel_api_build.py` (`[tool.vercel.scripts]` in `pyproject.toml`). The build **fails** if `DATABASE_URL` / `HOUSE_BUILD_MONITOR_DATABASE_URL` is missing on Vercel or points at SQLite.
 
 ## Required environment variables
 
