@@ -16,7 +16,7 @@
     "api": {
       "root": ".",
       "framework": "fastapi",
-      "entrypoint": "src.api.app:app",
+      "entrypoint": "api.app:app",
       "routes": [
         {
           "src": "/api/(.*)",
