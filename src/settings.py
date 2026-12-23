@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_SQLITE_URL = "sqlite:///data/house.db"
@@ -45,7 +45,13 @@ class Settings(BaseSettings):
         "postgresql+asyncpg://",
     )
 
-    database_url: str = Field(default=DEFAULT_SQLITE_URL)
+    database_url: str = Field(
+        default=DEFAULT_SQLITE_URL,
+        validation_alias=AliasChoices(
+            "HOUSE_BUILD_MONITOR_DATABASE_URL",
+            "DATABASE_URL",
+        ),
+    )
     api_host: str = Field(default="127.0.0.1")
     api_port: int = Field(default=8000, ge=1, le=65535)
     log_level: LogLevel = Field(default=LogLevel.INFO)
@@ -95,9 +101,9 @@ class Settings(BaseSettings):
         if url.startswith("postgresql+psycopg://"):
             return url
         if url.startswith("postgresql+asyncpg://"):
-            return f"{_PSYCOPG_DRIVER}{url.removeprefix('postgresql+asyncpg:')}"
+            return f"{_PSYCOPG_DRIVER}://{url.removeprefix('postgresql+asyncpg://')}"
         if url.startswith("postgresql://"):
-            return f"{_PSYCOPG_DRIVER}{url.removeprefix('postgresql:')}"
+            return f"{_PSYCOPG_DRIVER}://{url.removeprefix('postgresql://')}"
         msg = f"unsupported PostgreSQL database URL: {url!r}"
         raise ValueError(msg)
 
