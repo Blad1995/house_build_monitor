@@ -1665,6 +1665,134 @@ function symbolSwitchLight(ctx: SymbolContext): React.ReactNode {
   );
 }
 
+function lightRayLines(
+  cx: number,
+  cy: number,
+  innerR: number,
+  outerR: number,
+  count: number,
+): { x1: number; y1: number; x2: number; y2: number }[] {
+  const rays: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const angle = (Math.PI * 2 * index) / count - Math.PI / 2;
+    rays.push({
+      x1: cx + Math.cos(angle) * innerR,
+      y1: cy + Math.sin(angle) * innerR,
+      x2: cx + Math.cos(angle) * outerR,
+      y2: cy + Math.sin(angle) * outerR,
+    });
+  }
+  return rays;
+}
+
+function symbolLightWall(ctx: SymbolContext): React.ReactNode {
+  const { object, planScale } = ctx;
+  const locked = isObjectLocked(object);
+  const scale = socketVisualScale(object, planScale);
+  const plateClass = socketPlateClasses(ctx, locked);
+  const markClass = socketMarkClasses(ctx, locked);
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const radius = Math.min(object.widthMm, object.depthMm) * 0.3;
+  const facingSign = object.facing === 1 ? 1 : -1;
+  const rayAngles =
+    facingSign === 1
+      ? [Math.PI / 2 - 0.7, Math.PI / 2, Math.PI / 2 + 0.7]
+      : [-Math.PI / 2 - 0.7, -Math.PI / 2, -Math.PI / 2 + 0.7];
+  return (
+    <g transform={`scale(${scale})`}>
+      <circle
+        cx={0}
+        cy={0}
+        r={radius}
+        className={plateClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      {rayAngles.map((angle) => (
+        <line
+          key={angle}
+          x1={Math.cos(angle) * radius * 1.15}
+          y1={Math.sin(angle) * radius * 1.15}
+          x2={Math.cos(angle) * radius * 2.05}
+          y2={Math.sin(angle) * radius * 2.05}
+          className={cn("fill-none", markClass)}
+          strokeWidth={SCREEN_STROKE_PX}
+          strokeDasharray={dash}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+      <line
+        x1={0}
+        y1={-facingSign * radius}
+        x2={0}
+        y2={-facingSign * (radius + Math.min(object.depthMm * 0.45, 55))}
+        className={cn("fill-none", markClass)}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+    </g>
+  );
+}
+
+function symbolLightCeiling(ctx: SymbolContext): React.ReactNode {
+  const { object, planScale } = ctx;
+  const locked = isObjectLocked(object);
+  const scale = socketVisualScale(object, planScale);
+  const plateClass = socketPlateClasses(ctx, locked);
+  const markClass = socketMarkClasses(ctx, locked);
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const radius = Math.min(object.widthMm, object.depthMm) * 0.28;
+  const rays = lightRayLines(0, 0, radius * 1.2, radius * 1.9, 8);
+  return (
+    <g transform={`scale(${scale})`}>
+      <circle
+        cx={0}
+        cy={0}
+        r={radius}
+        className={plateClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={-radius * 0.55}
+        y1={0}
+        x2={radius * 0.55}
+        y2={0}
+        className={cn("fill-none", markClass)}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={0}
+        y1={-radius * 0.55}
+        x2={0}
+        y2={radius * 0.55}
+        className={cn("fill-none", markClass)}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      {rays.map((ray, index) => (
+        <line
+          key={index}
+          x1={ray.x1}
+          y1={ray.y1}
+          x2={ray.x2}
+          y2={ray.y2}
+          className={cn("fill-none", markClass)}
+          strokeWidth={SCREEN_STROKE_PX}
+          strokeDasharray={dash}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+    </g>
+  );
+}
+
 function symbolWindowOpening(ctx: SymbolContext): React.ReactNode {
   const { object } = ctx;
   const locked = isObjectLocked(object);
@@ -1745,6 +1873,8 @@ const CATALOG_SYMBOLS: Record<
   "socket-double": symbolSocketDouble,
   "socket-ethernet": symbolSocketEthernet,
   "switch-light": symbolSwitchLight,
+  "light-wall": symbolLightWall,
+  "light-ceiling": symbolLightCeiling,
 };
 
 const CORNER_HANDLES: PlanObjectResizeHandle[] = ["nw", "ne", "sw", "se"];

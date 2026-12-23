@@ -83,7 +83,9 @@ export type PlanCatalogKind =
   | "socket-single"
   | "socket-double"
   | "socket-ethernet"
-  | "switch-light";
+  | "switch-light"
+  | "light-wall"
+  | "light-ceiling";
 
 export type PlanHand = "left" | "right";
 export type PlanFacing = 1 | -1;
