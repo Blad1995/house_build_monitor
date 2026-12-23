@@ -19,6 +19,9 @@ export const DEFAULT_WALL_THICKNESS_MM = 220;
 /** Default socket height above the finished floor, in millimetres. */
 export const DEFAULT_SOCKET_HEIGHT_MM = 300;
 
+/** Default light-switch height above the finished floor, in millimetres. */
+export const DEFAULT_SWITCH_HEIGHT_MM = 1100;
+
 /** Lowest socket height that can be stored, in millimetres. */
 export const MIN_SOCKET_HEIGHT_MM = 0;
 
@@ -79,7 +82,8 @@ export type PlanCatalogKind =
   | "window-sliding"
   | "socket-single"
   | "socket-double"
-  | "socket-ethernet";
+  | "socket-ethernet"
+  | "switch-light";
 
 export type PlanHand = "left" | "right";
 export type PlanFacing = 1 | -1;

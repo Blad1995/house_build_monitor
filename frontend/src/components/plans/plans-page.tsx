@@ -825,7 +825,7 @@ function PlanSizeFields({
               type="number"
               min={MIN_SOCKET_HEIGHT_MM}
               max={MAX_SOCKET_HEIGHT_MM}
-              aria-label="Socket height above the floor in millimetres"
+              aria-label="Height above the floor in millimetres"
               className="h-7 w-24"
               disabled={locked}
               value={objectHeightDraft}
