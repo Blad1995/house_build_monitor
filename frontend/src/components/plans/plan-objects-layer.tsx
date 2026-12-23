@@ -2,7 +2,11 @@
 
 import * as React from "react";
 
-import { catalogItem, type PlanObjectResizeHandle } from "@/lib/plan-catalog";
+import {
+  catalogItem,
+  isOverlayKind,
+  type PlanObjectResizeHandle,
+} from "@/lib/plan-catalog";
 import {
   isObjectLocked,
   type PlanCatalogKind,
@@ -13,11 +17,13 @@ import { cn } from "cn";
 const SCREEN_STROKE_PX = 2;
 const HANDLE_RADIUS_PX = 6;
 const ROTATE_HANDLE_OFFSET_PX = 14;
+const MIN_SOCKET_SCREEN_PX = 16;
 
 type SymbolContext = {
   object: PlanObject;
   selected: boolean;
   dashed?: boolean;
+  planScale: number;
 };
 
 function strokeClasses(
@@ -1452,6 +1458,157 @@ function symbolBathtub(ctx: SymbolContext): React.ReactNode {
   );
 }
 
+function socketVisualScale(object: PlanObject, planScale: number): number {
+  const minSideMm = Math.min(object.widthMm, object.depthMm);
+  if (planScale <= 0 || minSideMm <= 0) {
+    return 1;
+  }
+  const screenPx = minSideMm * planScale;
+  if (screenPx >= MIN_SOCKET_SCREEN_PX) {
+    return 1;
+  }
+  return MIN_SOCKET_SCREEN_PX / screenPx;
+}
+
+function socketPlateClasses(
+  ctx: Pick<SymbolContext, "selected" | "dashed">,
+  locked: boolean,
+): string {
+  if (ctx.dashed) {
+    return "fill-amber-400/70 stroke-amber-800";
+  }
+  if (ctx.selected) {
+    return locked
+      ? "fill-amber-300/80 stroke-muted-foreground"
+      : "fill-amber-300 stroke-primary";
+  }
+  return locked
+    ? "fill-amber-200/80 stroke-muted-foreground"
+    : "fill-amber-300 stroke-amber-900";
+}
+
+function socketMarkClasses(
+  ctx: Pick<SymbolContext, "selected" | "dashed">,
+  locked: boolean,
+): string {
+  if (ctx.dashed) {
+    return "fill-amber-950/70 stroke-amber-950/70";
+  }
+  if (ctx.selected) {
+    return locked
+      ? "fill-muted-foreground stroke-muted-foreground"
+      : "fill-primary stroke-primary";
+  }
+  return locked
+    ? "fill-muted-foreground stroke-muted-foreground"
+    : "fill-amber-950 stroke-amber-950";
+}
+
+function socketFacingTick(object: PlanObject): string {
+  const tick = Math.min(object.depthMm * 0.55, 50);
+  const y = object.facing === 1 ? object.depthMm / 2 : -object.depthMm / 2;
+  const tipY = object.facing === 1 ? y + tick : y - tick;
+  return `M 0 ${y} L 0 ${tipY}`;
+}
+
+function symbolSocketPlate(
+  ctx: SymbolContext,
+  outlets: 1 | 2,
+  kind: "power" | "ethernet",
+): React.ReactNode {
+  const { object, planScale } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const scale = socketVisualScale(object, planScale);
+  const plateClass = socketPlateClasses(ctx, locked);
+  const markClass = socketMarkClasses(ctx, locked);
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const outletR = Math.min(object.depthMm * 0.28, object.widthMm * 0.18);
+  const pinGap = outletR * 0.38;
+  const pinR = Math.max(outletR * 0.16, 4);
+  const centers =
+    outlets === 1
+      ? [0]
+      : [-object.widthMm * 0.22, object.widthMm * 0.22];
+
+  return (
+    <g transform={`scale(${scale})`}>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        rx={Math.min(18, object.depthMm * 0.2)}
+        className={plateClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      {kind === "power"
+        ? centers.map((cx) => (
+            <g key={cx}>
+              <circle
+                cx={cx}
+                cy={0}
+                r={outletR}
+                className={cn("fill-none", markClass)}
+                strokeWidth={SCREEN_STROKE_PX}
+                strokeDasharray={dash}
+                vectorEffect="non-scaling-stroke"
+              />
+              <circle cx={cx - pinGap} cy={0} r={pinR} className={markClass} />
+              <circle cx={cx + pinGap} cy={0} r={pinR} className={markClass} />
+            </g>
+          ))
+        : (
+            <>
+              <rect
+                x={-object.widthMm * 0.22}
+                y={-object.depthMm * 0.22}
+                width={object.widthMm * 0.44}
+                height={object.depthMm * 0.38}
+                className={cn("fill-none", markClass)}
+                strokeWidth={SCREEN_STROKE_PX}
+                strokeDasharray={dash}
+                vectorEffect="non-scaling-stroke"
+              />
+              <path
+                d={`M ${-object.widthMm * 0.1} ${object.depthMm * 0.16} L ${
+                  -object.widthMm * 0.1
+                } ${object.depthMm * 0.28} L ${object.widthMm * 0.1} ${
+                  object.depthMm * 0.28
+                } L ${object.widthMm * 0.1} ${object.depthMm * 0.16}`}
+                className={cn("fill-none", markClass)}
+                strokeWidth={SCREEN_STROKE_PX}
+                strokeDasharray={dash}
+                vectorEffect="non-scaling-stroke"
+              />
+            </>
+          )}
+      <path
+        d={socketFacingTick(object)}
+        className={cn("fill-none", markClass)}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+    </g>
+  );
+}
+
+function symbolSocketSingle(ctx: SymbolContext): React.ReactNode {
+  return symbolSocketPlate(ctx, 1, "power");
+}
+
+function symbolSocketDouble(ctx: SymbolContext): React.ReactNode {
+  return symbolSocketPlate(ctx, 2, "power");
+}
+
+function symbolSocketEthernet(ctx: SymbolContext): React.ReactNode {
+  return symbolSocketPlate(ctx, 1, "ethernet");
+}
+
 function symbolWindowOpening(ctx: SymbolContext): React.ReactNode {
   const { object } = ctx;
   const locked = isObjectLocked(object);
@@ -1528,6 +1685,9 @@ const CATALOG_SYMBOLS: Record<
   "door-sliding": symbolPocketDoor,
   "window-opening": symbolWindowOpening,
   "window-sliding": (ctx) => symbolSlidingOpening(ctx, "window"),
+  "socket-single": symbolSocketSingle,
+  "socket-double": symbolSocketDouble,
+  "socket-ethernet": symbolSocketEthernet,
 };
 
 const CORNER_HANDLES: PlanObjectResizeHandle[] = ["nw", "ne", "sw", "se"];
@@ -1646,15 +1806,17 @@ function PlanObjectGraphic({
   object,
   selected,
   dashed,
+  planScale,
 }: {
   object: PlanObject;
   selected: boolean;
   dashed?: boolean;
+  planScale: number;
 }) {
   const render = CATALOG_SYMBOLS[object.kind];
   return (
     <g transform={objectTransform(object)} data-object-id={object.id}>
-      {render({ object, selected, dashed })}
+      {render({ object, selected, dashed, planScale })}
     </g>
   );
 }
@@ -1677,20 +1839,50 @@ export function PlanObjectsLayer({
   planScale,
 }: PlanObjectsLayerProps) {
   const selectedSet = new Set(selectedIds);
+  const baseObjects = objects.filter((object) => !isOverlayKind(object.kind));
+  const overlayObjects = objects.filter((object) => isOverlayKind(object.kind));
+  const previewIsOverlay =
+    previewObject !== null && isOverlayKind(previewObject.kind);
   return (
     <g data-slot="plan-objects">
-      {objects.map((object) => (
+      {baseObjects.map((object) => (
         <PlanObjectGraphic
           key={object.id}
           object={object}
           selected={selectedSet.has(object.id)}
+          planScale={planScale}
         />
       ))}
-      {previewObject !== null ? (
+      {previewObject !== null && !previewIsOverlay ? (
         <g aria-hidden="true">
-          <PlanObjectGraphic object={previewObject} selected={false} dashed />
+          <PlanObjectGraphic
+            object={previewObject}
+            selected={false}
+            dashed
+            planScale={planScale}
+          />
         </g>
       ) : null}
+      <g data-slot="plan-overlay-objects">
+        {overlayObjects.map((object) => (
+          <PlanObjectGraphic
+            key={object.id}
+            object={object}
+            selected={selectedSet.has(object.id)}
+            planScale={planScale}
+          />
+        ))}
+        {previewObject !== null && previewIsOverlay ? (
+          <g aria-hidden="true">
+            <PlanObjectGraphic
+              object={previewObject}
+              selected={false}
+              dashed
+              planScale={planScale}
+            />
+          </g>
+        ) : null}
+      </g>
       {resizeHandleObject !== null &&
       catalogItem(resizeHandleObject.kind).canResize ? (
         <ObjectResizeHandles
