@@ -1,6 +1,6 @@
 # Deploy on Vercel
 
-One Vercel project serves the Next.js UI (`frontend/`) and the FastAPI API (repository root) using [Vercel Services](https://vercel.com/docs/services). `vercel.json` sets `"framework": "nextjs"` on the `web` service and `"framework": "fastapi"` on the `api` service so detection does not conflict with the root `Dockerfile` (Container). Public `/api/*` requests are routed to FastAPI with the `/api` prefix stripped, matching the local Caddy proxy.
+One Vercel project serves the Next.js UI (`frontend/`) and the FastAPI API (repository root) using [Vercel Services](https://vercel.com/docs/services). `vercel.json` sets `"framework": "nextjs"` on the `web` service and `"framework": "fastapi"` on the `api` service so detection does not conflict with the root `Dockerfile` (Container). The API `entrypoint` is `src.api.app:app` (`src/api/app.py` in the repo layout). Public `/api/*` requests are routed to FastAPI with the `/api` prefix stripped, matching the local Caddy proxy.
 
 The coordinator creates the Vercel project and runs the first deploy. This repository only ships configuration and documentation.
 
