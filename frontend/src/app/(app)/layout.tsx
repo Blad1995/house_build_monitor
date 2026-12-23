@@ -4,14 +4,12 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { ensureAppSession } from "@/lib/session-gate";
 
-export default async function AppShellLayout({
+export default function AppShellLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  await ensureAppSession();
   return (
     <SidebarProvider>
       <AppSidebar />
