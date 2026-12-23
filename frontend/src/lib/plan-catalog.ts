@@ -623,6 +623,39 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     canSetHeight: true,
     defaultHeightMm: DEFAULT_SWITCH_HEIGHT_MM,
   },
+  {
+    kind: "light-wall",
+    label: "Wall light",
+    category: "electrical",
+    placement: "wall",
+    defaultWidthMm: 240,
+    defaultDepthMm: 160,
+    canRotate: false,
+    canFlip: true,
+    rotationMode: "wall",
+    flipMode: "facing",
+    canResize: false,
+    canResizeDepth: false,
+    selectAfterPlace: true,
+    matchWallThickness: false,
+    overlay: true,
+  },
+  {
+    kind: "light-ceiling",
+    label: "Ceiling light",
+    category: "electrical",
+    placement: "free",
+    defaultWidthMm: 280,
+    defaultDepthMm: 280,
+    canRotate: false,
+    canFlip: false,
+    rotationMode: "quarter",
+    flipMode: "none",
+    canResize: false,
+    canResizeDepth: false,
+    selectAfterPlace: true,
+    overlay: true,
+  },
 ];
 
 /** Return registry metadata for a catalog kind. */
@@ -1261,6 +1294,40 @@ export function findObjectAtPoint(
     return overlayHit;
   }
   return findObjectAtPointInPass(worldX, worldY, objects, extraMm, false);
+}
+
+/** Facing that puts a wall fixture on the same side of the wall as a world point. */
+export function wallFacingFromPoint(args: {
+  x: number;
+  y: number;
+  wallX: number;
+  wallY: number;
+  rotationDeg: number;
+}): PlanFacing {
+  const rad = (args.rotationDeg * Math.PI) / 180;
+  const localYx = -Math.sin(rad);
+  const localYy = Math.cos(rad);
+  const side =
+    (args.x - args.wallX) * localYx + (args.y - args.wallY) * localYy;
+  return side >= 0 ? 1 : -1;
+}
+
+/** World centre that sits a wall fixture on one face of the snapped wall. */
+export function wallFixtureFaceCenter(args: {
+  wallX: number;
+  wallY: number;
+  rotationDeg: number;
+  wallThicknessMm: number;
+  fixtureDepthMm: number;
+  facing: PlanFacing;
+}): { x: number; y: number } {
+  const rad = (args.rotationDeg * Math.PI) / 180;
+  const distance = args.wallThicknessMm / 2 + args.fixtureDepthMm / 2;
+  const localY = args.facing * distance;
+  return {
+    x: args.wallX + localY * -Math.sin(rad),
+    y: args.wallY + localY * Math.cos(rad),
+  };
 }
 
 /** Snap a wall opening to the nearest wall centreline or fall back to grid placement. */

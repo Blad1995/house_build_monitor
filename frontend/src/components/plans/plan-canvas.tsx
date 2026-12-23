@@ -19,6 +19,8 @@ import {
   rotationDegFromCenterToPoint,
   setObjectRotation,
   snapOpeningToWall,
+  wallFacingFromPoint,
+  wallFixtureFaceCenter,
   wallSnapKeepsCatalogSize,
   type PlanObjectResizeHandle,
 } from "@/lib/plan-catalog";
@@ -392,20 +394,45 @@ export function PlanCanvas({
         x: worldX,
         y: worldY,
         lines: currentDrawing.lines,
-        scale: currentView.scale,
+        scale:
+          kind === "light-wall"
+            ? Math.min(currentView.scale, 0.02)
+            : currentView.scale,
         gridMm: currentDrawing.gridMm,
         rotationDeg,
         widthMm: defaults.widthMm,
       });
+      const nextFacing =
+        kind === "light-wall" && snap.snapped
+          ? wallFacingFromPoint({
+              x: worldX,
+              y: worldY,
+              wallX: snap.x,
+              wallY: snap.y,
+              rotationDeg: snap.rotationDeg,
+            })
+          : facing;
+      const depthMm = wallSnapKeepsCatalogSize(kind)
+        ? defaults.depthMm
+        : snap.depthMm;
+      const center =
+        kind === "light-wall" && snap.snapped
+          ? wallFixtureFaceCenter({
+              wallX: snap.x,
+              wallY: snap.y,
+              rotationDeg: snap.rotationDeg,
+              wallThicknessMm: snap.depthMm,
+              fixtureDepthMm: depthMm,
+              facing: nextFacing,
+            })
+          : { x: snap.x, y: snap.y };
       return {
         ...defaults,
-        x: snap.x,
-        y: snap.y,
+        x: center.x,
+        y: center.y,
         rotationDeg: snap.rotationDeg,
-        depthMm: wallSnapKeepsCatalogSize(kind)
-          ? defaults.depthMm
-          : snap.depthMm,
-        facing,
+        depthMm,
+        facing: nextFacing,
         hand,
       };
     }
@@ -574,22 +601,37 @@ export function PlanCanvas({
           x: moved.x,
           y: moved.y,
           lines: currentDrawing.lines,
-          scale: currentView.scale,
+          scale:
+            sole.kind === "light-wall"
+              ? Math.min(currentView.scale, 0.02)
+              : currentView.scale,
           gridMm: currentDrawing.gridMm,
           rotationDeg: moved.rotationDeg,
           widthMm: moved.widthMm,
         });
         if (snap.snapped) {
+          const depthMm = wallSnapKeepsCatalogSize(sole.kind)
+            ? moved.depthMm
+            : snap.depthMm;
+          const center =
+            sole.kind === "light-wall"
+              ? wallFixtureFaceCenter({
+                  wallX: snap.x,
+                  wallY: snap.y,
+                  rotationDeg: snap.rotationDeg,
+                  wallThicknessMm: snap.depthMm,
+                  fixtureDepthMm: depthMm,
+                  facing: moved.facing,
+                })
+              : { x: snap.x, y: snap.y };
           nextObjects = currentDrawing.objects.map((object) =>
             object.id === sole.id
               ? {
                   ...moved,
-                  x: snap.x,
-                  y: snap.y,
+                  x: center.x,
+                  y: center.y,
                   rotationDeg: snap.rotationDeg,
-                  depthMm: wallSnapKeepsCatalogSize(sole.kind)
-                    ? moved.depthMm
-                    : snap.depthMm,
+                  depthMm,
                 }
               : object,
           );
