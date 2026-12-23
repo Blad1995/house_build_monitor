@@ -12,11 +12,7 @@ _SRC_ROOT = _REPO_ROOT / "src"
 
 
 def _on_vercel() -> bool:
-    return os.environ.get("VERCEL") == "1"
-
-
-def _vercel_environment() -> str:
-    return os.environ.get("VERCEL_ENV", "")
+    return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 
 
 def _configured_database_url() -> str | None:
@@ -27,71 +23,37 @@ def _configured_database_url() -> str | None:
     return None
 
 
-def _load_settings():
-    if str(_SRC_ROOT) not in sys.path:
-        sys.path.insert(0, str(_SRC_ROOT))
-    from settings import Settings
-
-    return Settings()
-
-
-def _require_postgres_for_production_build() -> None:
+def _require_postgres_for_vercel_build() -> None:
+    if not _on_vercel():
+        return
     if _configured_database_url() is None:
         print(
-            "Vercel production build: set DATABASE_URL or HOUSE_BUILD_MONITOR_DATABASE_URL "
+            "Vercel API build: set DATABASE_URL or HOUSE_BUILD_MONITOR_DATABASE_URL "
             "to a Postgres connection string before migrations run.",
             file=sys.stderr,
         )
         raise SystemExit(1)
-    settings = _load_settings()
+    if str(_SRC_ROOT) not in sys.path:
+        sys.path.insert(0, str(_SRC_ROOT))
+    from settings import Settings
+
+    settings = Settings()
     if settings.is_sqlite_database_url:
         print(
-            "Vercel production build: refusing to migrate SQLite; configure Postgres via DATABASE_URL.",
+            "Vercel API build: refusing to migrate SQLite; configure Postgres via DATABASE_URL.",
             file=sys.stderr,
         )
         raise SystemExit(1)
     if not settings.is_postgres_database_url:
         print(
-            f"Vercel production build: unsupported database_url {settings.database_url!r}.",
+            f"Vercel API build: unsupported database_url {settings.database_url!r}.",
             file=sys.stderr,
         )
         raise SystemExit(1)
-
-
-def should_run_migrations() -> bool:
-    """Return whether Alembic should run for this Vercel build environment."""
-    if not _on_vercel():
-        return True
-    vercel_env = _vercel_environment()
-    if vercel_env == "production":
-        _require_postgres_for_production_build()
-        return True
-    if _configured_database_url() is None:
-        print(
-            f"Vercel {vercel_env or 'preview'} build: skipping Alembic (no DATABASE_URL).",
-            file=sys.stderr,
-        )
-        return False
-    settings = _load_settings()
-    if settings.is_sqlite_database_url:
-        print(
-            f"Vercel {vercel_env or 'preview'} build: skipping Alembic (SQLite URL).",
-            file=sys.stderr,
-        )
-        return False
-    if not settings.is_postgres_database_url:
-        print(
-            f"Vercel {vercel_env or 'preview'} build: unsupported database_url "
-            f"{settings.database_url!r}.",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
-    return True
 
 
 def main() -> None:
-    if not should_run_migrations():
-        return
+    _require_postgres_for_vercel_build()
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=_REPO_ROOT,
