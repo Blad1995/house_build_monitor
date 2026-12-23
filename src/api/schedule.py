@@ -11,7 +11,7 @@ from api.deps import get_db_connection, get_db_transaction, get_object_storage, 
 from api.schemas import SchedulePhaseResponse, ScheduleResponse, ScheduleTradeResponse
 from models import NewSchedulePhase, NewScheduleTrade, SchedulePhaseUpdate, ScheduleTradeUpdate
 from services.budgets import BudgetItemNotFoundError
-from services.object_storage import LocalFilesystemStorage
+from services.object_storage import ObjectStorage
 from services.photos import PendingPhotoMove
 from services.schedule import (
     ScheduleBudgetLinkExistsError,
@@ -146,7 +146,7 @@ async def patch_schedule_phase(
     phase_id: int,
     data: SchedulePhaseUpdate,
     session: Annotated[AsyncSession, Depends(get_db_connection)],
-    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
+    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
 ) -> SchedulePhaseResponse:
     """Update fields on an existing schedule phase."""
     log = logger.bind(phase_id=phase_id)
@@ -192,7 +192,7 @@ async def patch_schedule_phase(
 async def delete_schedule_phase_by_id(
     phase_id: int,
     session: Annotated[AsyncSession, Depends(get_db_connection)],
-    storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
+    storage: Annotated[ObjectStorage, Depends(get_object_storage)],
 ) -> Response:
     """Delete a schedule phase and its nested trades and budget links."""
     log = logger.bind(phase_id=phase_id)

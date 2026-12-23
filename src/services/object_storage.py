@@ -5,6 +5,19 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 
+def _validate_object_key(key: str) -> None:
+    if not key:
+        msg = "storage key must not be empty"
+        raise ValueError(msg)
+    posix = PurePosixPath(key)
+    if posix.is_absolute():
+        msg = "storage key must be relative"
+        raise ValueError(msg)
+    if ".." in posix.parts:
+        msg = "storage key must not contain .."
+        raise ValueError(msg)
+
+
 class ObjectStorage(Protocol):
     def put(self, key: str, body: bytes) -> None: ...
 
@@ -52,16 +65,8 @@ class LocalFilesystemStorage:
             self._remove_directory_if_empty(directory)
 
     def _path_for_key(self, key: str) -> Path:
-        if not key:
-            msg = "storage key must not be empty"
-            raise ValueError(msg)
+        _validate_object_key(key)
         posix = PurePosixPath(key)
-        if posix.is_absolute():
-            msg = "storage key must be relative"
-            raise ValueError(msg)
-        if ".." in posix.parts:
-            msg = "storage key must not contain .."
-            raise ValueError(msg)
         path = self._root.joinpath(*posix.parts)
         resolved = path.resolve()
         root_resolved = self._root.resolve()
