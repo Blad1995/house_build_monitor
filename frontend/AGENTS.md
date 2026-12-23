@@ -4,7 +4,7 @@ Next.js App Router UI in `frontend/`. Bun for install and scripts. Business logi
 
 ## Stack
 
-Next.js (App Router), TypeScript, Tailwind CSS v4, Bun. Browser entry is Caddy on port 8080; `/api/*` proxies to FastAPI with the `/api` prefix stripped.
+Next.js (App Router), TypeScript, Tailwind CSS v4, Bun. Browser entry is Caddy on port 8080 locally; `/api/*` proxies to FastAPI with the `/api` prefix stripped. On Vercel, `vercel.json` rewrites `/api/*` to the `api` service the same way; middleware uses `API_INTERNAL_URL` from the service binding.
 
 ## HTTP in the browser
 
