@@ -42,6 +42,14 @@ export async function apiGet<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export async function apiGetBlob(path: string): Promise<Blob> {
+  const res = await fetch(`/api${path}`, { cache: "no-store" });
+  if (!res.ok) {
+    throw await readError(res);
+  }
+  return res.blob();
+}
+
 export async function apiUpload<T>(
   path: string,
   formData: FormData,

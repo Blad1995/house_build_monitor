@@ -23,7 +23,11 @@ import {
   wallFixtureFaceCenter,
 } from "@/lib/plan-catalog";
 import { ApiError } from "@/lib/api";
-import { fetchPlanDrawings, savePlanDrawing } from "@/lib/plans";
+import {
+  fetchPlanDrawings,
+  fetchPlanExportPdf,
+  savePlanDrawing,
+} from "@/lib/plans";
 import {
   createEmptyDrawing,
   DEFAULT_PLAN_VIEW,
@@ -126,6 +130,10 @@ export function PlansPage() {
   const [savePending, setSavePending] = React.useState(false);
   const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
   const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [floorIdsWithSavedDrawing, setFloorIdsWithSavedDrawing] =
+    React.useState<ReadonlySet<string>>(() => new Set());
+  const [exportPending, setExportPending] = React.useState(false);
+  const [exportError, setExportError] = React.useState<string | null>(null);
 
   const loadPlans = React.useCallback(async () => {
     setPlansLoadState("loading");
@@ -133,6 +141,7 @@ export function PlansPage() {
     try {
       const loaded = await fetchPlanDrawings();
       const merged = mergeLoadedDrawings(loaded);
+      setFloorIdsWithSavedDrawing(new Set(Object.keys(loaded)));
       setDrawingsByFloor(merged);
       setSavedSignaturesByFloor(
         Object.fromEntries(
@@ -250,6 +259,38 @@ export function PlansPage() {
     setFloorId(nextFloorId);
   }
 
+  const hasSavedDrawingOnServer = floorIdsWithSavedDrawing.has(floorId);
+  const canExportPdf =
+    plansLoadState === "ready" && hasSavedDrawingOnServer && !exportPending;
+
+  async function handleExportPdf() {
+    setExportError(null);
+    setExportPending(true);
+    try {
+      const blob = await fetchPlanExportPdf(floorId);
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `plan-${floorId}.pdf`;
+        link.rel = "noopener";
+        link.click();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      setExportError(
+        error instanceof ApiError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : "Export failed",
+      );
+    } finally {
+      setExportPending(false);
+    }
+  }
+
   async function handleSavePlan() {
     setSaveMessage(null);
     setSaveError(null);
@@ -262,6 +303,7 @@ export function PlansPage() {
         ...current,
         [floorId]: signature,
       }));
+      setFloorIdsWithSavedDrawing((current) => new Set([...current, floorId]));
       setSaveMessage("Plan saved");
     } catch (error) {
       setSaveError(
@@ -755,16 +797,29 @@ export function PlansPage() {
           {saveError !== null ? (
             <p className="text-sm text-destructive">{saveError}</p>
           ) : null}
+          {exportError !== null ? (
+            <p className="text-sm text-destructive">{exportError}</p>
+          ) : null}
         </div>
-        <Button
-          type="button"
-          disabled={
-            plansLoadState !== "ready" || savePending || !isDirty
-          }
-          onClick={() => void handleSavePlan()}
-        >
-          {savePending ? "Saving…" : "Save"}
-        </Button>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!canExportPdf}
+            onClick={() => void handleExportPdf()}
+          >
+            {exportPending ? "Exporting…" : "Export PDF"}
+          </Button>
+          <Button
+            type="button"
+            disabled={
+              plansLoadState !== "ready" || savePending || !isDirty
+            }
+            onClick={() => void handleSavePlan()}
+          >
+            {savePending ? "Saving…" : "Save"}
+          </Button>
+        </div>
       </div>
 
       <TooltipProvider>

@@ -1,6 +1,6 @@
 import { PLAN_UNIT, type PlanDrawingDocument, type PlanHand, type PlanLine, type PlanObject } from "@/lib/plan-drawing";
 
-import { apiGet, apiPut } from "@/lib/api";
+import { apiGet, apiGetBlob, apiPut } from "@/lib/api";
 
 type PlanLineApi = {
   id: string;
@@ -135,4 +135,8 @@ export async function savePlanDrawing(
   drawing: PlanDrawingDocument,
 ): Promise<void> {
   await apiPut(`/plans/${floorId}`, drawingToApi(drawing));
+}
+
+export async function fetchPlanExportPdf(floorId: string): Promise<Blob> {
+  return apiGetBlob(`/plans/${floorId}/export.pdf`);
 }
