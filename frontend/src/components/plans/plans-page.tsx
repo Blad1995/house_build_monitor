@@ -19,6 +19,8 @@ import {
   rotateObjectBy,
   setObjectHeight,
   setObjectSize,
+  snapOpeningToWall,
+  wallFixtureFaceCenter,
 } from "@/lib/plan-catalog";
 import {
   createEmptyDrawing,
@@ -327,7 +329,35 @@ export function PlansPage() {
         if (next.facing !== object.facing) {
           previewFacingNext = next.facing;
         }
-        return next;
+        if (next.kind !== "light-wall") {
+          return next;
+        }
+        const snap = snapOpeningToWall({
+          x: next.x,
+          y: next.y,
+          lines: current.lines,
+          scale: 0.02,
+          gridMm: current.gridMm,
+          rotationDeg: next.rotationDeg,
+          widthMm: next.widthMm,
+        });
+        if (!snap.snapped) {
+          return next;
+        }
+        const center = wallFixtureFaceCenter({
+          wallX: snap.x,
+          wallY: snap.y,
+          rotationDeg: snap.rotationDeg,
+          wallThicknessMm: snap.depthMm,
+          fixtureDepthMm: next.depthMm,
+          facing: next.facing,
+        });
+        return {
+          ...next,
+          x: center.x,
+          y: center.y,
+          rotationDeg: snap.rotationDeg,
+        };
       });
       return {
         ...drawings,

@@ -132,6 +132,8 @@ const CATALOG_MENU_CATEGORIES: {
       "socket-double",
       "socket-ethernet",
       "switch-light",
+      "light-wall",
+      "light-ceiling",
     ],
   },
 ];
