@@ -166,3 +166,32 @@ async def test_list_invoices_without_cookie_returns_200_in_local(
     response = await client.get("/invoices")
     assert response.status_code == 200
     assert response.json() == []
+
+
+@pytest.fixture()
+def production_app_login_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOUSE_BUILD_MONITOR_ENVIRONMENT", "production")
+    monkeypatch.setenv("HOUSE_BUILD_MONITOR_SESSION_SECRET", _SANDBOX_SESSION_SECRET)
+    monkeypatch.setenv("HOUSE_BUILD_MONITOR_DISABLE_APP_LOGIN", "true")
+    get_settings.cache_clear()
+    yield
+    monkeypatch.delenv("HOUSE_BUILD_MONITOR_DISABLE_APP_LOGIN", raising=False)
+    get_settings.cache_clear()
+
+
+async def test_session_not_required_when_app_login_disabled(
+    client: AsyncClient,
+    production_app_login_disabled: None,
+) -> None:
+    response = await client.get("/auth/session")
+    assert response.status_code == 200
+    assert response.json() == {"required": False, "username": None}
+
+
+async def test_protected_api_allows_anonymous_when_app_login_disabled(
+    client: AsyncClient,
+    production_app_login_disabled: None,
+) -> None:
+    response = await client.get("/invoices")
+    assert response.status_code == 200
+    assert response.json() == []

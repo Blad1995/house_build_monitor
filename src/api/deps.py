@@ -9,7 +9,7 @@ from database.connection import session_manager
 from services.blob_object_storage import VercelBlobObjectStorage
 from services.object_storage import LocalFilesystemStorage, ObjectStorage
 from services.sessions import SESSION_COOKIE, read_session_user_id
-from settings import Environment, get_settings
+from settings import get_settings
 
 
 def get_object_storage() -> ObjectStorage:
@@ -20,7 +20,7 @@ def get_object_storage() -> ObjectStorage:
 
 
 async def require_user(request: Request) -> None:
-    if get_settings().environment is Environment.LOCAL:
+    if not get_settings().login_required_for_requests():
         return
     user_id = read_session_user_id(request.cookies.get(SESSION_COOKIE))
     if user_id is None:

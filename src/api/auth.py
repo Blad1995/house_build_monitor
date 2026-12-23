@@ -70,7 +70,7 @@ async def get_session(
 ) -> SessionResponse:
     """Report whether login is required and who is signed in."""
     settings = get_settings()
-    if settings.environment is Environment.LOCAL:
+    if not settings.login_required_for_requests():
         return SessionResponse(required=False, username=None)
 
     user_id = read_session_user_id(request.cookies.get(SESSION_COOKIE))

@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     session_secret: str = Field(default="")
     media_root: Path = Field(default=Path("data/media"))
     media_max_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
+    disable_app_login: bool = Field(default=False)
+
+    def login_required_for_requests(self) -> bool:
+        """Whether API routes and the UI should enforce the built-in login flow."""
+        return self.environment is not Environment.LOCAL and not self.disable_app_login
 
     @field_validator("database_url")
     @classmethod
