@@ -25,24 +25,43 @@ def _run_build(extra_env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_vercel_build_refuses_without_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.delenv("HOUSE_BUILD_MONITOR_DATABASE_URL", raising=False)
-    result = _run_build({"VERCEL": "1"})
-    assert result.returncode == 1
-    assert "DATABASE_URL" in result.stderr
-
-
-def test_vercel_build_refuses_sqlite(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("HOUSE_BUILD_MONITOR_DATABASE_URL", raising=False)
+def test_vercel_production_build_refuses_without_database_url() -> None:
     result = _run_build(
         {
             "VERCEL": "1",
+            "VERCEL_ENV": "production",
+            "DATABASE_URL": "",
+            "HOUSE_BUILD_MONITOR_DATABASE_URL": "",
+        }
+    )
+    assert result.returncode == 1
+    assert "production" in result.stderr
+    assert "DATABASE_URL" in result.stderr
+
+
+def test_vercel_production_build_refuses_sqlite() -> None:
+    result = _run_build(
+        {
+            "VERCEL": "1",
+            "VERCEL_ENV": "production",
             "DATABASE_URL": "sqlite:///data/house.db",
         }
     )
     assert result.returncode == 1
     assert "SQLite" in result.stderr
+
+
+def test_vercel_preview_build_skips_migrations_without_database_url() -> None:
+    result = _run_build(
+        {
+            "VERCEL": "1",
+            "VERCEL_ENV": "preview",
+            "DATABASE_URL": "",
+            "HOUSE_BUILD_MONITOR_DATABASE_URL": "",
+        }
+    )
+    assert result.returncode == 0
+    assert "skipping Alembic" in result.stderr
 
 
 def _import_vercel_build():
@@ -55,7 +74,7 @@ def _import_vercel_build():
     return module
 
 
-def test_vercel_build_runs_alembic_when_postgres_configured(
+def test_vercel_preview_build_runs_alembic_when_postgres_configured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     vercel_api_build = _import_vercel_build()
@@ -67,8 +86,8 @@ def test_vercel_build_runs_alembic_when_postgres_configured(
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(vercel_api_build.subprocess, "run", _fake_run)
-    monkeypatch.delenv("VERCEL", raising=False)
     monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_ENV", "preview")
     monkeypatch.delenv("HOUSE_BUILD_MONITOR_DATABASE_URL", raising=False)
     monkeypatch.setenv(
         "DATABASE_URL",
