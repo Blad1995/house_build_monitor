@@ -478,7 +478,7 @@ export function SchedulePage() {
               )}
             </section>
 
-            {formTarget.kind !== "none" || phases.length === 0 ? (
+            {formTarget.kind !== "none" ? (
               <section className="rounded-lg border p-4">
                 <ScheduleForm
                   target={formTarget}

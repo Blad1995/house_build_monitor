@@ -2,9 +2,13 @@
 
 Read when you change SQLAlchemy models or database schema.
 
+## Automatic upgrade on start
+
+`database/schema.py` `upgrade_schema()` runs Alembic `upgrade head` using `alembic.ini` at the repository root. It runs when you start `house-build-monitor-api` (`api.app.run()`) and before any CLI subcommand (`cli.py` `@app.callback`). Manual `uv run alembic upgrade head` is still valid; repeating it is a no-op.
+
 ## Commands
 
-Apply migrations:
+Apply migrations manually:
 
 ```bash
 uv run alembic upgrade head

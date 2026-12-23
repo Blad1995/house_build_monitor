@@ -37,10 +37,18 @@ type LocaleWithWeek = Intl.Locale & {
  * Returns the runtime default when this runs outside a browser.
  */
 export function browserLocale(): string {
-  if (typeof navigator !== "undefined" && navigator.language !== "") {
+  if (
+    typeof navigator !== "undefined" &&
+    typeof navigator.language === "string" &&
+    navigator.language !== ""
+  ) {
     return navigator.language;
   }
-  return Intl.DateTimeFormat().resolvedOptions().locale;
+  const intlLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+  if (typeof intlLocale === "string" && intlLocale !== "") {
+    return intlLocale;
+  }
+  return "en-US";
 }
 
 export function formatIsoDate(

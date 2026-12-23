@@ -48,7 +48,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { apiDelete, apiGet, ApiError } from "@/lib/api";
+import { apiDelete, apiGet, ApiError, formatApiError } from "@/lib/api";
 import { formatPaymentDate, paidStatusLabel } from "@/lib/invoice-display";
 import {
   sortInvoices,
@@ -152,6 +152,7 @@ export function InvoiceList() {
   const [sort, setSort] = React.useState<InvoiceSort>(DEFAULT_SORT);
   const [categoryOptions, setCategoryOptions] = React.useState<string[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
+  const [catalogEmpty, setCatalogEmpty] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [fetchError, setFetchError] = React.useState<string | null>(null);
   const [dataError, setDataError] = React.useState<string | null>(null);
@@ -178,13 +179,10 @@ export function InvoiceList() {
       setInvoices(data);
       if (queryString === "") {
         setCategoryOptions(distinctCategories(data));
+        setCatalogEmpty(data.length === 0);
       }
     } catch (error) {
-      if (error instanceof ApiError) {
-        setFetchError(`Request failed (${error.status}): ${error.message}`);
-      } else {
-        setFetchError("Request failed.");
-      }
+      setFetchError(formatApiError(error));
       setInvoices([]);
     } finally {
       setLoading(false);
@@ -243,18 +241,32 @@ export function InvoiceList() {
         </Button>
       </div>
 
-      <InvoiceFilterBar
-        filters={filters}
-        nameDraft={nameDraft}
-        categoryOptions={categoryOptions}
-        onNameDraftChange={setNameDraft}
-        onFiltersChange={setFilters}
-      />
+      {!catalogEmpty ? (
+        <InvoiceFilterBar
+          filters={filters}
+          nameDraft={nameDraft}
+          categoryOptions={categoryOptions}
+          onNameDraftChange={setNameDraft}
+          onFiltersChange={setFilters}
+        />
+      ) : null}
 
       {fetchError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load invoices</AlertTitle>
-          <AlertDescription>{fetchError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{fetchError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadInvoices();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 

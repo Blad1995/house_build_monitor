@@ -14,14 +14,51 @@ import {
 } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiError, apiSend, type SessionResponse } from "@/lib/api";
+import {
+  apiGet,
+  apiSend,
+  formatApiError,
+  type SessionResponse,
+} from "@/lib/api";
+
+const NO_ACCOUNTS_MESSAGE =
+  "No login account exists yet. Create one with house-build-monitor user create USERNAME.";
 
 export function LoginForm() {
   const router = useRouter();
   const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [sessionLoadError, setSessionLoadError] = React.useState<string | null>(
+    null,
+  );
+  const [sessionInfo, setSessionInfo] = React.useState<SessionResponse | null>(
+    null,
+  );
   const [pending, setPending] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const session = await apiGet<SessionResponse>("/auth/session");
+        if (!cancelled) {
+          setSessionInfo(session);
+          setSessionLoadError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSessionLoadError(formatApiError(err));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const showNoAccountsHint =
+    sessionInfo !== null && sessionInfo.required && !sessionInfo.has_users;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,11 +72,7 @@ export function LoginForm() {
       router.push("/");
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiError) {
-        setSubmitError(err.message);
-      } else {
-        setSubmitError("Login failed. Try again.");
-      }
+      setSubmitError(formatApiError(err));
     } finally {
       setPending(false);
     }
@@ -56,6 +89,18 @@ export function LoginForm() {
       <CardContent>
         <form onSubmit={handleSubmit}>
           <FieldGroup>
+            {sessionLoadError !== null ? (
+              <Alert variant="destructive">
+                <AlertTitle>Could not load session</AlertTitle>
+                <AlertDescription>{sessionLoadError}</AlertDescription>
+              </Alert>
+            ) : null}
+            {showNoAccountsHint ? (
+              <Alert>
+                <AlertTitle>No account yet</AlertTitle>
+                <AlertDescription>{NO_ACCOUNTS_MESSAGE}</AlertDescription>
+              </Alert>
+            ) : null}
             {submitError !== null ? (
               <Alert variant="destructive">
                 <AlertTitle>Could not sign in</AlertTitle>

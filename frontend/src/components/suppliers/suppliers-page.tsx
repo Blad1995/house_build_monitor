@@ -39,7 +39,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { apiDelete, apiGet, ApiError } from "@/lib/api";
+import { apiDelete, apiGet, ApiError, formatApiError } from "@/lib/api";
 import { compareByLocale } from "@/lib/locale";
 import type { Supplier } from "@/lib/invoices";
 
@@ -92,11 +92,7 @@ export function SuppliersPage() {
       const data = await apiGet<Supplier[]>("/suppliers");
       setSuppliers(sortSuppliers(data));
     } catch (error) {
-      if (error instanceof ApiError) {
-        setFetchError(`Request failed (${error.status}): ${error.message}`);
-      } else {
-        setFetchError("Request failed.");
-      }
+      setFetchError(formatApiError(error));
       setSuppliers([]);
     } finally {
       setLoading(false);
@@ -167,7 +163,19 @@ export function SuppliersPage() {
       {fetchError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load suppliers</AlertTitle>
-          <AlertDescription>{fetchError}</AlertDescription>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{fetchError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void loadSuppliers();
+              }}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 

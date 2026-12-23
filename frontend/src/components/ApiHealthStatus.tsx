@@ -2,12 +2,17 @@
 
 import { useEffect, useState } from "react";
 
-import { apiGet, ApiError, type HealthResponse } from "@/lib/api";
+import {
+  apiGet,
+  isDatabaseSchemaNotReadyError,
+  type HealthResponse,
+} from "@/lib/api";
 
 type Status = "loading" | "ok" | "error";
 
 export function ApiHealthStatus() {
   const [status, setStatus] = useState<Status>("loading");
+  const [schemaNotReady, setSchemaNotReady] = useState(false);
   const [detail, setDetail] = useState<string>("");
 
   useEffect(() => {
@@ -19,20 +24,24 @@ export function ApiHealthStatus() {
         if (!cancelled) {
           if (body.status === "ok") {
             setStatus("ok");
-            setDetail("FastAPI responded at /api/health");
+            setSchemaNotReady(false);
+            setDetail("");
           } else {
             setStatus("error");
+            setSchemaNotReady(false);
             setDetail(`Unexpected status: ${body.status}`);
           }
         }
       } catch (err) {
         if (!cancelled) {
           setStatus("error");
-          setDetail(
-            err instanceof ApiError
-              ? `${err.status}: ${err.message}`
-              : String(err),
-          );
+          if (isDatabaseSchemaNotReadyError(err)) {
+            setSchemaNotReady(true);
+            setDetail("");
+          } else {
+            setSchemaNotReady(false);
+            setDetail(err instanceof Error ? err.message : String(err));
+          }
         }
       }
     }
@@ -55,6 +64,14 @@ export function ApiHealthStatus() {
     return (
       <p className="px-2 text-xs leading-snug font-medium break-words text-foreground">
         Connected
+      </p>
+    );
+  }
+
+  if (schemaNotReady) {
+    return (
+      <p className="px-2 text-xs leading-snug font-medium break-words text-destructive">
+        Database not ready
       </p>
     );
   }
