@@ -16,25 +16,20 @@
     "api": {
       "root": ".",
       "framework": "fastapi",
-      "entrypoint": "src.api.app:app",
-      "routes": [
-        {
-          "src": "/api/(.*)",
-          "transforms": [
-            {
-              "type": "request.path",
-              "op": "set",
-              "args": "/$1"
-            }
-          ]
-        }
-      ]
+      "entrypoint": "src.api.app:app"
     }
   },
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": { "service": "api" }
+      "source": "/api/:path*",
+      "destination": { "service": "api" },
+      "transforms": [
+        {
+          "type": "request.path",
+          "op": "set",
+          "args": "/:path*"
+        }
+      ]
     },
     {
       "source": "/(.*)",

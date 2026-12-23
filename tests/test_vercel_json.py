@@ -28,6 +28,23 @@ def test_api_service_entrypoint_file_exists() -> None:
     assert source.is_file(), f"missing FastAPI entrypoint file: {source}"
 
 
+def test_api_public_rewrite_strips_prefix_before_fastapi() -> None:
+    """Browser /api/* must become the unprefixed paths FastAPI registers (see deploy/Caddyfile)."""
+    config = _load_vercel_config()
+    api_rewrite = next(
+        rewrite
+        for rewrite in config["rewrites"]
+        if isinstance(rewrite.get("destination"), dict)
+        and rewrite["destination"].get("service") == "api"
+    )
+    assert api_rewrite["source"] == "/api/:path*"
+    transforms = api_rewrite["transforms"]
+    assert transforms == [
+        {"type": "request.path", "op": "set", "args": "/:path*"}
+    ]
+    assert "routes" not in config["services"]["api"]
+
+
 def test_vercel_build_script_requires_postgres_on_platform() -> None:
     """API service build must not run Alembic blindly when DATABASE_URL is unset on Vercel."""
     import tomllib
@@ -37,7 +54,10 @@ def test_vercel_build_script_requires_postgres_on_platform() -> None:
     assert "vercel_api_build" in build
 
 
-def _load_services() -> dict:
+def _load_vercel_config() -> dict:
     config_path = _REPO_ROOT / "vercel.json"
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    return config["services"]
+    return json.loads(config_path.read_text(encoding="utf-8"))
+
+
+def _load_services() -> dict:
+    return _load_vercel_config()["services"]
