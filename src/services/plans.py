@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime
-
 from loguru import logger
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,7 +34,19 @@ async def list_plan_slots(session: AsyncSession) -> list[PlanSlotView]:
         if row is None:
             slots.append(PlanSlotView(floor_id=floor_id, drawing=None, updated_at=None))
             continue
-        stored = floor_plan_from_row(row)
+        log = logger.bind(floor_id=floor_id)
+        try:
+            stored = floor_plan_from_row(row)
+        except ValidationError:
+            log.warning("list_plans.invalid_stored_document")
+            slots.append(
+                PlanSlotView(
+                    floor_id=floor_id,
+                    drawing=None,
+                    updated_at=row.updated_at,
+                ),
+            )
+            continue
         active = stored.envelope.versions[stored.envelope.active_version_id]
         slots.append(
             PlanSlotView(
@@ -101,7 +112,6 @@ async def save_active_drawing(
             },
         )
         row.document = envelope.model_dump(mode="json")
-        row.updated_at = datetime.now()
     await session.flush()
     await session.refresh(row)
     log.info("save_plan.saved")

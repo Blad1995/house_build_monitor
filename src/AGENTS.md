@@ -13,7 +13,7 @@
 ## Invariants
 
 - Map database rows to domain models only in `database/converter.py`.
-- `GET` handlers use `get_db_connection` in `api/deps.py` (no commit). `POST`, `PATCH`, and `DELETE` use `get_db_transaction` (one commit per request).
+- `GET` handlers use `get_db_connection` in `api/deps.py` (no commit). `POST`, `PUT`, `PATCH`, and `DELETE` use `get_db_transaction` (one commit per request).
 - Routes and services are `async def` with `AsyncSession`.
 - `price_with_vat` is computed in API response mapping. It is not stored.
 - The database layer does not compute VAT or validate line sums. Services own money rules.

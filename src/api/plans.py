@@ -25,10 +25,16 @@ def _raise_plan_service_error(exc: Exception, log: Any, *, event_prefix: str) ->
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if isinstance(exc, (PlanValidationError, PlanFloorIdMismatchError)):
         log.warning(f"{event_prefix}.validation_failed")
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     if isinstance(exc, ValidationError):
         log.warning(f"{event_prefix}.validation_failed")
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     raise exc
 
 

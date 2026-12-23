@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 PLAN_UNIT = "mm"
 MIN_LINE_LENGTH_MM = 1
-MIN_OBJECT_SIZE_MM = 100
 MIN_SOCKET_HEIGHT_MM = 0
 MAX_SOCKET_HEIGHT_MM = 3000
 
@@ -96,8 +95,8 @@ class PlanObject(BaseModel):
     kind: str = Field(min_length=1)
     x: float
     y: float
-    width_mm: float = Field(ge=MIN_OBJECT_SIZE_MM)
-    depth_mm: float = Field(ge=MIN_OBJECT_SIZE_MM)
+    width_mm: float = Field(gt=0)
+    depth_mm: float = Field(gt=0)
     rotation_deg: float
     facing: Literal[1, -1]
     hand: Literal["left", "right"]
@@ -172,7 +171,12 @@ class PlanDrawing(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def from_row(cls, floor_id: str, snapshot: PlanFloorSnapshot, updated_at: datetime) -> PlanDrawing:
+    def from_row(
+        cls,
+        floor_id: str,
+        snapshot: PlanFloorSnapshot,
+        updated_at: datetime,
+    ) -> PlanDrawing:
         return cls(
             floor_id=floor_id,
             unit=snapshot.unit,

@@ -22,14 +22,22 @@ SAMPLE_GROUND_BODY = {
             "kind": "socket-single",
             "x": 1000,
             "y": 500,
-            "width_mm": 100,
-            "depth_mm": 100,
+            "width_mm": 180,
+            "depth_mm": 90,
             "rotation_deg": 0,
             "facing": 1,
             "hand": "left",
             "height_mm": 300,
         }
     ],
+}
+
+SAMPLE_UPPER_BODY = {
+    "floor_id": "upper",
+    "unit": "mm",
+    "grid_mm": 100,
+    "lines": [],
+    "objects": [],
 }
 
 
@@ -55,8 +63,11 @@ async def test_put_ground_wall_roundtrip(client: AsyncClient) -> None:
     assert len(put_body["lines"]) == 1
     assert put_body["lines"][0]["id"] == "wall-1"
     assert len(put_body["objects"]) == 1
-    assert put_body["objects"][0]["kind"] == "socket-single"
-    assert put_body["objects"][0]["height_mm"] == 300
+    obj = put_body["objects"][0]
+    assert obj["kind"] == "socket-single"
+    assert obj["width_mm"] == 180
+    assert obj["depth_mm"] == 90
+    assert obj["height_mm"] == 300
     assert put_body["updated_at"] is not None
 
     listed = await client.get("/plans")
@@ -70,13 +81,66 @@ async def test_put_ground_wall_roundtrip(client: AsyncClient) -> None:
     assert upper_slot["drawing"] is None
 
 
+async def test_put_ground_overwrites_previous_drawing(client: AsyncClient) -> None:
+    first = await client.put("/plans/ground", json=SAMPLE_GROUND_BODY)
+    assert first.status_code == 200
+    replacement = {
+        **SAMPLE_GROUND_BODY,
+        "lines": [],
+        "objects": [],
+    }
+    second = await client.put("/plans/ground", json=replacement)
+    assert second.status_code == 200
+    assert second.json()["lines"] == []
+    assert second.json()["objects"] == []
+
+    listed = await client.get("/plans")
+    ground = next(s for s in listed.json()["floors"] if s["floor_id"] == "ground")
+    assert ground["drawing"] is not None
+    assert ground["drawing"]["lines"] == []
+
+
+async def test_put_upper_roundtrip(client: AsyncClient) -> None:
+    await client.put("/plans/ground", json=SAMPLE_GROUND_BODY)
+    put = await client.put("/plans/upper", json=SAMPLE_UPPER_BODY)
+    assert put.status_code == 200
+    assert put.json()["floor_id"] == "upper"
+    listed = await client.get("/plans")
+    upper = next(s for s in listed.json()["floors"] if s["floor_id"] == "upper")
+    assert upper["drawing"] is not None
+    assert upper["drawing"]["objects"] == []
+
+
+async def test_put_door_opening_with_thin_depth(client: AsyncClient) -> None:
+    body = {
+        **SAMPLE_GROUND_BODY,
+        "objects": [
+            {
+                "id": "door-1",
+                "kind": "door-opening",
+                "x": 2000,
+                "y": 1000,
+                "width_mm": 900,
+                "depth_mm": 50,
+                "rotation_deg": 0,
+                "facing": 1,
+                "hand": "left",
+            }
+        ],
+    }
+    response = await client.put("/plans/ground", json=body)
+    assert response.status_code == 200
+    assert response.json()["objects"][0]["depth_mm"] == 50
+
+
 async def test_put_unknown_floor_returns_404(client: AsyncClient) -> None:
     response = await client.put("/plans/attic", json=SAMPLE_GROUND_BODY)
     assert response.status_code == 404
 
 
 async def test_put_invalid_kind_returns_422(client: AsyncClient) -> None:
-    body = {**SAMPLE_GROUND_BODY, "objects": [{**SAMPLE_GROUND_BODY["objects"][0], "kind": "hoverboard"}]}
+    bad_object = {**SAMPLE_GROUND_BODY["objects"][0], "kind": "hoverboard"}
+    body = {**SAMPLE_GROUND_BODY, "objects": [bad_object]}
     response = await client.put("/plans/ground", json=body)
     assert response.status_code == 422
 

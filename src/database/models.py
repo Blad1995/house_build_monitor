@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
-    JSON,
     Numeric,
     String,
     Text,
@@ -16,6 +16,10 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def _utc_now_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):
@@ -463,7 +467,7 @@ class FloorPlan(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(),
         server_default=text("CURRENT_TIMESTAMP"),
-        onupdate=datetime.now,
+        onupdate=_utc_now_naive,
         nullable=False,
     )
 

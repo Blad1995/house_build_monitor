@@ -23,7 +23,6 @@ from models import (
     ScheduleTrade,
     Supplier,
 )
-from models.plan import PlanLine, PlanObject, SavePlanDrawing
 from models.mortgage import (
     MonthlyPayment,
     MortgageDetail,
@@ -34,6 +33,7 @@ from models.mortgage import (
     UnmatchedPaidMark,
 )
 from models.photo import MediaKind, Photo
+from models.plan import PlanLine, PlanObject, SavePlanDrawing
 from services.invoices import invoice_paid_status, price_with_vat
 from services.mortgages import current_monthly_payment, first_unpaid_period_date
 
@@ -361,9 +361,7 @@ class PlanFloorSlotResponse(BaseModel):
     @classmethod
     def from_slot(cls, slot: PlanSlotView) -> PlanFloorSlotResponse:
         drawing = (
-            PlanDrawingResponse.from_drawing(slot.drawing)
-            if slot.drawing is not None
-            else None
+            PlanDrawingResponse.from_drawing(slot.drawing) if slot.drawing is not None else None
         )
         return cls(
             floor_id=slot.floor_id,

@@ -125,45 +125,39 @@ export function PlansPage() {
   );
   const [savePending, setSavePending] = React.useState(false);
   const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+
+  const loadPlans = React.useCallback(async () => {
+    setPlansLoadState("loading");
+    setPlansLoadError(null);
+    try {
+      const loaded = await fetchPlanDrawings();
+      const merged = mergeLoadedDrawings(loaded);
+      setDrawingsByFloor(merged);
+      setSavedSignaturesByFloor(
+        Object.fromEntries(
+          HOUSE.floors.map((floor) => [
+            floor.id,
+            drawingPersistenceKey(merged[floor.id]),
+          ]),
+        ),
+      );
+      setPlansLoadState("ready");
+    } catch (error) {
+      setPlansLoadState("error");
+      setPlansLoadError(
+        error instanceof ApiError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : "Failed to load saved plans",
+      );
+    }
+  }, []);
 
   React.useEffect(() => {
-    let cancelled = false;
-    async function loadPlans() {
-      try {
-        const loaded = await fetchPlanDrawings();
-        if (cancelled) {
-          return;
-        }
-        const merged = mergeLoadedDrawings(loaded);
-        setDrawingsByFloor(merged);
-        setSavedSignaturesByFloor(
-          Object.fromEntries(
-            HOUSE.floors.map((floor) => [
-              floor.id,
-              drawingPersistenceKey(merged[floor.id]),
-            ]),
-          ),
-        );
-        setPlansLoadState("ready");
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        setPlansLoadState("error");
-        setPlansLoadError(
-          error instanceof ApiError
-            ? error.message
-            : error instanceof Error
-              ? error.message
-              : "Failed to load saved plans",
-        );
-      }
-    }
     void loadPlans();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  }, [loadPlans]);
 
   const view = viewsByFloor[floorId] ?? DEFAULT_PLAN_VIEW;
   const drawing = ensureDrawingForFloor(floorId, drawingsByFloor[floorId]);
@@ -258,6 +252,7 @@ export function PlansPage() {
 
   async function handleSavePlan() {
     setSaveMessage(null);
+    setSaveError(null);
     setSavePending(true);
     try {
       const toSave = ensureDrawingForFloor(floorId, drawingsByFloor[floorId]);
@@ -269,7 +264,7 @@ export function PlansPage() {
       }));
       setSaveMessage("Plan saved");
     } catch (error) {
-      setSaveMessage(
+      setSaveError(
         error instanceof ApiError
           ? error.message
           : error instanceof Error
@@ -757,6 +752,9 @@ export function PlansPage() {
           {saveMessage !== null ? (
             <p className="text-sm text-muted-foreground">{saveMessage}</p>
           ) : null}
+          {saveError !== null ? (
+            <p className="text-sm text-destructive">{saveError}</p>
+          ) : null}
         </div>
         <Button
           type="button"
@@ -812,13 +810,18 @@ export function PlansPage() {
             {plansLoadState === "loading" ? (
               <p className="text-sm text-muted-foreground">Loading saved plan…</p>
             ) : null}
-            <div
-              className={
-                plansLoadState !== "ready"
-                  ? "pointer-events-none opacity-50"
-                  : undefined
-              }
-            >
+            {plansLoadState === "error" ? (
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Saved plans could not be loaded. Retry or fix the connection and
+                  refresh.
+                </p>
+                <Button type="button" variant="outline" onClick={() => void loadPlans()}>
+                  Retry load
+                </Button>
+              </div>
+            ) : null}
+            {plansLoadState === "ready" ? (
             <PlanCanvas
               view={view}
               onViewChange={setViewForFloor}
@@ -836,7 +839,7 @@ export function PlansPage() {
               wallThicknessMm={wallThicknessMm}
               onObjectPlaced={onObjectPlaced}
             />
-            </div>
+            ) : null}
           </CardContent>
         </Card>
       </TooltipProvider>
