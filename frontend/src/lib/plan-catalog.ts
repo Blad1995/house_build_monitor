@@ -2,6 +2,7 @@ import {
   closestPointOnSegment,
   DEFAULT_SOCKET_HEIGHT_MM,
   DEFAULT_SWITCH_HEIGHT_MM,
+  DEFAULT_WALL_LIGHT_HEIGHT_MM,
   DEFAULT_WALL_THICKNESS_MM,
   distancePointToSegment,
   MAX_SOCKET_HEIGHT_MM,
@@ -639,6 +640,8 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     selectAfterPlace: true,
     matchWallThickness: false,
     overlay: true,
+    canSetHeight: true,
+    defaultHeightMm: DEFAULT_WALL_LIGHT_HEIGHT_MM,
   },
   {
     kind: "light-ceiling",
