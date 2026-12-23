@@ -30,7 +30,8 @@ Set these on the Vercel project for **Production** (and Preview if previews shou
 | `HOUSE_BUILD_MONITOR_ENVIRONMENT` | Yes | Set to `production` (Blob storage, secure cookies, etc.). |
 | `HOUSE_BUILD_MONITOR_DISABLE_APP_LOGIN` | Yes | Set to `true` so platform Deployment Protection is the only gate. |
 | `HOUSE_BUILD_MONITOR_SESSION_SECRET` | Yes | At least 16 characters (still validated in production). Never commit this value. |
-| `DATABASE_URL` or `HOUSE_BUILD_MONITOR_DATABASE_URL` | Yes | Postgres connection string for the deployed database. `HOUSE_BUILD_MONITOR_DATABASE_URL` wins when both are set. |
+| `DATABASE_URL` or `HOUSE_BUILD_MONITOR_DATABASE_URL` | Yes | Postgres connection string for the deployed database. |
+| `DATABASE_URL_DATABASE_URL`, `DATABASE_URL_POSTGRES_URL` | If Neon | Vercel Neon integration often sets these instead of plain `DATABASE_URL`. Resolution order: `HOUSE_BUILD_MONITOR_DATABASE_URL`, then `DATABASE_URL`, then `DATABASE_URL_DATABASE_URL`, then `DATABASE_URL_POSTGRES_URL`. `postgres://` and `postgresql://` are accepted. |
 
 Vercel Postgres typically injects `DATABASE_URL` as `postgresql://…`. The app accepts `postgresql://`, `postgresql+psycopg://`, and `postgresql+asyncpg://` and normalizes them for SQLAlchemy and Alembic.
 

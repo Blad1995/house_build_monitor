@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -11,6 +13,26 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DEFAULT_SQLITE_URL = "sqlite:///data/house.db"
 _ASYNC_DRIVER_PREFIX = "sqlite+aiosqlite://"
 _PSYCOPG_DRIVER = "postgresql+psycopg"
+
+# Precedence: explicit app URL, Vercel `DATABASE_URL`, then Neon integration vars.
+DATABASE_URL_ENV_KEYS: tuple[str, ...] = (
+    "HOUSE_BUILD_MONITOR_DATABASE_URL",
+    "DATABASE_URL",
+    "DATABASE_URL_DATABASE_URL",
+    "DATABASE_URL_POSTGRES_URL",
+)
+
+
+def resolve_database_url_from_environ(
+    environ: Mapping[str, str] | None = None,
+) -> str | None:
+    """Return the first non-empty database URL from known environment variable names."""
+    source = os.environ if environ is None else environ
+    for key in DATABASE_URL_ENV_KEYS:
+        value = source.get(key, "").strip()
+        if value:
+            return value
+    return None
 
 
 class Environment(StrEnum):
@@ -43,14 +65,12 @@ class Settings(BaseSettings):
         "postgresql://",
         "postgresql+psycopg://",
         "postgresql+asyncpg://",
+        "postgres://",
     )
 
     database_url: str = Field(
         default=DEFAULT_SQLITE_URL,
-        validation_alias=AliasChoices(
-            "HOUSE_BUILD_MONITOR_DATABASE_URL",
-            "DATABASE_URL",
-        ),
+        validation_alias=AliasChoices(*DATABASE_URL_ENV_KEYS),
     )
     api_host: str = Field(default="127.0.0.1")
     api_port: int = Field(default=8000, ge=1, le=65535)
@@ -78,7 +98,7 @@ class Settings(BaseSettings):
             return stripped
         msg = (
             f"unsupported database_url {stripped!r}; "
-            "use sqlite://, sqlite+aiosqlite://, postgresql://, "
+            "use sqlite://, sqlite+aiosqlite://, postgres://, postgresql://, "
             "postgresql+psycopg://, or postgresql+asyncpg://"
         )
         raise ValueError(msg)
@@ -109,6 +129,8 @@ class Settings(BaseSettings):
             return f"{_PSYCOPG_DRIVER}://{url.removeprefix('postgresql+asyncpg://')}"
         if url.startswith("postgresql://"):
             return f"{_PSYCOPG_DRIVER}://{url.removeprefix('postgresql://')}"
+        if url.startswith("postgres://"):
+            return f"{_PSYCOPG_DRIVER}://{url.removeprefix('postgres://')}"
         msg = f"unsupported PostgreSQL database URL: {url!r}"
         raise ValueError(msg)
 
