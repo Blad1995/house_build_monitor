@@ -18,7 +18,7 @@ Next.js (App Router), TypeScript, Tailwind CSS v4, Bun. Browser entry is Caddy o
 | --------------------------------------------- | --------------------------------------------------------- |
 | `src/app/`                                    | Routes (`(app)/` for main shell; `/login` outside it)     |
 | `src/components/`                             | UI components                                             |
-| `src/components/plans/`                       | In-memory floor-plan editor; catalog in `plan-catalog.ts` |
+| `src/components/plans/`                       | Floor-plan editor; server persistence via `src/lib/plans.ts` and `/plans` API |
 | `src/lib/api.ts`                              | Shared fetch helpers to `/api`                            |
 | `deploy/Caddyfile` / `deploy/Caddyfile.local` | Compose and local proxy config                            |
 

@@ -20,6 +20,7 @@ from models.mortgage import (
     MortgageRatePeriod,
 )
 from models.photo import MediaKind, Photo
+from models.plan import PlanFloorDocumentEnvelope, StoredFloorPlan
 from models.schedule import ScheduleBudgetRef, SchedulePhase, ScheduleStatus, ScheduleTrade
 
 
@@ -225,6 +226,15 @@ def schedule_phase_from_row(row: db.SchedulePhase) -> SchedulePhase:
         status=ScheduleStatus(row.status),
         budget_links=phase_budget_refs,
         trades=[schedule_trade_from_row(trade) for trade in row.trades],
+    )
+
+
+def floor_plan_from_row(row: db.FloorPlan) -> StoredFloorPlan:
+    envelope = PlanFloorDocumentEnvelope.model_validate(row.document)
+    return StoredFloorPlan(
+        floor_id=row.floor_id,
+        envelope=envelope,
+        updated_at=row.updated_at,
     )
 
 

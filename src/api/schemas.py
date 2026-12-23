@@ -13,6 +13,8 @@ from models import (
     EquipmentItem,
     EquipmentStatus,
     Invoice,
+    PlanDrawing,
+    PlanSlotView,
     Room,
     Schedule,
     ScheduleBudgetRef,
@@ -21,6 +23,7 @@ from models import (
     ScheduleTrade,
     Supplier,
 )
+from models.plan import PlanLine, PlanObject, SavePlanDrawing
 from models.mortgage import (
     MonthlyPayment,
     MortgageDetail,
@@ -276,6 +279,109 @@ class EquipmentResponse(BaseModel):
             note=item.note,
             item_type=item.item_type,
         )
+
+
+class PlanLineResponse(BaseModel):
+    id: str
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+    thickness_mm: float
+    locked: bool | None = None
+
+    @classmethod
+    def from_line(cls, line: PlanLine) -> PlanLineResponse:
+        return cls(
+            id=line.id,
+            x1=line.x1,
+            y1=line.y1,
+            x2=line.x2,
+            y2=line.y2,
+            thickness_mm=line.thickness_mm,
+            locked=line.locked,
+        )
+
+
+class PlanObjectResponse(BaseModel):
+    id: str
+    kind: str
+    x: float
+    y: float
+    width_mm: float
+    depth_mm: float
+    rotation_deg: float
+    facing: Literal[1, -1]
+    hand: Literal["left", "right"]
+    locked: bool | None = None
+    height_mm: float | None = None
+
+    @classmethod
+    def from_object(cls, obj: PlanObject) -> PlanObjectResponse:
+        return cls(
+            id=obj.id,
+            kind=obj.kind,
+            x=obj.x,
+            y=obj.y,
+            width_mm=obj.width_mm,
+            depth_mm=obj.depth_mm,
+            rotation_deg=obj.rotation_deg,
+            facing=obj.facing,
+            hand=obj.hand,
+            locked=obj.locked,
+            height_mm=obj.height_mm,
+        )
+
+
+class PlanDrawingResponse(BaseModel):
+    floor_id: str
+    unit: Literal["mm"]
+    grid_mm: int
+    lines: list[PlanLineResponse]
+    objects: list[PlanObjectResponse]
+    updated_at: datetime
+
+    @classmethod
+    def from_drawing(cls, drawing: PlanDrawing) -> PlanDrawingResponse:
+        return cls(
+            floor_id=drawing.floor_id,
+            unit=drawing.unit,
+            grid_mm=drawing.grid_mm,
+            lines=[PlanLineResponse.from_line(line) for line in drawing.lines],
+            objects=[PlanObjectResponse.from_object(obj) for obj in drawing.objects],
+            updated_at=drawing.updated_at,
+        )
+
+
+class PlanFloorSlotResponse(BaseModel):
+    floor_id: str
+    drawing: PlanDrawingResponse | None
+    updated_at: datetime | None
+
+    @classmethod
+    def from_slot(cls, slot: PlanSlotView) -> PlanFloorSlotResponse:
+        drawing = (
+            PlanDrawingResponse.from_drawing(slot.drawing)
+            if slot.drawing is not None
+            else None
+        )
+        return cls(
+            floor_id=slot.floor_id,
+            drawing=drawing,
+            updated_at=slot.updated_at,
+        )
+
+
+class PlanListResponse(BaseModel):
+    floors: list[PlanFloorSlotResponse]
+
+    @classmethod
+    def from_slots(cls, slots: list[PlanSlotView]) -> PlanListResponse:
+        return cls(floors=[PlanFloorSlotResponse.from_slot(slot) for slot in slots])
+
+
+class SavePlanDrawingRequest(SavePlanDrawing):
+    """Request body for replacing the active plan snapshot on one floor."""
 
 
 class PhotoResponse(BaseModel):

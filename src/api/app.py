@@ -9,6 +9,7 @@ from api.invoices import router as invoices_router
 from api.lines import router as lines_router
 from api.mortgages import router as mortgages_router
 from api.photos import router as photos_router
+from api.plans import router as plans_router
 from api.schedule import router as schedule_router
 from api.suppliers import router as suppliers_router
 from logging_setup import configure_logging
@@ -24,6 +25,7 @@ app.include_router(invoices_router)
 app.include_router(lines_router)
 app.include_router(mortgages_router)
 app.include_router(photos_router)
+app.include_router(plans_router)
 app.include_router(schedule_router)
 app.include_router(suppliers_router)
 

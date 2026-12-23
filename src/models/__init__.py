@@ -39,6 +39,13 @@ from .photo import (
     PhotoListFilters,
     PhotoUpdate,
 )
+from .plan import (
+    KNOWN_FLOOR_IDS,
+    PlanDrawing,
+    PlanFloorDocumentEnvelope,
+    PlanSlotView,
+    SavePlanDrawing,
+)
 from .schedule import (
     NewSchedulePhase,
     NewScheduleTrade,
@@ -85,6 +92,11 @@ __all__ = [
     "Photo",
     "PhotoListFilters",
     "PhotoUpdate",
+    "KNOWN_FLOOR_IDS",
+    "PlanDrawing",
+    "PlanFloorDocumentEnvelope",
+    "PlanSlotView",
+    "SavePlanDrawing",
     "Room",
     "NewSchedulePhase",
     "NewScheduleTrade",
