@@ -9,7 +9,7 @@ from database.connection import session_manager
 from services.blob_object_storage import VercelBlobObjectStorage
 from services.object_storage import LocalFilesystemStorage, ObjectStorage
 from services.sessions import SESSION_COOKIE, read_session_user_id
-from settings import Environment, get_settings
+from settings import get_settings
 
 
 def get_object_storage() -> ObjectStorage:

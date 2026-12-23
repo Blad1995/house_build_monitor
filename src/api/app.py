@@ -1,12 +1,5 @@
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-_src_root = Path(__file__).resolve().parent.parent
-if _src_root.name == "src" and str(_src_root) not in sys.path:
-    sys.path.insert(0, str(_src_root))
-
 from fastapi import FastAPI
 
 from api.auth import router as auth_router
