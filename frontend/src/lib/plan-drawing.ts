@@ -22,6 +22,9 @@ export const DEFAULT_SOCKET_HEIGHT_MM = 300;
 /** Default light-switch height above the finished floor, in millimetres. */
 export const DEFAULT_SWITCH_HEIGHT_MM = 1100;
 
+/** Default wall-light height above the finished floor, in millimetres. */
+export const DEFAULT_WALL_LIGHT_HEIGHT_MM = 1800;
+
 /** Lowest socket height that can be stored, in millimetres. */
 export const MIN_SOCKET_HEIGHT_MM = 0;
 
