@@ -294,7 +294,7 @@ def _draw_scale_bar(*, pdf: canvas.Canvas, scale: float) -> None:
         pdf.line(x_tick, y0 - tick, x_tick, y0 + tick)
     pdf.setFont("Helvetica", 8)
     pdf.setFillColor(colors.HexColor("#111111"))
-    pdf.drawString(x0, y0 + 6, "1 m")
+    pdf.drawString(x0, y0 + 6, "1000 mm")
 
 
 def _iter_gap_positions(

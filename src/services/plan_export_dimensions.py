@@ -83,10 +83,8 @@ def wall_corners(line: PlanLine) -> list[WallCorner]:
 
 
 def format_dimension_label(length_mm: float) -> str:
-    """Format a dimension value for PDF labels (metres when at least 1000 mm)."""
-    if length_mm >= 1000:
-        return f"{length_mm / 1000:.2f} m"
-    return f"{length_mm:.0f} mm"
+    """Format a dimension value for PDF labels (millimetres only)."""
+    return f"{round(length_mm)} mm"
 
 
 def outer_envelope_mm(lines: list[PlanLine]) -> OuterEnvelopeMm:

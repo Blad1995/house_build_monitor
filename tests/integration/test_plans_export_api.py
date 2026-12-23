@@ -104,5 +104,9 @@ async def test_export_ground_outer_dimensions(client: AsyncClient) -> None:
     }
     assert outer_by_orientation["width"].length_mm == 11460
     assert outer_by_orientation["depth"].length_mm == 8680
-    assert outer_by_orientation["width"].label == "11.46 m"
-    assert outer_by_orientation["depth"].label == "8.68 m"
+    assert outer_by_orientation["width"].label == "11460 mm"
+    assert outer_by_orientation["depth"].label == "8680 mm"
+
+    for segment in collect_dimension_segments(drawing):
+        assert segment.label.endswith(" mm"), segment.label
+        assert not segment.label.endswith(" m")
