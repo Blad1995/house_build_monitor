@@ -1609,6 +1609,62 @@ function symbolSocketEthernet(ctx: SymbolContext): React.ReactNode {
   return symbolSocketPlate(ctx, 1, "ethernet");
 }
 
+function symbolSwitchLight(ctx: SymbolContext): React.ReactNode {
+  const { object, planScale } = ctx;
+  const locked = isObjectLocked(object);
+  const halfW = object.widthMm / 2;
+  const halfD = object.depthMm / 2;
+  const scale = socketVisualScale(object, planScale);
+  const plateClass = socketPlateClasses(ctx, locked);
+  const markClass = socketMarkClasses(ctx, locked);
+  const dash = ctx.dashed ? "6 4" : undefined;
+  const rockerW = object.widthMm * 0.42;
+  const rockerH = object.depthMm * 0.52;
+  return (
+    <g transform={`scale(${scale})`}>
+      <rect
+        x={-halfW}
+        y={-halfD}
+        width={object.widthMm}
+        height={object.depthMm}
+        rx={Math.min(18, object.depthMm * 0.2)}
+        className={plateClass}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <rect
+        x={-rockerW / 2}
+        y={-rockerH / 2}
+        width={rockerW}
+        height={rockerH}
+        rx={Math.min(10, rockerH * 0.2)}
+        className={cn("fill-none", markClass)}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <line
+        x1={-rockerW / 2}
+        y1={0}
+        x2={rockerW / 2}
+        y2={0}
+        className={cn("fill-none", markClass)}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        d={socketFacingTick(object)}
+        className={cn("fill-none", markClass)}
+        strokeWidth={SCREEN_STROKE_PX}
+        strokeDasharray={dash}
+        vectorEffect="non-scaling-stroke"
+      />
+    </g>
+  );
+}
+
 function symbolWindowOpening(ctx: SymbolContext): React.ReactNode {
   const { object } = ctx;
   const locked = isObjectLocked(object);
@@ -1688,6 +1744,7 @@ const CATALOG_SYMBOLS: Record<
   "socket-single": symbolSocketSingle,
   "socket-double": symbolSocketDouble,
   "socket-ethernet": symbolSocketEthernet,
+  "switch-light": symbolSwitchLight,
 };
 
 const CORNER_HANDLES: PlanObjectResizeHandle[] = ["nw", "ne", "sw", "se"];
