@@ -303,7 +303,9 @@ export function InvoiceLinesEditor({
                   return (
                     <TableRow key={line.id}>
                       <TableCell className="font-medium">{line.label}</TableCell>
-                      <TableCell>{formatCzk(line.price_without_vat)}</TableCell>
+                      <TableCell className="tabular-nums">
+                        {formatCzk(line.price_without_vat)}
+                      </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
                           <Button

@@ -1522,6 +1522,7 @@ export function PlanCanvas({
             previewLine={previewLine}
             showHandles={showHandles}
             planScale={view.scale}
+            lifting={isMovingShape}
           />
           <PlanObjectsLayer
             objects={drawing.objects}
@@ -1530,6 +1531,7 @@ export function PlanCanvas({
             rotateHandleObject={rotateHandleObject}
             resizeHandleObject={resizeHandleObject}
             planScale={view.scale}
+            lifting={isMovingShape}
           />
           {marquee !== null ? (
             <rect

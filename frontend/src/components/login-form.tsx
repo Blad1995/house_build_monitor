@@ -22,6 +22,7 @@ export function LoginForm() {
   const [password, setPassword] = React.useState("");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [shakeKey, setShakeKey] = React.useState(0);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,13 +41,17 @@ export function LoginForm() {
       } else {
         setSubmitError("Login failed. Try again.");
       }
+      setShakeKey((current) => current + 1);
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <Card className="w-full max-w-sm">
+    <Card
+      key={shakeKey}
+      className={shakeKey > 0 ? "login-shake w-full max-w-sm" : "w-full max-w-sm"}
+    >
       <CardHeader>
         <CardTitle>Sign in</CardTitle>
         <CardDescription>

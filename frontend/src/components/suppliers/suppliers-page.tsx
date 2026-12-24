@@ -39,6 +39,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useRowExit } from "@/hooks/use-row-exit";
 import { apiDelete, apiGet, ApiError } from "@/lib/api";
 import { compareByLocale } from "@/lib/locale";
 import type { Supplier } from "@/lib/invoices";
@@ -84,6 +85,7 @@ export function SuppliersPage() {
 
   const [deleteTarget, setDeleteTarget] = React.useState<Supplier | null>(null);
   const [deletePending, setDeletePending] = React.useState(false);
+  const { exitThenRemove, isExiting } = useRowExit();
 
   const loadSuppliers = React.useCallback(async () => {
     setLoading(true);
@@ -131,11 +133,14 @@ export function SuppliersPage() {
     setDeletePending(true);
     setDeleteError(null);
     try {
-      await apiDelete(`/suppliers/${deleteTarget.id}`);
-      setSuppliers((current) =>
-        current.filter((row) => row.id !== deleteTarget.id),
-      );
+      const deletedId = deleteTarget.id;
+      await apiDelete(`/suppliers/${deletedId}`);
       setDeleteTarget(null);
+      await exitThenRemove(deletedId, () => {
+        setSuppliers((current) =>
+          current.filter((row) => row.id !== deletedId),
+        );
+      });
     } catch (error) {
       if (error instanceof ApiError) {
         setDeleteError(error.message);
@@ -225,7 +230,12 @@ export function SuppliersPage() {
                 </TableHeader>
                 <TableBody>
                   {suppliers.map((supplier) => (
-                    <TableRow key={supplier.id}>
+                    <TableRow
+                      key={supplier.id}
+                      className={
+                        isExiting(supplier.id) ? "row-exit" : undefined
+                      }
+                    >
                       <TableCell className="font-medium">
                         {supplier.name}
                       </TableCell>

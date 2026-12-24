@@ -24,6 +24,7 @@ type PlanLinesLayerProps = {
   previewLine: PlanLine | null;
   showHandles: boolean;
   planScale: number;
+  lifting?: boolean;
 };
 
 function lineMidpoint(line: Pick<PlanLine, "x1" | "y1" | "x2" | "y2">) {
@@ -163,17 +164,31 @@ export function PlanLinesLayer({
   previewLine,
   showHandles,
   planScale,
+  lifting = false,
 }: PlanLinesLayerProps) {
   const selectedIds = new Set(selectedLineIds);
   const handleLineId = selectedLineIds.length === 1 ? selectedLineIds[0] : null;
   return (
     <g data-slot="plan-lines">
-      {lines.map((line) => (
-        <g key={line.id} data-line-id={line.id}>
-          <PlanWallSegment line={line} selected={selectedIds.has(line.id)} />
-          <LengthLabel line={line} planScale={planScale} />
-        </g>
-      ))}
+      {lines.map((line) => {
+        const selected = selectedIds.has(line.id);
+        return (
+          <g
+            key={line.id}
+            data-line-id={line.id}
+            className={
+              lifting
+                ? selected
+                  ? "drop-shadow-md"
+                  : "opacity-45"
+                : undefined
+            }
+          >
+            <PlanWallSegment line={line} selected={selected} />
+            <LengthLabel line={line} planScale={planScale} />
+          </g>
+        );
+      })}
       {previewLine !== null ? (
         <g aria-hidden="true">
           <PlanWallSegment line={previewLine} selected={false} dashed />

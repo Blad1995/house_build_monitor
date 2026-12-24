@@ -22,4 +22,6 @@ Next.js (App Router), TypeScript, Tailwind CSS v4, Bun. Browser entry is Caddy o
 | `src/lib/api.ts`                              | Shared fetch helpers to `/api`                            |
 | `deploy/Caddyfile` / `deploy/Caddyfile.local` | Compose and local proxy config                            |
 
+The `(app)` shell wraps `TooltipProvider` so collapsed sidebar labels share one hover delay.
+
 Local scripts: see [README.md](README.md).
