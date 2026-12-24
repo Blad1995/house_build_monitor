@@ -87,10 +87,7 @@ export function InvoiceLinesEditor({
     setEditErrors({});
   }
 
-  function validateLineFields(
-    label: string,
-    net: string,
-  ): AddFieldErrors {
+  function validateLineFields(label: string, net: string): AddFieldErrors {
     const errors: AddFieldErrors = {};
     if (label.trim() === "") {
       errors.label = "Label is required.";
@@ -129,7 +126,11 @@ export function InvoiceLinesEditor({
     setActionError(null);
     setLinePendingId(line.id);
     try {
-      const updated = await apiSend<Invoice>("PATCH", `/lines/${line.id}`, patch);
+      const updated = await apiSend<Invoice>(
+        "PATCH",
+        `/lines/${line.id}`,
+        patch,
+      );
       onInvoiceUpdated(updated);
       cancelEdit();
     } catch (error) {
@@ -302,8 +303,12 @@ export function InvoiceLinesEditor({
 
                   return (
                     <TableRow key={line.id}>
-                      <TableCell className="font-medium">{line.label}</TableCell>
-                      <TableCell>{formatCzk(line.price_without_vat)}</TableCell>
+                      <TableCell className="font-medium">
+                        {line.label}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {formatCzk(line.price_without_vat)}
+                      </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
                           <Button
@@ -354,7 +359,9 @@ export function InvoiceLinesEditor({
                   <FieldError>{addErrors.label}</FieldError>
                 </Field>
                 <Field data-invalid={addErrors.net ? true : undefined}>
-                  <FieldLabel htmlFor="new-line-net">Net (without VAT)</FieldLabel>
+                  <FieldLabel htmlFor="new-line-net">
+                    Net (without VAT)
+                  </FieldLabel>
                   <Input
                     id="new-line-net"
                     inputMode="decimal"
@@ -392,7 +399,9 @@ export function InvoiceLinesEditor({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletePending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deletePending}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={deletePending}

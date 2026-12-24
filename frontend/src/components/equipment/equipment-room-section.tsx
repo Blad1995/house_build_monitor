@@ -125,12 +125,14 @@ export type EquipmentRoomSectionProps = {
   group: EquipmentRoomGroup;
   onEdit: (item: EquipmentItem) => void;
   onDelete: (item: EquipmentItem) => void;
+  isExiting?: (id: number) => boolean;
 };
 
 export function EquipmentRoomSection({
   group,
   onEdit,
   onDelete,
+  isExiting,
 }: EquipmentRoomSectionProps) {
   const roomItems = group.types.flatMap((typeGroup) => typeGroup.items);
   const { total } = sumKnownPrices(roomItems);
@@ -160,12 +162,18 @@ export function EquipmentRoomSection({
           </CardDescription>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {typeGroup.items.map((item) => (
-              <EquipmentCard
+              <div
                 key={item.id}
-                item={item}
-                onEdit={onEdit}
-                onDelete={onDelete}
-              />
+                className={
+                  isExiting?.(item.id) === true ? "card-exit" : "card-slot"
+                }
+              >
+                <EquipmentCard
+                  item={item}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                />
+              </div>
             ))}
           </div>
         </div>

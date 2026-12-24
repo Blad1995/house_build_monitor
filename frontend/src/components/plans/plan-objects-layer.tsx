@@ -494,9 +494,9 @@ function symbolCouch(ctx: SymbolContext): React.ReactNode {
         {...props}
       />
       <path
-        d={`M ${-halfW} ${-halfD + backH} Q ${0} ${-halfD + backH * 0.2} ${halfW} ${
-          -halfD + backH
-        }`}
+        d={`M ${-halfW} ${-halfD + backH} Q ${0} ${
+          -halfD + backH * 0.2
+        } ${halfW} ${-halfD + backH}`}
         className={lineClass}
         strokeWidth={SCREEN_STROKE_PX}
         strokeDasharray={ctx.dashed ? "6 4" : undefined}
@@ -1629,9 +1629,7 @@ function symbolSocketPlate(
   const pinGap = outletR * 0.38;
   const pinR = Math.max(outletR * 0.16, 4);
   const centers =
-    outlets === 1
-      ? [0]
-      : [-object.widthMm * 0.22, object.widthMm * 0.22];
+    outlets === 1 ? [0] : [-object.widthMm * 0.22, object.widthMm * 0.22];
 
   return (
     <g transform={`scale(${scale})`}>
@@ -1646,47 +1644,47 @@ function symbolSocketPlate(
         strokeDasharray={dash}
         vectorEffect="non-scaling-stroke"
       />
-      {kind === "power"
-        ? centers.map((cx) => (
-            <g key={cx}>
-              <circle
-                cx={cx}
-                cy={0}
-                r={outletR}
-                className={cn("fill-none", markClass)}
-                strokeWidth={SCREEN_STROKE_PX}
-                strokeDasharray={dash}
-                vectorEffect="non-scaling-stroke"
-              />
-              <circle cx={cx - pinGap} cy={0} r={pinR} className={markClass} />
-              <circle cx={cx + pinGap} cy={0} r={pinR} className={markClass} />
-            </g>
-          ))
-        : (
-            <>
-              <rect
-                x={-object.widthMm * 0.22}
-                y={-object.depthMm * 0.22}
-                width={object.widthMm * 0.44}
-                height={object.depthMm * 0.38}
-                className={cn("fill-none", markClass)}
-                strokeWidth={SCREEN_STROKE_PX}
-                strokeDasharray={dash}
-                vectorEffect="non-scaling-stroke"
-              />
-              <path
-                d={`M ${-object.widthMm * 0.1} ${object.depthMm * 0.16} L ${
-                  -object.widthMm * 0.1
-                } ${object.depthMm * 0.28} L ${object.widthMm * 0.1} ${
-                  object.depthMm * 0.28
-                } L ${object.widthMm * 0.1} ${object.depthMm * 0.16}`}
-                className={cn("fill-none", markClass)}
-                strokeWidth={SCREEN_STROKE_PX}
-                strokeDasharray={dash}
-                vectorEffect="non-scaling-stroke"
-              />
-            </>
-          )}
+      {kind === "power" ? (
+        centers.map((cx) => (
+          <g key={cx}>
+            <circle
+              cx={cx}
+              cy={0}
+              r={outletR}
+              className={cn("fill-none", markClass)}
+              strokeWidth={SCREEN_STROKE_PX}
+              strokeDasharray={dash}
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle cx={cx - pinGap} cy={0} r={pinR} className={markClass} />
+            <circle cx={cx + pinGap} cy={0} r={pinR} className={markClass} />
+          </g>
+        ))
+      ) : (
+        <>
+          <rect
+            x={-object.widthMm * 0.22}
+            y={-object.depthMm * 0.22}
+            width={object.widthMm * 0.44}
+            height={object.depthMm * 0.38}
+            className={cn("fill-none", markClass)}
+            strokeWidth={SCREEN_STROKE_PX}
+            strokeDasharray={dash}
+            vectorEffect="non-scaling-stroke"
+          />
+          <path
+            d={`M ${-object.widthMm * 0.1} ${object.depthMm * 0.16} L ${
+              -object.widthMm * 0.1
+            } ${object.depthMm * 0.28} L ${object.widthMm * 0.1} ${
+              object.depthMm * 0.28
+            } L ${object.widthMm * 0.1} ${object.depthMm * 0.16}`}
+            className={cn("fill-none", markClass)}
+            strokeWidth={SCREEN_STROKE_PX}
+            strokeDasharray={dash}
+            vectorEffect="non-scaling-stroke"
+          />
+        </>
+      )}
       <path
         d={socketFacingTick(object)}
         className={cn("fill-none", markClass)}
@@ -2095,15 +2093,23 @@ function PlanObjectGraphic({
   selected,
   dashed,
   planScale,
+  lifting = false,
 }: {
   object: PlanObject;
   selected: boolean;
   dashed?: boolean;
   planScale: number;
+  lifting?: boolean;
 }) {
   const render = CATALOG_SYMBOLS[object.kind];
   return (
-    <g transform={objectTransform(object)} data-object-id={object.id}>
+    <g
+      transform={objectTransform(object)}
+      data-object-id={object.id}
+      className={
+        lifting ? (selected ? "drop-shadow-md" : "opacity-45") : undefined
+      }
+    >
       {render({ object, selected, dashed, planScale })}
     </g>
   );
@@ -2116,6 +2122,7 @@ type PlanObjectsLayerProps = {
   rotateHandleObject: PlanObject | null;
   resizeHandleObject: PlanObject | null;
   planScale: number;
+  lifting?: boolean;
 };
 
 export function PlanObjectsLayer({
@@ -2125,6 +2132,7 @@ export function PlanObjectsLayer({
   rotateHandleObject,
   resizeHandleObject,
   planScale,
+  lifting = false,
 }: PlanObjectsLayerProps) {
   const selectedSet = new Set(selectedIds);
   const baseObjects = objects.filter((object) => !isOverlayKind(object.kind));
@@ -2139,6 +2147,7 @@ export function PlanObjectsLayer({
           object={object}
           selected={selectedSet.has(object.id)}
           planScale={planScale}
+          lifting={lifting}
         />
       ))}
       {previewObject !== null && !previewIsOverlay ? (
@@ -2158,6 +2167,7 @@ export function PlanObjectsLayer({
             object={object}
             selected={selectedSet.has(object.id)}
             planScale={planScale}
+            lifting={lifting}
           />
         ))}
         {previewObject !== null && previewIsOverlay ? (
