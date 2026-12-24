@@ -348,7 +348,9 @@ export function InvoiceHeaderForm({
           <>
             <Field>
               <FieldLabel>Gross (with VAT)</FieldLabel>
-              <p className="text-sm">{formatCzk(initial.price_with_vat)}</p>
+              <p className="text-sm tabular-nums">
+                {formatCzk(initial.price_with_vat)}
+              </p>
             </Field>
             <Field>
               <FieldLabel>Paid status</FieldLabel>

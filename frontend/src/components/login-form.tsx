@@ -36,6 +36,7 @@ export function LoginForm() {
     null,
   );
   const [pending, setPending] = React.useState(false);
+  const [shakeKey, setShakeKey] = React.useState(0);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -73,13 +74,19 @@ export function LoginForm() {
       router.refresh();
     } catch (err) {
       setSubmitError(formatApiError(err));
+      setShakeKey((current) => current + 1);
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <Card className="w-full max-w-sm">
+    <Card
+      key={shakeKey}
+      className={
+        shakeKey > 0 ? "login-shake w-full max-w-sm" : "w-full max-w-sm"
+      }
+    >
       <CardHeader>
         <CardTitle>Sign in</CardTitle>
         <CardDescription>

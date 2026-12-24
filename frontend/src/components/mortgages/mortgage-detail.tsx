@@ -463,7 +463,7 @@ export function MortgageDetailView({
           <Card>
             <CardHeader>
               <CardTitle>Drawdowns</CardTitle>
-              <CardDescription>
+              <CardDescription className="tabular-nums">
                 Drawn {formatCzk(detail.summary.drawn_amount)} · Undrawn{" "}
                 {formatCzk(detail.summary.undrawn_amount)}
               </CardDescription>

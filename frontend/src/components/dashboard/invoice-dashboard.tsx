@@ -629,7 +629,7 @@ export function InvoiceDashboard() {
                               </Link>
                             </TableCell>
                             <TableCell>{invoice.category}</TableCell>
-                            <TableCell>
+                            <TableCell className="tabular-nums">
                               {formatPaymentDate(invoice.payment_date)}
                             </TableCell>
                             <TableCell className="text-right tabular-nums">

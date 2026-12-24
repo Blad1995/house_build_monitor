@@ -29,6 +29,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useRowExit } from "@/hooks/use-row-exit";
 import { apiDelete, apiGet, ApiError, formatApiError } from "@/lib/api";
 import { isEquipmentList, type EquipmentItem } from "@/lib/equipment";
 import {
@@ -82,6 +83,7 @@ export function EquipmentDashboard() {
   );
   const [deletePending, setDeletePending] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const { exitThenRemove, isExiting } = useRowExit();
 
   const loadEquipment = React.useCallback(async () => {
     setLoading(true);
@@ -139,8 +141,10 @@ export function EquipmentDashboard() {
     const deletedId = deleteTarget.id;
     try {
       await apiDelete(`/equipment/${deletedId}`);
-      setItems((current) => current.filter((row) => row.id !== deletedId));
       setDeleteTarget(null);
+      await exitThenRemove(deletedId, () => {
+        setItems((current) => current.filter((row) => row.id !== deletedId));
+      });
       if (editingItem?.id === deletedId) {
         setSheetOpen(false);
         setEditingItem(null);
@@ -286,6 +290,7 @@ export function EquipmentDashboard() {
                 group={group}
                 onEdit={openEdit}
                 onDelete={setDeleteTarget}
+                isExiting={isExiting}
               />
             ))}
           </div>
