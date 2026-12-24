@@ -102,7 +102,8 @@ import {
 } from "@/lib/budget";
 import { type Invoice, isInvoiceList } from "@/lib/invoices";
 import { compareByLocale } from "@/lib/locale";
-import { formatCzk } from "@/lib/money";
+import { useRowExit } from "@/hooks/use-row-exit";
+import { formatCzk, subtractAmounts } from "@/lib/money";
 
 function BudgetTableSkeleton() {
   return (
@@ -653,6 +654,7 @@ export function BudgetPage() {
   );
   const [deletePending, setDeletePending] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const { exitThenRemove, isExiting } = useRowExit();
 
   const reload = React.useCallback(async () => {
     const [budget, invoiceData] = await Promise.all([
@@ -761,7 +763,21 @@ export function BudgetPage() {
         setLinkOpen(false);
         setLinkTarget(null);
       }
-      await reload();
+      const deletedItem = items.find((row) => row.id === deletedId);
+      await exitThenRemove(deletedId, () => {
+        setItems((current) => current.filter((row) => row.id !== deletedId));
+        if (deletedItem !== undefined) {
+          setTotalPlanned((current) =>
+            subtractAmounts(current, deletedItem.planned_price),
+          );
+          if (deletedItem.real_price !== null) {
+            setTotalReal((current) =>
+              subtractAmounts(current, deletedItem.real_price ?? "0.00"),
+            );
+          }
+        }
+      });
+      void reload();
     } catch (error) {
       if (error instanceof ApiError) {
         setDeleteError(error.message);
@@ -884,6 +900,7 @@ export function BudgetPage() {
                           className={cn(
                             spendComparison === "over" &&
                               "bg-destructive/5 hover:bg-destructive/10",
+                            isExiting(item.id) && "row-exit",
                           )}
                         >
                           <TableCell className="font-medium">

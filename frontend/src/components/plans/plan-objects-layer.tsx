@@ -2095,15 +2095,23 @@ function PlanObjectGraphic({
   selected,
   dashed,
   planScale,
+  lifting = false,
 }: {
   object: PlanObject;
   selected: boolean;
   dashed?: boolean;
   planScale: number;
+  lifting?: boolean;
 }) {
   const render = CATALOG_SYMBOLS[object.kind];
   return (
-    <g transform={objectTransform(object)} data-object-id={object.id}>
+    <g
+      transform={objectTransform(object)}
+      data-object-id={object.id}
+      className={
+        lifting ? (selected ? "drop-shadow-md" : "opacity-45") : undefined
+      }
+    >
       {render({ object, selected, dashed, planScale })}
     </g>
   );
@@ -2116,6 +2124,7 @@ type PlanObjectsLayerProps = {
   rotateHandleObject: PlanObject | null;
   resizeHandleObject: PlanObject | null;
   planScale: number;
+  lifting?: boolean;
 };
 
 export function PlanObjectsLayer({
@@ -2125,6 +2134,7 @@ export function PlanObjectsLayer({
   rotateHandleObject,
   resizeHandleObject,
   planScale,
+  lifting = false,
 }: PlanObjectsLayerProps) {
   const selectedSet = new Set(selectedIds);
   const baseObjects = objects.filter((object) => !isOverlayKind(object.kind));
@@ -2139,6 +2149,7 @@ export function PlanObjectsLayer({
           object={object}
           selected={selectedSet.has(object.id)}
           planScale={planScale}
+          lifting={lifting}
         />
       ))}
       {previewObject !== null && !previewIsOverlay ? (
@@ -2158,6 +2169,7 @@ export function PlanObjectsLayer({
             object={object}
             selected={selectedSet.has(object.id)}
             planScale={planScale}
+            lifting={lifting}
           />
         ))}
         {previewObject !== null && previewIsOverlay ? (

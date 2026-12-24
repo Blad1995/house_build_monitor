@@ -48,6 +48,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useRowExit } from "@/hooks/use-row-exit";
 import { apiDelete, apiGet, ApiError } from "@/lib/api";
 import { formatPaymentDate, paidStatusLabel } from "@/lib/invoice-display";
 import {
@@ -158,6 +159,7 @@ export function InvoiceList() {
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<Invoice | null>(null);
   const [deletePending, setDeletePending] = React.useState(false);
+  const { exitThenRemove, isExiting } = useRowExit();
 
   const loadInvoices = React.useCallback(async () => {
     setLoading(true);
@@ -210,7 +212,15 @@ export function InvoiceList() {
     try {
       await apiDelete(`/invoices/${id}`);
       setDeleteTarget(null);
-      await loadInvoices();
+      await exitThenRemove(id, () => {
+        setInvoices((current) => {
+          const next = current.filter((invoice) => invoice.id !== id);
+          if (queryString === "") {
+            setCategoryOptions(distinctCategories(next));
+          }
+          return next;
+        });
+      });
     } catch (error) {
       if (error instanceof ApiError) {
         setDeleteError(error.message);
@@ -224,7 +234,7 @@ export function InvoiceList() {
   }
 
   return (
-    <div className="flex flex-col gap-6 p-4 md:p-6">
+    <div className="flex min-w-0 flex-col gap-6 p-4 md:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
@@ -393,7 +403,10 @@ export function InvoiceList() {
                       invoice.paid_amount,
                     );
                     return (
-                      <TableRow key={invoice.id}>
+                      <TableRow
+                        key={invoice.id}
+                        className={isExiting(invoice.id) ? "row-exit" : undefined}
+                      >
                         <TableCell className="font-medium">
                           <Link
                             href={`/invoices/${invoice.id}`}
@@ -403,7 +416,7 @@ export function InvoiceList() {
                           </Link>
                         </TableCell>
                         <TableCell>{invoice.category}</TableCell>
-                        <TableCell>
+                        <TableCell className="tabular-nums">
                           {formatPaymentDate(invoice.payment_date)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">

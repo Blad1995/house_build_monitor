@@ -492,7 +492,7 @@ export function PhotoFormSheet({
                       key={row.key}
                       className="flex gap-3 rounded-lg border bg-muted/30 p-2"
                     >
-                      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[calc(var(--radius-lg)-0.5rem)] bg-muted">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={row.previewUrl}
