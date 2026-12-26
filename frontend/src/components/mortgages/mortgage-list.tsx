@@ -29,12 +29,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api";
 import {
   formatMortgageDate,
+  isMortgagePeriodOverdue,
   listMortgages,
   sumMonthlyPayments,
-  type MonthlyPayment,
+  todayIsoDate,
   type MortgageListItem,
 } from "@/lib/mortgages";
 import { compareByLocale } from "@/lib/locale";
@@ -44,18 +46,45 @@ function sortMortgages(rows: MortgageListItem[]): MortgageListItem[] {
   return [...rows].sort((a, b) => compareByLocale(a.name, b.name));
 }
 
-function formatNextUnpaidLabel(date: string | null): string {
-  if (date === null) {
-    return "No unpaid month";
-  }
-  return formatMortgageDate(date);
-}
-
-function formatMonthlyPaymentLabel(payment: MonthlyPayment | null): string {
+function formatNextUnpaidPaymentLabel(payment: string | null): string {
   if (payment === null) {
     return "—";
   }
-  return formatCzk(payment.amount);
+  return formatCzk(payment);
+}
+
+function mortgagePageSubtitle(mortgages: MortgageListItem[]): string {
+  const count = mortgages.length;
+  const countLabel = `${count} contract${count === 1 ? "" : "s"}`;
+  const dueDates = mortgages
+    .map((mortgage) => mortgage.next_unpaid_period_date)
+    .filter((date): date is string => date !== null)
+    .sort((a, b) => a.localeCompare(b));
+  if (dueDates.length === 0) {
+    return `${countLabel} · no unpaid months scheduled.`;
+  }
+  const earliest = dueDates[0];
+  const today = todayIsoDate();
+  const dueLabel = formatMortgageDate(earliest);
+  if (earliest < today) {
+    return `${countLabel} · next due ${dueLabel} (overdue).`;
+  }
+  return `${countLabel} · next due ${dueLabel}.`;
+}
+
+function NextDueDisplay({ periodDate }: { periodDate: string | null }) {
+  if (periodDate === null) {
+    return <span>No unpaid month</span>;
+  }
+  const overdue = isMortgagePeriodOverdue(periodDate, todayIsoDate());
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span className="tabular-nums">{formatMortgageDate(periodDate)}</span>
+      {overdue ? (
+        <Badge variant="destructive">Overdue</Badge>
+      ) : null}
+    </span>
+  );
 }
 
 function ListTableSkeleton() {
@@ -99,14 +128,16 @@ function MortgageMobileCard({ mortgage }: { mortgage: MortgageListItem }) {
             </dd>
           </div>
           <div className="flex flex-col gap-0.5">
-            <dt className="text-muted-foreground">Monthly payment</dt>
+            <dt className="text-muted-foreground">Next payment</dt>
             <dd className="tabular-nums font-medium">
-              {formatMonthlyPaymentLabel(mortgage.monthly_payment)}
+              {formatNextUnpaidPaymentLabel(mortgage.next_unpaid_payment)}
             </dd>
           </div>
           <div className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground">Next due</dt>
-            <dd>{formatNextUnpaidLabel(mortgage.next_unpaid_period_date)}</dd>
+            <dd>
+              <NextDueDisplay periodDate={mortgage.next_unpaid_period_date} />
+            </dd>
           </div>
         </dl>
       </div>
@@ -153,9 +184,17 @@ export function MortgageList() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Mortgages</h1>
-          <p className="text-sm text-muted-foreground">
-            Track drawdowns and remaining balances.
-          </p>
+          {loading ? (
+            <Skeleton className="h-4 w-56 max-w-full" />
+          ) : fetchError !== null ? (
+            <p className="text-sm text-muted-foreground">Mortgage contracts.</p>
+          ) : mortgages.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No mortgages yet.</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {mortgagePageSubtitle(mortgages)}
+            </p>
+          )}
         </div>
         {showHeaderNewButton ? (
           <Button render={<Link href="/mortgages/new" />}>
@@ -207,10 +246,10 @@ export function MortgageList() {
         <>
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle>Monthly payments</CardTitle>
+              <CardTitle>Next payments</CardTitle>
               <CardDescription>
-                Total of each contract’s next installment. A finished schedule,
-                or a contract with no drawdown, is left out.
+                Total of each contract’s first unpaid installment. A finished
+                schedule, or a contract with no drawdown, is left out.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -252,7 +291,7 @@ export function MortgageList() {
                       </TableHead>
                     ) : null}
                     <TableHead className="text-right">
-                      Monthly payment
+                      Next payment
                     </TableHead>
                     <TableHead>Next due</TableHead>
                   </TableRow>
@@ -279,12 +318,14 @@ export function MortgageList() {
                         </TableCell>
                       ) : null}
                       <TableCell className="text-right tabular-nums">
-                        {formatMonthlyPaymentLabel(mortgage.monthly_payment)}
+                        {formatNextUnpaidPaymentLabel(
+                          mortgage.next_unpaid_payment,
+                        )}
                       </TableCell>
                       <TableCell>
-                        {formatNextUnpaidLabel(
-                          mortgage.next_unpaid_period_date,
-                        )}
+                        <NextDueDisplay
+                          periodDate={mortgage.next_unpaid_period_date}
+                        />
                       </TableCell>
                       <Link
                         href={`/mortgages/${mortgage.id}`}

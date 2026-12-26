@@ -52,6 +52,7 @@ import { useRowExit } from "@/hooks/use-row-exit";
 import { apiDelete, apiGet, ApiError } from "@/lib/api";
 import { formatPaymentDate, paidStatusLabel } from "@/lib/invoice-display";
 import {
+  summarizeInvoices,
   sortInvoices,
   type InvoiceSort,
   type InvoiceSortKey,
@@ -59,6 +60,7 @@ import {
 import { type Invoice, isInvoiceList } from "@/lib/invoices";
 import { compareByLocale } from "@/lib/locale";
 import { formatCzk, subtractAmounts } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 function distinctCategories(invoices: Invoice[]): string[] {
   return [...new Set(invoices.map((invoice) => invoice.category))].sort(
@@ -97,6 +99,12 @@ function nextSort(current: InvoiceSort, key: InvoiceSortKey): InvoiceSort {
   }
   return { key, direction: current.direction === "asc" ? "desc" : "asc" };
 }
+
+/** Category and mortgage stay off the 1280px table so Supplier and Actions remain visible. */
+const COL_WIDE_ONLY = "hidden 2xl:table-cell";
+
+const COL_STICKY_ACTIONS =
+  "sticky right-0 z-10 bg-card text-right shadow-[-8px_0_12px_-10px_color-mix(in_oklab,var(--foreground)_18%,transparent)]";
 
 function sortDescription(sort: InvoiceSort): string {
   const label = SORT_LABEL[sort.key];
@@ -201,6 +209,11 @@ export function InvoiceList() {
     () => sortInvoices(invoices, sort),
     [invoices, sort],
   );
+  const summary = React.useMemo(() => summarizeInvoices(invoices), [invoices]);
+  const unpaidCount = React.useMemo(
+    () => invoices.filter((invoice) => invoice.paid_status !== "paid").length,
+    [invoices],
+  );
 
   async function confirmDelete() {
     if (deleteTarget === null) {
@@ -238,10 +251,27 @@ export function InvoiceList() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage house-build invoices. Filter the list, open a row for lines
-            and header edits, or create a new invoice header.
-          </p>
+          {loading ? (
+            <Skeleton className="h-4 w-64 max-w-full" />
+          ) : fetchError !== null || dataError !== null ? (
+            <p className="text-sm text-muted-foreground">Invoice list.</p>
+          ) : invoices.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {filterActive
+                ? "No invoices match the current filters."
+                : "No invoices yet."}
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {filterActive
+                ? `${summary.count} match filters`
+                : `${summary.count} invoice${summary.count === 1 ? "" : "s"}`}
+              {unpaidCount > 0
+                ? ` · ${formatCzk(summary.remaining)} unpaid remaining`
+                : " · all paid"}
+              .
+            </p>
+          )}
         </div>
         <Button
           className="shrink-0"
@@ -253,13 +283,15 @@ export function InvoiceList() {
         </Button>
       </div>
 
-      <InvoiceFilterBar
-        filters={filters}
-        nameDraft={nameDraft}
-        categoryOptions={categoryOptions}
-        onNameDraftChange={setNameDraft}
-        onFiltersChange={setFilters}
-      />
+      {filterActive || invoices.length > 0 ? (
+        <InvoiceFilterBar
+          filters={filters}
+          nameDraft={nameDraft}
+          categoryOptions={categoryOptions}
+          onNameDraftChange={setNameDraft}
+          onFiltersChange={setFilters}
+        />
+      ) : null}
 
       {fetchError ? (
         <Alert variant="destructive">
@@ -314,19 +346,23 @@ export function InvoiceList() {
             ) : null}
           </Empty>
         ) : (
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle>All invoices</CardTitle>
               <CardDescription>{sortDescription(sort)}</CardDescription>
             </CardHeader>
             <CardContent className="px-0">
-              <Table>
+                <p className="text-muted-foreground border-b px-4 py-2 text-xs max-2xl:block 2xl:hidden">
+                  Scroll sideways for category and mortgage columns.
+                </p>
+              <Table className="max-2xl:[&_[data-slot=table-head]]:px-1.5 max-2xl:[&_[data-slot=table-cell]]:px-1.5">
                 <TableHeader>
                   <TableRow>
                     <SortableHead
                       label="Name"
                       sortKey="name"
                       sort={sort}
+                      className="max-w-[11rem] 2xl:max-w-none"
                       onSort={(key) =>
                         setSort((current) => nextSort(current, key))
                       }
@@ -335,6 +371,7 @@ export function InvoiceList() {
                       label="Category"
                       sortKey="category"
                       sort={sort}
+                      className={COL_WIDE_ONLY}
                       onSort={(key) =>
                         setSort((current) => nextSort(current, key))
                       }
@@ -386,12 +423,15 @@ export function InvoiceList() {
                       label="Mortgage"
                       sortKey="mortgage"
                       sort={sort}
+                      className={COL_WIDE_ONLY}
                       onSort={(key) =>
                         setSort((current) => nextSort(current, key))
                       }
                     />
-                    <TableHead>Supplier</TableHead>
-                    <TableHead className="w-[100px] text-right">
+                    <TableHead className="max-w-[9rem]">Supplier</TableHead>
+                    <TableHead
+                      className={cn(COL_STICKY_ACTIONS, "w-[5.5rem]")}
+                    >
                       Actions
                     </TableHead>
                   </TableRow>
@@ -407,15 +447,18 @@ export function InvoiceList() {
                         key={invoice.id}
                         className={isExiting(invoice.id) ? "row-exit" : undefined}
                       >
-                        <TableCell className="font-medium">
+                        <TableCell className="max-w-[11rem] truncate font-medium 2xl:max-w-none">
                           <Link
                             href={`/invoices/${invoice.id}`}
                             className="underline-offset-4 hover:underline"
+                            title={invoice.name}
                           >
                             {invoice.name}
                           </Link>
                         </TableCell>
-                        <TableCell>{invoice.category}</TableCell>
+                        <TableCell className={COL_WIDE_ONLY}>
+                          {invoice.category}
+                        </TableCell>
                         <TableCell className="tabular-nums">
                           {formatPaymentDate(invoice.payment_date)}
                         </TableCell>
@@ -431,7 +474,7 @@ export function InvoiceList() {
                         <TableCell>
                           {paidStatusLabel(invoice.paid_status)}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className={COL_WIDE_ONLY}>
                           <Badge
                             variant={
                               invoice.mortgage_can_cover
@@ -442,14 +485,16 @@ export function InvoiceList() {
                             {invoice.mortgage_can_cover ? "Yes" : "No"}
                           </Badge>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="max-w-[9rem] truncate">
                           {invoice.supplier?.name ?? (
                             <span className="text-muted-foreground">
                               No supplier
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell
+                          className={cn(COL_STICKY_ACTIONS, "text-right")}
+                        >
                           <div className="flex justify-end gap-1">
                             <Button
                               variant="ghost"

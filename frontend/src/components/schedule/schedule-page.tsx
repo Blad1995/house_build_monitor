@@ -148,6 +148,12 @@ export function SchedulePage() {
 
   const showContent = !loading && fetchError === null;
 
+  const phaseCount = phases.length;
+  const inProgressPhaseCount = React.useMemo(
+    () => phases.filter((phase) => phase.status === "in_progress").length,
+    [phases],
+  );
+
   function openNewPhase() {
     setSaveMessage(null);
     setFormTarget({ kind: "new-phase" });
@@ -264,10 +270,21 @@ export function SchedulePage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Schedule</h1>
-          <p className="text-sm text-muted-foreground">
-            The chart is a read-only view of phases and trades. Add and edit
-            rows in the form.
-          </p>
+          {loading ? (
+            <Skeleton className="h-4 w-56 max-w-full" />
+          ) : fetchError !== null ? (
+            <p className="text-sm text-muted-foreground">Build schedule.</p>
+          ) : phaseCount === 0 ? (
+            <p className="text-sm text-muted-foreground">No phases yet.</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {phaseCount} phase{phaseCount === 1 ? "" : "s"}
+              {inProgressPhaseCount > 0
+                ? ` · ${inProgressPhaseCount} in progress`
+                : ""}
+              .
+            </p>
+          )}
         </div>
         {showContent ? (
           <Button type="button" className="shrink-0" onClick={openNewPhase}>

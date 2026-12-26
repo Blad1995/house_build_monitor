@@ -418,17 +418,19 @@ export function PhotosPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Photos</h1>
-          <p className="text-sm text-muted-foreground">
-            Construction site photos filed by phase, trade, and place.
-            {showCatalog ? (
-              <>
-                {" "}
-                Showing {visiblePhotos.length} of {photos.length} photo
-                {photos.length === 1 ? "" : "s"}
-                {photos.length > 0 ? ", newest filed first." : "."}
-              </>
-            ) : null}
-          </p>
+          {loading ? (
+            <Skeleton className="h-4 w-48 max-w-full" />
+          ) : fetchError !== null || dataError !== null ? (
+            <p className="text-sm text-muted-foreground">Site photos.</p>
+          ) : !showCatalog ? (
+            <p className="text-sm text-muted-foreground">Site photos.</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Showing {visiblePhotos.length} of {photos.length} photo
+              {photos.length === 1 ? "" : "s"}
+              {photos.length > 0 ? ", newest filed first." : "."}
+            </p>
+          )}
         </div>
         {showCatalog ? (
           <Button type="button" className="shrink-0" onClick={openAddPhotos}>
@@ -438,7 +440,7 @@ export function PhotosPage() {
         ) : null}
       </div>
 
-      {showCatalog ? (
+      {showCatalog && photos.length > 0 ? (
         <PhotoFilterBar
           photos={photos}
           phases={phases}

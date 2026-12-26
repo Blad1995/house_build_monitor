@@ -176,6 +176,8 @@ async def test_list_includes_next_unpaid_period_date(
     assert listed.status_code == 200
     item = next(row for row in listed.json() if row["id"] == mortgage_id)
     assert item["next_unpaid_period_date"] == "2026-01-15"
+    first_unpaid = _schedule_row(full_drawdown_mortgage["schedule"], "2026-01-15")
+    assert item["next_unpaid_payment"] == first_unpaid["payment"]
     upcoming = [
         row
         for row in full_drawdown_mortgage["schedule"]
@@ -184,6 +186,8 @@ async def test_list_includes_next_unpaid_period_date(
     if upcoming:
         assert item["monthly_payment"]["period_date"] == upcoming[0]["period_date"]
         assert item["monthly_payment"]["amount"] == upcoming[0]["payment"]
+        if upcoming[0]["period_date"] != first_unpaid["period_date"]:
+            assert item["monthly_payment"]["amount"] != item["next_unpaid_payment"]
     else:
         assert item["monthly_payment"] is None
 
@@ -197,6 +201,8 @@ async def test_list_includes_next_unpaid_period_date(
     assert listed_after_mark.status_code == 200
     item_after_mark = next(row for row in listed_after_mark.json() if row["id"] == mortgage_id)
     assert item_after_mark["next_unpaid_period_date"] == "2026-02-15"
+    feb_unpaid = _schedule_row(full_drawdown_mortgage["schedule"], "2026-02-15")
+    assert item_after_mark["next_unpaid_payment"] == feb_unpaid["payment"]
 
     created = await client.post(
         "/mortgages",
@@ -217,7 +223,21 @@ async def test_list_includes_next_unpaid_period_date(
     assert listed_with_undrawn.status_code == 200
     undrawn_item = next(row for row in listed_with_undrawn.json() if row["id"] == undrawn_id)
     assert undrawn_item["next_unpaid_period_date"] is None
+    assert undrawn_item["next_unpaid_payment"] is None
     assert undrawn_item["monthly_payment"] is None
+
+
+async def test_detail_includes_next_unpaid_payment(
+    client: AsyncClient,
+    full_drawdown_mortgage: dict,
+) -> None:
+    mortgage_id = full_drawdown_mortgage["id"]
+    detail = await client.get(f"/mortgages/{mortgage_id}")
+    assert detail.status_code == 200
+    body = detail.json()
+    first_unpaid = _schedule_row(body["schedule"], "2026-01-15")
+    assert body["next_unpaid_period_date"] == "2026-01-15"
+    assert body["next_unpaid_payment"] == first_unpaid["payment"]
 
 
 async def test_monthly_payment_is_the_next_installment(
@@ -247,6 +267,8 @@ async def test_monthly_payment_is_the_next_installment(
     assert drawn.status_code == 201
     body = drawn.json()
     first_row = _schedule_row(body["schedule"], start)
+    assert body["next_unpaid_period_date"] == start
+    assert body["next_unpaid_payment"] == first_row["payment"]
     assert body["monthly_payment"] == {
         "amount": "2000.00",
         "period_date": start,
@@ -265,6 +287,7 @@ async def test_monthly_payment_is_the_next_installment(
     listed = await client.get("/mortgages")
     assert listed.status_code == 200
     item = next(row for row in listed.json() if row["id"] == mortgage_id)
+    assert item["next_unpaid_payment"] == "2000.00"
     assert item["monthly_payment"]["amount"] == "2000.00"
     assert item["monthly_payment"]["period_date"] == start
 

@@ -74,6 +74,7 @@ export type MonthlyPayment = {
 export type MortgageListItem = MortgageScalars & {
   summary: MortgageSummary;
   next_unpaid_period_date: string | null;
+  next_unpaid_payment: string | null;
   monthly_payment: MonthlyPayment | null;
   scheduled_end_date: string;
   payoff_date: string | null;
@@ -583,12 +584,19 @@ export function paidTotalChangeSentences(
   return sentences;
 }
 
+export function isMortgagePeriodOverdue(
+  periodDate: string,
+  today: string = todayIsoDate(),
+): boolean {
+  return periodDate < today;
+}
+
 export function sumMonthlyPayments(mortgages: MortgageListItem[]): string {
   return mortgages.reduce((total, mortgage) => {
-    if (mortgage.monthly_payment === null) {
+    if (mortgage.next_unpaid_payment === null) {
       return total;
     }
-    return addAmounts(total, mortgage.monthly_payment.amount);
+    return addAmounts(total, mortgage.next_unpaid_payment);
   }, "0.00");
 }
 

@@ -11,6 +11,7 @@ import "frappe-gantt/timeline.css";
 
 import { Button } from "@/components/ui/button";
 import { weekStartDay } from "@/lib/locale";
+import { todayIsoDate } from "@/lib/mortgages";
 import type { ScheduleFormDraft, SchedulePhase } from "@/lib/schedule";
 import type { ScheduleFormTarget } from "@/components/schedule/schedule-form";
 
@@ -163,6 +164,67 @@ function centerIsoDate(dates: string[]): string | undefined {
   return `${year}-${month}-${day}`;
 }
 
+function inProgressPlannedRanges(
+  phases: SchedulePhase[],
+): { start: string; end: string }[] {
+  const fromTrades: { start: string; end: string }[] = [];
+  for (const phase of phases) {
+    for (const trade of phase.trades) {
+      if (trade.status === "in_progress") {
+        fromTrades.push({
+          start: trade.planned_start,
+          end: trade.planned_end,
+        });
+      }
+    }
+  }
+  if (fromTrades.length > 0) {
+    return fromTrades;
+  }
+  const fromPhases: { start: string; end: string }[] = [];
+  for (const phase of phases) {
+    if (phase.status === "in_progress") {
+      fromPhases.push({
+        start: phase.planned_start,
+        end: phase.planned_end,
+      });
+    }
+  }
+  return fromPhases;
+}
+
+/** Initial viewport center: today if in range, else in-progress work, else schedule midpoint. */
+function initialTimelineCenterDate(phases: SchedulePhase[]): string | undefined {
+  const allDates = collectScheduleDates(phases);
+  if (allDates.length === 0) {
+    return undefined;
+  }
+  const sorted = [...allDates].sort();
+  const rangeMin = sorted[0];
+  const rangeMax = sorted[sorted.length - 1];
+  if (rangeMin === undefined || rangeMax === undefined) {
+    return undefined;
+  }
+
+  const today = todayIsoDate();
+  if (today >= rangeMin && today <= rangeMax) {
+    return today;
+  }
+
+  const inProgress = inProgressPlannedRanges(phases);
+  if (inProgress.length > 0) {
+    const starts = inProgress.map((row) => row.start).sort();
+    const ends = inProgress.map((row) => row.end).sort();
+    const ipMin = starts[0];
+    const ipMax = ends[ends.length - 1];
+    if (ipMin !== undefined && ipMax !== undefined) {
+      return centerIsoDate([ipMin, ipMax]);
+    }
+  }
+
+  return centerIsoDate(allDates);
+}
+
 function phaseColorClass(phaseIndex: number): string {
   return `color-phase phase-${phaseIndex % PHASE_COLOR_COUNT}`;
 }
@@ -288,7 +350,7 @@ export function ScheduleGantt({
   onSelectRef.current = onSelectTrade;
 
   const showDate = React.useMemo(
-    () => centerIsoDate(collectScheduleDates(displayPhases)),
+    () => initialTimelineCenterDate(displayPhases),
     [displayPhases],
   );
 

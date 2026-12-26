@@ -48,9 +48,11 @@ import {
   formatInterestPercent,
   formatMortgageDate,
   getMortgageDetail,
+  isMortgagePeriodOverdue,
   monthsVersusScheduleLabel,
   mortgageDraftFromDetail,
   phaseLabel,
+  todayIsoDate,
   updateMortgage,
   type MonthlyPayment,
   type MortgageDetail,
@@ -62,31 +64,54 @@ type MortgageDetailViewProps = {
   mortgageId: string;
 };
 
-function MonthlyPaymentCard({
-  payment,
+function NextPaymentCard({
+  amount,
+  monthlyPayment,
+  overdue,
   hasSchedule,
 }: {
-  payment: MonthlyPayment | null;
+  amount: string | null;
+  monthlyPayment: MonthlyPayment | null;
+  overdue: boolean;
   hasSchedule: boolean;
 }) {
-  const description = payment
-    ? payment.phase === "interest_only"
-      ? "Interest only. Later months can change after a drawdown."
-      : `${phaseLabel(payment.phase)}.`
+  const laterInstallment =
+    amount !== null &&
+    monthlyPayment !== null &&
+    monthlyPayment.amount !== amount
+      ? monthlyPayment
+      : null;
+  const description = amount
+    ? overdue
+      ? "First unpaid installment."
+      : monthlyPayment?.phase === "interest_only"
+        ? "Interest only. Later months can change after a drawdown."
+        : monthlyPayment
+          ? `${phaseLabel(monthlyPayment.phase)}.`
+          : "First unpaid installment."
     : hasSchedule
       ? "This schedule has no installment left."
-      : "No monthly payment until the first drawdown.";
+      : "No payment until the first drawdown.";
 
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle>Monthly payment</CardTitle>
+        <CardTitle>Next payment</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-2">
         <p className="text-3xl font-semibold tabular-nums tracking-tight">
-          {payment ? formatCzk(payment.amount) : "—"}
+          {amount ? formatCzk(amount) : "—"}
         </p>
+        {laterInstallment ? (
+          <p className="text-sm text-muted-foreground">
+            Installment from today is{" "}
+            <span className="tabular-nums">
+              {formatCzk(laterInstallment.amount)}
+            </span>
+            .
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -312,6 +337,9 @@ export function MortgageDetailView({
 
   const nextUnpaid =
     detail?.schedule.find((row) => row.paid_on === null) ?? null;
+  const nextUnpaidOverdue =
+    nextUnpaid !== null &&
+    isMortgagePeriodOverdue(nextUnpaid.period_date, todayIsoDate());
 
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
@@ -378,6 +406,24 @@ export function MortgageDetailView({
         )}
       </div>
 
+      {nextUnpaidOverdue ? (
+        <Alert variant="destructive">
+          <AlertTitle>Overdue payment</AlertTitle>
+          <AlertDescription>
+            The next installment of{" "}
+            <span className="font-medium tabular-nums">
+              {formatCzk(nextUnpaid.payment)}
+            </span>{" "}
+            was due on{" "}
+            <span className="font-medium tabular-nums">
+              {formatMortgageDate(nextUnpaid.period_date)}
+            </span>
+            . Payoff versus schedule below reflects term math only, not missed
+            months.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {loadError ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load mortgage</AlertTitle>
@@ -415,8 +461,10 @@ export function MortgageDetailView({
           />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <MonthlyPaymentCard
-              payment={detail.monthly_payment}
+            <NextPaymentCard
+              amount={detail.next_unpaid_payment}
+              monthlyPayment={detail.monthly_payment}
+              overdue={nextUnpaidOverdue}
               hasSchedule={detail.schedule.length > 0}
             />
             <PayoffVersusScheduleCard

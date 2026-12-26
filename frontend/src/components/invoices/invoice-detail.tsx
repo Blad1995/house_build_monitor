@@ -289,9 +289,11 @@ export function InvoiceDetail({ invoiceId }: InvoiceDetailProps) {
       ) : null}
 
       {loading ? (
-        <DetailSkeleton />
+        <div className="w-full max-w-3xl">
+          <DetailSkeleton />
+        </div>
       ) : invoice ? (
-        <>
+        <div className="flex w-full max-w-3xl flex-col gap-6">
           <Card>
             <CardHeader>
               <CardTitle>Invoice header</CardTitle>
@@ -311,7 +313,7 @@ export function InvoiceDetail({ invoiceId }: InvoiceDetailProps) {
           </Card>
 
           <InvoiceLinesEditor invoice={invoice} onInvoiceUpdated={setInvoice} />
-        </>
+        </div>
       ) : null}
 
       <AlertDialog
