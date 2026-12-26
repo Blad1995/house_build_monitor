@@ -151,6 +151,16 @@ export function AppSidebar() {
                   <span>Mortgages</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/suppliers" />}
+                  isActive={pathname === "/suppliers"}
+                  tooltip="Suppliers"
+                >
+                  <TruckIcon />
+                  <span>Suppliers</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -206,22 +216,6 @@ export function AppSidebar() {
                 >
                   <SofaIcon />
                   <span>Equipment</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  render={<Link href="/suppliers" />}
-                  isActive={pathname === "/suppliers"}
-                  tooltip="Suppliers"
-                >
-                  <TruckIcon />
-                  <span>Suppliers</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>

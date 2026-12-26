@@ -20,6 +20,7 @@ export const DEFAULT_STATUSES: EquipmentStatus[] = [
   "shortlist",
   "favorite",
   "bought",
+  "rejected",
 ];
 
 export const EMPTY_EQUIPMENT_FILTERS: EquipmentFilters = {

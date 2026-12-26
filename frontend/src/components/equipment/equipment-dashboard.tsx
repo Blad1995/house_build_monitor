@@ -38,6 +38,7 @@ import {
   groupEquipment,
   sumKnownPrices,
 } from "@/lib/equipment-view";
+import { formatCzk } from "@/lib/money";
 
 const INVALID_LIST_MESSAGE =
   "Equipment catalog response was not a list of catalog rows.";
@@ -188,10 +189,31 @@ export function EquipmentDashboard() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Equipment</h1>
-          <p className="text-sm text-muted-foreground">
-            House equipment catalog grouped by room and item type. Filter by
-            name, room, type, and status.
-          </p>
+          {loading ? (
+            <Skeleton className="h-4 w-64 max-w-full" />
+          ) : fetchError !== null || dataError !== null ? (
+            <p className="text-sm text-muted-foreground">Equipment catalog.</p>
+          ) : items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No equipment items yet.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {visibleItems.length} visible item
+              {visibleItems.length === 1 ? "" : "s"}
+              {filterActive ? " with current filters" : ""}
+              {priceSummary.total !== null ? (
+                <>
+                  {" "}
+                  · known prices total{" "}
+                  <span className="tabular-nums">
+                    {formatCzk(priceSummary.total)}
+                  </span>
+                </>
+              ) : null}
+              .
+            </p>
+          )}
         </div>
         {showCatalog ? (
           <Button type="button" className="shrink-0" onClick={openCreate}>
