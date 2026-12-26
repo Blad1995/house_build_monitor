@@ -742,10 +742,20 @@ export function PlansPage() {
       <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Plans</h1>
-          <p className="text-sm text-muted-foreground">
-            Interior layout playground in millimetres. Architectural PDFs stay
-            on the House page.
-          </p>
+          {plansLoadState === "loading" ? (
+            <p className="text-sm text-muted-foreground">
+              Loading saved layouts…
+            </p>
+          ) : plansLoadState === "error" ? (
+            <p className="text-sm text-muted-foreground">
+              Floor plans in millimetres.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {HOUSE.floors.length} floor
+              {HOUSE.floors.length === 1 ? "" : "s"} · saved layout per floor.
+            </p>
+          )}
           {plansLoadError !== null ? (
             <p className="text-sm text-destructive">{plansLoadError}</p>
           ) : null}
@@ -758,9 +768,7 @@ export function PlansPage() {
         </div>
         <Button
           type="button"
-          disabled={
-            plansLoadState !== "ready" || savePending || !isDirty
-          }
+          disabled={plansLoadState !== "ready" || savePending || !isDirty}
           onClick={() => void handleSavePlan()}
         >
           {savePending ? "Saving…" : "Save"}
@@ -808,37 +816,43 @@ export function PlansPage() {
           </CardHeader>
           <CardContent className="pt-4">
             {plansLoadState === "loading" ? (
-              <p className="text-sm text-muted-foreground">Loading saved plan…</p>
+              <p className="text-sm text-muted-foreground">
+                Loading saved plan…
+              </p>
             ) : null}
             {plansLoadState === "error" ? (
               <div className="flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">
-                  Saved plans could not be loaded. Retry or fix the connection and
-                  refresh.
+                  Saved plans could not be loaded. Retry or fix the connection
+                  and refresh.
                 </p>
-                <Button type="button" variant="outline" onClick={() => void loadPlans()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void loadPlans()}
+                >
                   Retry load
                 </Button>
               </div>
             ) : null}
             {plansLoadState === "ready" ? (
-            <PlanCanvas
-              view={view}
-              onViewChange={setViewForFloor}
-              activeTool={activeTool}
-              placeKind={placeKind}
-              previewRotationDeg={previewRotationDeg}
-              previewFacing={previewFacing}
-              previewHand={previewHand}
-              drawing={drawing}
-              selectedIds={selectedIds}
-              onDrawingChange={setDrawingForFloor}
-              onSelectedIdsChange={setSelectedForFloor}
-              onPreviewRotationDegChange={setPreviewRotationDeg}
-              rightAngle={rightAngle}
-              wallThicknessMm={wallThicknessMm}
-              onObjectPlaced={onObjectPlaced}
-            />
+              <PlanCanvas
+                view={view}
+                onViewChange={setViewForFloor}
+                activeTool={activeTool}
+                placeKind={placeKind}
+                previewRotationDeg={previewRotationDeg}
+                previewFacing={previewFacing}
+                previewHand={previewHand}
+                drawing={drawing}
+                selectedIds={selectedIds}
+                onDrawingChange={setDrawingForFloor}
+                onSelectedIdsChange={setSelectedForFloor}
+                onPreviewRotationDegChange={setPreviewRotationDeg}
+                rightAngle={rightAngle}
+                wallThicknessMm={wallThicknessMm}
+                onObjectPlaced={onObjectPlaced}
+              />
             ) : null}
           </CardContent>
         </Card>
@@ -1031,7 +1045,9 @@ function PlanSizeFields({
                 }
               }}
             />
-            <span className="text-xs text-muted-foreground">mm above floor</span>
+            <span className="text-xs text-muted-foreground">
+              mm above floor
+            </span>
           </>
         ) : null}
       </div>

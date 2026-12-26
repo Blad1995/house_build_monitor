@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ChevronsUpDownIcon,
-} from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { TableHead } from "@/components/ui/table";
@@ -17,12 +13,14 @@ export function SortableHead({
   sort,
   onSort,
   align = "left",
+  className,
 }: {
   label: string;
   sortKey: InvoiceSortKey;
   sort: InvoiceSort;
   onSort: (key: InvoiceSortKey) => void;
   align?: "left" | "right";
+  className?: string;
 }) {
   const active = sort.key === sortKey;
   const Icon = !active
@@ -37,7 +35,7 @@ export function SortableHead({
     : "not sorted";
 
   return (
-    <TableHead>
+    <TableHead className={className}>
       <div className={cn("flex", align === "right" && "justify-end")}>
         <Button
           variant="ghost"

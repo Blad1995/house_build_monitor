@@ -35,7 +35,11 @@ from models.mortgage import (
 from models.photo import MediaKind, Photo
 from models.plan import PlanLine, PlanObject, SavePlanDrawing
 from services.invoices import invoice_paid_status, price_with_vat
-from services.mortgages import current_monthly_payment, first_unpaid_period_date
+from services.mortgages import (
+    current_monthly_payment,
+    first_unpaid_payment_amount,
+    first_unpaid_period_date,
+)
 
 
 class DrawdownResponse(BaseModel):
@@ -172,6 +176,7 @@ class MortgageResponse(BaseModel):
     note: str | None
     summary: MortgageSummaryResponse
     next_unpaid_period_date: date | None
+    next_unpaid_payment: Decimal | None
     monthly_payment: MonthlyPaymentResponse | None
     scheduled_end_date: date
     payoff_date: date | None
@@ -192,6 +197,7 @@ class MortgageResponse(BaseModel):
             note=mortgage.note,
             summary=MortgageSummaryResponse.from_summary(detail.schedule.summary),
             next_unpaid_period_date=first_unpaid_period_date(detail.schedule),
+            next_unpaid_payment=first_unpaid_payment_amount(detail.schedule),
             monthly_payment=_monthly_payment_response(detail),
             scheduled_end_date=detail.scheduled_end_date,
             payoff_date=detail.payoff_date,
@@ -214,6 +220,8 @@ class MortgageDetailResponse(BaseModel):
     schedule: list[ScheduleRowResponse]
     summary: MortgageSummaryResponse
     unmatched_paid_dates: list[UnmatchedPaidDateResponse]
+    next_unpaid_period_date: date | None
+    next_unpaid_payment: Decimal | None
     monthly_payment: MonthlyPaymentResponse | None
     scheduled_end_date: date
     payoff_date: date | None
@@ -240,6 +248,8 @@ class MortgageDetailResponse(BaseModel):
             unmatched_paid_dates=[
                 UnmatchedPaidDateResponse.from_mark(mark) for mark in schedule.unmatched_paid_dates
             ],
+            next_unpaid_period_date=first_unpaid_period_date(schedule),
+            next_unpaid_payment=first_unpaid_payment_amount(schedule),
             monthly_payment=_monthly_payment_response(detail),
             scheduled_end_date=detail.scheduled_end_date,
             payoff_date=detail.payoff_date,
