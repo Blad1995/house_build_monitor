@@ -158,10 +158,18 @@ export function SuppliersPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Suppliers</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage suppliers linked to invoices. Deletion is blocked while an
-            invoice still references a supplier.
-          </p>
+          {loading ? (
+            <Skeleton className="h-4 w-40 max-w-full" />
+          ) : fetchError !== null ? (
+            <p className="text-sm text-muted-foreground">Suppliers directory.</p>
+          ) : suppliers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No suppliers yet.</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {suppliers.length} supplier{suppliers.length === 1 ? "" : "s"} in
+              the directory.
+            </p>
+          )}
         </div>
         <Button type="button" className="shrink-0" onClick={openCreate}>
           <PlusIcon />
@@ -197,7 +205,8 @@ export function SuppliersPage() {
               </EmptyMedia>
               <EmptyTitle>No suppliers yet</EmptyTitle>
               <EmptyDescription>
-                Add a supplier to link from invoice headers.
+                Add a supplier to link from invoice headers. Deletion is blocked
+                while an invoice still references a supplier.
               </EmptyDescription>
             </EmptyHeader>
             <Button type="button" variant="outline" onClick={openCreate}>

@@ -43,6 +43,7 @@ import { apiGet, ApiError } from "@/lib/api";
 import {
   summarizeInvoices,
   sortInvoices,
+  type DashboardSummary,
   type InvoiceSort,
   type InvoiceSortKey,
 } from "@/lib/invoice-view";
@@ -55,6 +56,9 @@ import {
   subtractAmounts,
   toCents,
 } from "@/lib/money";
+
+/** Category and mortgage stay off the narrower table so money columns remain visible. */
+const COL_WIDE_ONLY = "hidden 2xl:table-cell";
 
 const categoryChartConfig = {
   gross: {
@@ -122,6 +126,28 @@ function nextSort(current: InvoiceSort, key: InvoiceSortKey): InvoiceSort {
     return { key, direction: defaultSortDirection(key) };
   }
   return { key, direction: current.direction === "asc" ? "desc" : "asc" };
+}
+
+function unpaidInvoiceCount(invoices: Invoice[]): number {
+  return invoices.filter((invoice) => invoice.paid_status !== "paid").length;
+}
+
+function dashboardPageSubtitle(
+  summary: DashboardSummary,
+  filterActive: boolean,
+  unpaidCount: number,
+): string {
+  const scope = filterActive
+    ? `${summary.count} invoice${summary.count === 1 ? "" : "s"} match filters`
+    : `${summary.count} invoice${summary.count === 1 ? "" : "s"} in view`;
+  const remaining = `${formatCzk(summary.remaining)} unpaid remaining`;
+  if (unpaidCount === 0) {
+    return `${scope} · all paid.`;
+  }
+  if (unpaidCount < summary.count) {
+    return `${scope} · ${unpaidCount} not fully paid · ${remaining}.`;
+  }
+  return `${scope} · ${remaining}.`;
 }
 
 function sortDescription(sort: InvoiceSort): string {
@@ -218,6 +244,10 @@ export function InvoiceDashboard() {
   }, [queryString]);
 
   const summary = React.useMemo(() => summarizeInvoices(invoices), [invoices]);
+  const unpaidCount = React.useMemo(
+    () => unpaidInvoiceCount(invoices),
+    [invoices],
+  );
   const sortedInvoices = React.useMemo(
     () => sortInvoices(invoices, sort),
     [invoices, sort],
@@ -250,19 +280,26 @@ export function InvoiceDashboard() {
     <div className="flex flex-col gap-6 p-4 md:p-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Filter house-build invoices. Totals and charts use gross amounts from
-          the API.
-        </p>
+        {loading ? (
+          <Skeleton className="h-4 w-72 max-w-full" />
+        ) : fetchError !== null || dataError !== null ? (
+          <p className="text-sm text-muted-foreground">Invoice totals.</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {dashboardPageSubtitle(summary, filterActive, unpaidCount)}
+          </p>
+        )}
       </div>
 
-      <InvoiceFilterBar
-        filters={filters}
-        nameDraft={nameDraft}
-        categoryOptions={categoryOptions}
-        onNameDraftChange={setNameDraft}
-        onFiltersChange={setFilters}
-      />
+      {filterActive || invoices.length > 0 ? (
+        <InvoiceFilterBar
+          filters={filters}
+          nameDraft={nameDraft}
+          categoryOptions={categoryOptions}
+          onNameDraftChange={setNameDraft}
+          onFiltersChange={setFilters}
+        />
+      ) : null}
 
       {fetchError ? (
         <Alert variant="destructive">
@@ -282,54 +319,60 @@ export function InvoiceDashboard() {
         <DashboardSkeleton />
       ) : !fetchError && !dataError ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Total gross</CardTitle>
-                <CardDescription>
-                  {summary.count} invoice{summary.count === 1 ? "" : "s"} in
-                  view
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {formatCzk(summary.gross)}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Paid</CardTitle>
-                <CardDescription>Sum of paid amounts</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {formatCzk(summary.paid)}
-                </p>
-              </CardContent>
-            </Card>
+          <div className="flex flex-col gap-4">
             <Card>
               <CardHeader>
                 <CardTitle>Remaining</CardTitle>
-                <CardDescription>Gross minus paid per invoice</CardDescription>
+                <CardDescription>
+                  Gross minus paid across filtered invoices
+                  {unpaidCount > 0
+                    ? ` · ${unpaidCount} not fully paid`
+                    : " · all paid"}
+                </CardDescription>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
+                <p className="text-4xl font-semibold tracking-tight tabular-nums">
                   {formatCzk(summary.remaining)}
                 </p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Mortgage-eligible gross</CardTitle>
-                <CardDescription>Invoices marked for mortgage</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {formatCzk(summary.mortgageGross)}
-                </p>
-              </CardContent>
-            </Card>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Paid</CardTitle>
+                  <CardDescription>Sum of paid amounts</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xl font-semibold tabular-nums">
+                    {formatCzk(summary.paid)}
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Total gross</CardTitle>
+                  <CardDescription>Filtered invoice total</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xl font-semibold tabular-nums">
+                    {formatCzk(summary.gross)}
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">
+                    Mortgage-eligible gross
+                  </CardTitle>
+                  <CardDescription>Marked for mortgage</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xl font-semibold tabular-nums">
+                    {formatCzk(summary.mortgageGross)}
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -507,19 +550,23 @@ export function InvoiceDashboard() {
               </EmptyHeader>
             </Empty>
           ) : (
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle>Invoices</CardTitle>
                 <CardDescription>{sortDescription(sort)}</CardDescription>
               </CardHeader>
               <CardContent className="px-0">
-                <Table>
+                <p className="text-muted-foreground border-b px-4 py-2 text-xs max-2xl:block 2xl:hidden">
+                  Scroll sideways for category and mortgage columns.
+                </p>
+                <Table className="max-2xl:[&_[data-slot=table-head]]:px-1.5 max-2xl:[&_[data-slot=table-cell]]:px-1.5">
                   <TableHeader>
                     <TableRow>
                       <SortableHead
                         label="Name"
                         sortKey="name"
                         sort={sort}
+                        className="max-w-[11rem] 2xl:max-w-none"
                         onSort={(key) =>
                           setSort((current) => nextSort(current, key))
                         }
@@ -528,6 +575,7 @@ export function InvoiceDashboard() {
                         label="Category"
                         sortKey="category"
                         sort={sort}
+                        className={COL_WIDE_ONLY}
                         onSort={(key) =>
                           setSort((current) => nextSort(current, key))
                         }
@@ -579,6 +627,7 @@ export function InvoiceDashboard() {
                         label="Mortgage"
                         sortKey="mortgage"
                         sort={sort}
+                        className={COL_WIDE_ONLY}
                         onSort={(key) =>
                           setSort((current) => nextSort(current, key))
                         }
@@ -593,15 +642,18 @@ export function InvoiceDashboard() {
                       );
                       return (
                         <TableRow key={invoice.id}>
-                          <TableCell className="font-medium">
+                          <TableCell className="max-w-[11rem] truncate font-medium 2xl:max-w-none">
                             <Link
                               href={`/invoices/${invoice.id}`}
                               className="underline-offset-4 hover:underline"
+                              title={invoice.name}
                             >
                               {invoice.name}
                             </Link>
                           </TableCell>
-                          <TableCell>{invoice.category}</TableCell>
+                          <TableCell className={COL_WIDE_ONLY}>
+                            {invoice.category}
+                          </TableCell>
                           <TableCell className="tabular-nums">
                             {formatPaymentDate(invoice.payment_date)}
                           </TableCell>
@@ -617,7 +669,7 @@ export function InvoiceDashboard() {
                           <TableCell>
                             {paidStatusLabel(invoice.paid_status)}
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={COL_WIDE_ONLY}>
                             <Badge
                               variant={
                                 invoice.mortgage_can_cover
@@ -645,15 +697,24 @@ export function InvoiceDashboard() {
 function DashboardSkeleton() {
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
+      <Card>
+        <CardHeader className="gap-2">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-3 w-48" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-10 w-36" />
+        </CardContent>
+      </Card>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
           <Card key={index}>
             <CardHeader className="gap-2">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-3 w-28" />
             </CardHeader>
             <CardContent>
-              <Skeleton className="h-8 w-28" />
+              <Skeleton className="h-7 w-24" />
             </CardContent>
           </Card>
         ))}

@@ -742,10 +742,20 @@ export function PlansPage() {
       <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Plans</h1>
-          <p className="text-sm text-muted-foreground">
-            Interior layout playground in millimetres. Architectural PDFs stay
-            on the House page.
-          </p>
+          {plansLoadState === "loading" ? (
+            <p className="text-sm text-muted-foreground">
+              Loading saved layouts…
+            </p>
+          ) : plansLoadState === "error" ? (
+            <p className="text-sm text-muted-foreground">
+              Floor plans in millimetres.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {HOUSE.floors.length} floor
+              {HOUSE.floors.length === 1 ? "" : "s"} · saved layout per floor.
+            </p>
+          )}
           {plansLoadError !== null ? (
             <p className="text-sm text-destructive">{plansLoadError}</p>
           ) : null}

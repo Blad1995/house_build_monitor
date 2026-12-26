@@ -795,10 +795,24 @@ export function BudgetPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Budget</h1>
-          <p className="text-sm text-muted-foreground">
-            Set planned amounts per build item and compare them to real spend
-            from linked invoices.
-          </p>
+          {loading ? (
+            <Skeleton className="h-4 w-72 max-w-full" />
+          ) : fetchError !== null ? (
+            <p className="text-sm text-muted-foreground">Budget items.</p>
+          ) : items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No budget items yet.</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {items.length} item{items.length === 1 ? "" : "s"} · planned{" "}
+              <span className="tabular-nums">{formatCzk(totalPlanned)}</span>
+              {" · "}
+              real{" "}
+              <span className="tabular-nums">
+                {showRealTotal ? formatCzk(totalReal) : "—"}
+              </span>
+              .
+            </p>
+          )}
         </div>
         {showContent ? (
           <Button type="button" className="shrink-0" onClick={openCreate}>

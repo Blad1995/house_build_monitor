@@ -27,6 +27,7 @@ import { ApiError } from "@/lib/api";
 import {
   clearPaymentPaid,
   formatMortgageDate,
+  isMortgagePeriodOverdue,
   markPaymentPaid,
   paidTotalChangeSentences,
   periodOnOrAfterToday,
@@ -224,6 +225,13 @@ function ClearPaidRow({
   }
 
   if (row.paid_on === null) {
+    if (isMortgagePeriodOverdue(row.period_date)) {
+      return (
+        <Badge variant="destructive" className="text-sm font-normal">
+          Overdue
+        </Badge>
+      );
+    }
     return <span className="text-sm text-muted-foreground">Unpaid</span>;
   }
 
@@ -319,10 +327,25 @@ export function NextPaymentShortcut({
     }
   }
 
+  const overdue = isMortgagePeriodOverdue(row.period_date);
+
   return (
-    <div className="mt-4 flex flex-col gap-3 rounded-lg border px-3 py-3">
+    <div
+      className={
+        overdue
+          ? "mt-4 flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-3"
+          : "mt-4 flex flex-col gap-3 rounded-lg border px-3 py-3"
+      }
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm">
+          {overdue ? (
+            <>
+              <Badge variant="destructive" className="mr-2 align-middle">
+                Overdue
+              </Badge>
+            </>
+          ) : null}
           <span className="text-muted-foreground">Next payment </span>
           <span className="font-semibold tabular-nums">
             {formatCzk(row.payment)}

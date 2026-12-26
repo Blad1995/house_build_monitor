@@ -666,6 +666,14 @@ def first_unpaid_period_date(schedule: MortgageSchedule) -> date | None:
     return None
 
 
+def first_unpaid_payment_amount(schedule: MortgageSchedule) -> Decimal | None:
+    """Return the installment amount for the first schedule row with no paid mark."""
+    for row in schedule.rows:
+        if row.paid_on is None:
+            return row.payment
+    return None
+
+
 def current_monthly_payment(
     schedule: MortgageSchedule,
     *,
