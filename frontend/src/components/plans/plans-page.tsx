@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { Plan3dOverlay } from "@/components/plans/plan-3d-overlay";
 import { PlanCanvas } from "@/components/plans/plan-canvas";
 import { PlanToolbar, type PlanToolId } from "@/components/plans/plan-toolbar";
 import { Button } from "@/components/ui/button";
@@ -128,6 +129,7 @@ export function PlansPage() {
   const [savePending, setSavePending] = React.useState(false);
   const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
   const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [plan3dOpen, setPlan3dOpen] = React.useState(false);
 
   const loadPlans = React.useCallback(async () => {
     setPlansLoadState("loading");
@@ -585,6 +587,13 @@ export function PlansPage() {
       }
 
       const key = event.key.toLowerCase();
+      if (plan3dOpen) {
+        if (key === "escape") {
+          event.preventDefault();
+          setPlan3dOpen(false);
+        }
+        return;
+      }
       if (key === "escape" && placeKind !== null) {
         event.preventDefault();
         setPlaceKind(null);
@@ -638,6 +647,8 @@ export function PlansPage() {
     canRotateSelection,
     cycleFlipSelection,
     deleteSelected,
+    plan3dOpen,
+    placeKind,
     rotateSelectedObjects,
     selectedIds.length,
   ]);
@@ -744,126 +755,132 @@ export function PlansPage() {
     HOUSE.floors.find((floor) => floor.id === floorId) ?? HOUSE.floors[0];
 
   return (
-    <div className="flex flex-col gap-6 md:p-2">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Plans</h1>
-          {plansLoadState === "loading" ? (
-            <p className="text-sm text-muted-foreground">
-              Loading saved layouts…
-            </p>
-          ) : plansLoadState === "error" ? (
-            <p className="text-sm text-muted-foreground">
-              Floor plans in millimetres.
-            </p>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {HOUSE.floors.length} floor
-              {HOUSE.floors.length === 1 ? "" : "s"} · saved layout per floor.
-            </p>
-          )}
-          {plansLoadError !== null ? (
-            <p className="text-sm text-destructive">{plansLoadError}</p>
-          ) : null}
-          {saveMessage !== null ? (
-            <p className="text-sm text-muted-foreground">{saveMessage}</p>
-          ) : null}
-          {saveError !== null ? (
-            <p className="text-sm text-destructive">{saveError}</p>
-          ) : null}
-        </div>
-        <Button
-          type="button"
-          disabled={plansLoadState !== "ready" || savePending || !isDirty}
-          onClick={() => void handleSavePlan()}
-        >
-          {savePending ? "Saving…" : "Save"}
-        </Button>
-      </div>
-
-      <TooltipProvider>
-        <Card>
-          <CardHeader className="gap-4 border-b pb-4">
-            <CardTitle className="text-base font-medium">
-              {activeFloor?.name ?? "Floor plan"}
-            </CardTitle>
-            <PlanToolbar
-              activeTool={activeTool}
-              onActiveToolChange={onActiveToolChange}
-              floorId={floorId}
-              onFloorChange={handleFloorChange}
-              onZoomIn={() => zoomFromToolbar(1.2)}
-              onZoomOut={() => zoomFromToolbar(1 / 1.2)}
-              onResetView={resetView}
-              hasSelection={selectedIds.length > 0}
-              selectedLocked={selectedLocked}
-              onToggleLock={toggleSelectedLock}
-              rightAngle={rightAngle}
-              onRightAngleChange={setRightAngle}
-              placeKind={placeKind}
-              onPlaceKindChange={setPlaceKind}
-              canRotateSelection={canRotateSelection}
-              canCycleFlip={canCycleFlip}
-              onRotateSelection={rotateSelectedObjects}
-              onCycleFlip={cycleFlipSelection}
-            />
-            <PlanSizeFields
-              selectedLine={selectedLine}
-              selectedObject={selectedObject}
-              mixedSelection={mixedSelection}
-              locked={selectedLocked}
-              gridMm={drawing.gridMm}
-              wallThicknessMm={wallThicknessMm}
-              onWallThicknessChange={onWallThicknessChange}
-              onReplaceSelected={replaceSelected}
-              onReplaceSelectedObject={replaceSelectedObject}
-              onAddWall={addWallByLength}
-            />
-          </CardHeader>
-          <CardContent className="pt-4">
+    <>
+      <div className="flex flex-col gap-6 md:p-2">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">Plans</h1>
             {plansLoadState === "loading" ? (
               <p className="text-sm text-muted-foreground">
-                Loading saved plan…
+                Loading saved layouts…
               </p>
+            ) : plansLoadState === "error" ? (
+              <p className="text-sm text-muted-foreground">
+                Floor plans in millimetres.
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {HOUSE.floors.length} floor
+                {HOUSE.floors.length === 1 ? "" : "s"} · saved layout per floor.
+              </p>
+            )}
+            {plansLoadError !== null ? (
+              <p className="text-sm text-destructive">{plansLoadError}</p>
             ) : null}
-            {plansLoadState === "error" ? (
-              <div className="flex flex-col gap-3">
-                <p className="text-sm text-muted-foreground">
-                  Saved plans could not be loaded. Retry or fix the connection
-                  and refresh.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void loadPlans()}
-                >
-                  Retry load
-                </Button>
-              </div>
+            {saveMessage !== null ? (
+              <p className="text-sm text-muted-foreground">{saveMessage}</p>
             ) : null}
-            {plansLoadState === "ready" ? (
-              <PlanCanvas
-                view={view}
-                onViewChange={setViewForFloor}
+            {saveError !== null ? (
+              <p className="text-sm text-destructive">{saveError}</p>
+            ) : null}
+          </div>
+          <Button
+            type="button"
+            disabled={plansLoadState !== "ready" || savePending || !isDirty}
+            onClick={() => void handleSavePlan()}
+          >
+            {savePending ? "Saving…" : "Save"}
+          </Button>
+        </div>
+
+        <TooltipProvider>
+          <Card>
+            <CardHeader className="gap-4 border-b pb-4">
+              <CardTitle className="text-base font-medium">
+                {activeFloor?.name ?? "Floor plan"}
+              </CardTitle>
+              <PlanToolbar
                 activeTool={activeTool}
-                placeKind={placeKind}
-                previewRotationDeg={previewRotationDeg}
-                previewFacing={previewFacing}
-                previewHand={previewHand}
-                drawing={drawing}
-                selectedIds={selectedIds}
-                onDrawingChange={setDrawingForFloor}
-                onSelectedIdsChange={setSelectedForFloor}
-                onPreviewRotationDegChange={setPreviewRotationDeg}
+                onActiveToolChange={onActiveToolChange}
+                floorId={floorId}
+                onFloorChange={handleFloorChange}
+                onZoomIn={() => zoomFromToolbar(1.2)}
+                onZoomOut={() => zoomFromToolbar(1 / 1.2)}
+                onResetView={resetView}
+                hasSelection={selectedIds.length > 0}
+                selectedLocked={selectedLocked}
+                onToggleLock={toggleSelectedLock}
                 rightAngle={rightAngle}
-                wallThicknessMm={wallThicknessMm}
-                onObjectPlaced={onObjectPlaced}
+                onRightAngleChange={setRightAngle}
+                placeKind={placeKind}
+                onPlaceKindChange={setPlaceKind}
+                canRotateSelection={canRotateSelection}
+                canCycleFlip={canCycleFlip}
+                onRotateSelection={rotateSelectedObjects}
+                onCycleFlip={cycleFlipSelection}
+                onOpen3d={() => setPlan3dOpen(true)}
               />
-            ) : null}
-          </CardContent>
-        </Card>
-      </TooltipProvider>
-    </div>
+              <PlanSizeFields
+                selectedLine={selectedLine}
+                selectedObject={selectedObject}
+                mixedSelection={mixedSelection}
+                locked={selectedLocked}
+                gridMm={drawing.gridMm}
+                wallThicknessMm={wallThicknessMm}
+                onWallThicknessChange={onWallThicknessChange}
+                onReplaceSelected={replaceSelected}
+                onReplaceSelectedObject={replaceSelectedObject}
+                onAddWall={addWallByLength}
+              />
+            </CardHeader>
+            <CardContent className="pt-4">
+              {plansLoadState === "loading" ? (
+                <p className="text-sm text-muted-foreground">
+                  Loading saved plan…
+                </p>
+              ) : null}
+              {plansLoadState === "error" ? (
+                <div className="flex flex-col gap-3">
+                  <p className="text-sm text-muted-foreground">
+                    Saved plans could not be loaded. Retry or fix the connection
+                    and refresh.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void loadPlans()}
+                  >
+                    Retry load
+                  </Button>
+                </div>
+              ) : null}
+              {plansLoadState === "ready" ? (
+                <PlanCanvas
+                  view={view}
+                  onViewChange={setViewForFloor}
+                  activeTool={activeTool}
+                  placeKind={placeKind}
+                  previewRotationDeg={previewRotationDeg}
+                  previewFacing={previewFacing}
+                  previewHand={previewHand}
+                  drawing={drawing}
+                  selectedIds={selectedIds}
+                  onDrawingChange={setDrawingForFloor}
+                  onSelectedIdsChange={setSelectedForFloor}
+                  onPreviewRotationDegChange={setPreviewRotationDeg}
+                  rightAngle={rightAngle}
+                  wallThicknessMm={wallThicknessMm}
+                  onObjectPlaced={onObjectPlaced}
+                />
+              ) : null}
+            </CardContent>
+          </Card>
+        </TooltipProvider>
+      </div>
+      {plan3dOpen ? (
+        <Plan3dOverlay drawing={drawing} onClose={() => setPlan3dOpen(false)} />
+      ) : null}
+    </>
   );
 }
 

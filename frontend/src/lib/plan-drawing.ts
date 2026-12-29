@@ -25,6 +25,12 @@ export const DEFAULT_SWITCH_HEIGHT_MM = 1100;
 /** Default wall-light height above the finished floor, in millimetres. */
 export const DEFAULT_WALL_LIGHT_HEIGHT_MM = 1800;
 
+/** Default extruded wall height for 3D view, in millimetres. */
+export const DEFAULT_WALL_HEIGHT_MM = 2500;
+
+/** Default window sill elevation when height is unset, in millimetres. */
+export const DEFAULT_WINDOW_SILL_MM = 900;
+
 /** Lowest socket height that can be stored, in millimetres. */
 export const MIN_SOCKET_HEIGHT_MM = 0;
 

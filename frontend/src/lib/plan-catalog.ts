@@ -2,7 +2,9 @@ import {
   closestPointOnSegment,
   DEFAULT_SOCKET_HEIGHT_MM,
   DEFAULT_SWITCH_HEIGHT_MM,
+  DEFAULT_WALL_HEIGHT_MM,
   DEFAULT_WALL_LIGHT_HEIGHT_MM,
+  DEFAULT_WINDOW_SILL_MM,
   DEFAULT_WALL_THICKNESS_MM,
   distancePointToSegment,
   MAX_SOCKET_HEIGHT_MM,
@@ -37,6 +39,7 @@ export type PlanCatalogItem = {
   placement: PlanPlacement;
   defaultWidthMm: number;
   defaultDepthMm: number;
+  defaultBodyHeightMm: number;
   canRotate: boolean;
   canFlip: boolean;
   rotationMode: PlanRotationMode;
@@ -60,6 +63,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 600,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 900,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -75,6 +79,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 600,
     defaultDepthMm: 350,
+    defaultBodyHeightMm: 720,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -92,6 +97,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 600,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 900,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -107,6 +113,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 910,
     defaultDepthMm: 750,
+    defaultBodyHeightMm: 1800,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -122,6 +129,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 600,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 1850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -137,6 +145,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 900,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 1850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -152,6 +161,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 600,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -167,6 +177,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 600,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -182,6 +193,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 900,
     defaultDepthMm: 2000,
+    defaultBodyHeightMm: 550,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -197,6 +209,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1800,
     defaultDepthMm: 2000,
+    defaultBodyHeightMm: 550,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -212,6 +225,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 450,
     defaultDepthMm: 400,
+    defaultBodyHeightMm: 550,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -227,6 +241,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1800,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 2000,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -242,6 +257,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1400,
     defaultDepthMm: 800,
+    defaultBodyHeightMm: 750,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -257,6 +273,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 600,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 1100,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -272,6 +289,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 450,
     defaultDepthMm: 500,
+    defaultBodyHeightMm: 850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -287,6 +305,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1000,
     defaultDepthMm: 350,
+    defaultBodyHeightMm: 1800,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -302,6 +321,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 2000,
     defaultDepthMm: 900,
+    defaultBodyHeightMm: 850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -317,6 +337,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1600,
     defaultDepthMm: 900,
+    defaultBodyHeightMm: 850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -332,6 +353,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 2400,
     defaultDepthMm: 2400,
+    defaultBodyHeightMm: 850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -347,6 +369,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1100,
     defaultDepthMm: 600,
+    defaultBodyHeightMm: 450,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -362,6 +385,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1600,
     defaultDepthMm: 450,
+    defaultBodyHeightMm: 500,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -377,6 +401,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1400,
     defaultDepthMm: 350,
+    defaultBodyHeightMm: 700,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -392,6 +417,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1400,
     defaultDepthMm: 120,
+    defaultBodyHeightMm: 700,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -407,6 +433,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 400,
     defaultDepthMm: 400,
+    defaultBodyHeightMm: 900,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -422,6 +449,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1800,
     defaultDepthMm: 2400,
+    defaultBodyHeightMm: 2500,
     canRotate: true,
     canFlip: true,
     rotationMode: "quarter",
@@ -437,6 +465,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 400,
     defaultDepthMm: 700,
+    defaultBodyHeightMm: 400,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -452,6 +481,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 550,
     defaultDepthMm: 450,
+    defaultBodyHeightMm: 850,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -467,6 +497,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 900,
     defaultDepthMm: 900,
+    defaultBodyHeightMm: 2000,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -482,6 +513,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 1700,
     defaultDepthMm: 750,
+    defaultBodyHeightMm: 550,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -497,6 +529,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 900,
     defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
+    defaultBodyHeightMm: 2100,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -512,6 +545,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 1800,
     defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
+    defaultBodyHeightMm: 2100,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -527,6 +561,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 1200,
     defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
+    defaultBodyHeightMm: 1200,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -542,6 +577,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 1500,
     defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
+    defaultBodyHeightMm: 1200,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -557,6 +593,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 180,
     defaultDepthMm: 90,
+    defaultBodyHeightMm: 90,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -576,6 +613,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 280,
     defaultDepthMm: 90,
+    defaultBodyHeightMm: 90,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -595,6 +633,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 180,
     defaultDepthMm: 90,
+    defaultBodyHeightMm: 90,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -614,6 +653,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 180,
     defaultDepthMm: 90,
+    defaultBodyHeightMm: 90,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -633,6 +673,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "wall",
     defaultWidthMm: 240,
     defaultDepthMm: 160,
+    defaultBodyHeightMm: 200,
     canRotate: false,
     canFlip: true,
     rotationMode: "wall",
@@ -652,6 +693,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 280,
     defaultDepthMm: 280,
+    defaultBodyHeightMm: 150,
     canRotate: false,
     canFlip: false,
     rotationMode: "quarter",
@@ -721,6 +763,28 @@ export function objectElevationMm(object: PlanObject): number {
     return object.heightMm;
   }
   return item.defaultHeightMm ?? 0;
+}
+
+/** Catalog body height for 3D extrusion, in millimetres. */
+export function objectBodyHeightMm(object: PlanObject): number {
+  return catalogItem(object.kind).defaultBodyHeightMm;
+}
+
+/** Bottom elevation for a 3D box, in millimetres (sill / ceiling-hang rules apply). */
+export function object3dBottomMm(object: PlanObject): number {
+  const item = catalogItem(object.kind);
+  const hasStored =
+    object.heightMm !== undefined && Number.isFinite(object.heightMm);
+  if (object.kind === "light-ceiling" && !hasStored) {
+    return DEFAULT_WALL_HEIGHT_MM - item.defaultBodyHeightMm;
+  }
+  if (
+    (object.kind === "window-opening" || object.kind === "window-sliding") &&
+    !hasStored
+  ) {
+    return DEFAULT_WINDOW_SILL_MM;
+  }
+  return objectElevationMm(object);
 }
 
 /** Place a new catalog object at a world centre with registry default size. */
