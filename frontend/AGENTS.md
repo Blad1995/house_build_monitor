@@ -29,7 +29,7 @@ Next.js (App Router), TypeScript, Tailwind CSS v4, Bun. Browser entry is Caddy o
 | `src/components/`       | UI components                                                                 |
 | `src/components/plans/` | Floor-plan editor; server persistence via `src/lib/plans.ts` and `/plans` API |
 
-`cupboard-overhead` hangs on the wall face (`sitsOnWallFace` / `matchWallThickness: false`) with catalog depth. `heightMm` is elevation above the floor. Non-overlay objects paint low-to-high. An object that overlaps a lower object is dashed. View-only 3D is not in the app. See `.cursor/plans/3d-floor-view.md`.
+`cupboard-overhead` hangs on the wall face (`sitsOnWallFace` / `matchWallThickness: false`) with catalog depth. `heightMm` is elevation above the floor. Non-overlay objects paint low-to-high. An object that overlaps a lower object is dashed. View 3D is a full-screen overlay on `/plans` (orbit-only); body heights use catalog `defaultBodyHeightMm`, walls extrude to 2500 mm; no API fields; openings do not cut walls.
 | `src/lib/api.ts` | Shared fetch helpers to `/api` |
 | `deploy/Caddyfile` / `deploy/Caddyfile.local` | Compose and local proxy config |
 

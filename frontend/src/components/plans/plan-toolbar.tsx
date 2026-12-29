@@ -59,6 +59,7 @@ type PlanToolbarProps = {
   onCycleFlip?: () => void;
   canRotateSelection?: boolean;
   canCycleFlip?: boolean;
+  onOpen3d?: () => void;
 };
 
 const CATALOG_MENU_CATEGORIES: {
@@ -157,6 +158,7 @@ export function PlanToolbar({
   onCycleFlip,
   canRotateSelection = false,
   canCycleFlip = false,
+  onOpen3d,
 }: PlanToolbarProps) {
   const homeItemsLabel =
     placeKind !== null && placeKind !== undefined
@@ -346,24 +348,36 @@ export function PlanToolbar({
         />
       </div>
 
-      <ToggleGroup
-        variant="outline"
-        size="sm"
-        value={[floorId]}
-        onValueChange={(values) => {
-          const next = values.at(-1);
-          if (next !== undefined) {
-            onFloorChange(next);
-          }
-        }}
-        aria-label="Floor"
-      >
-        {HOUSE.floors.map((floor) => (
-          <ToggleGroupItem key={floor.id} value={floor.id}>
-            {floor.name}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            onOpen3d?.();
+          }}
+        >
+          View 3D
+        </Button>
+        <ToggleGroup
+          variant="outline"
+          size="sm"
+          value={[floorId]}
+          onValueChange={(values) => {
+            const next = values.at(-1);
+            if (next !== undefined) {
+              onFloorChange(next);
+            }
+          }}
+          aria-label="Floor"
+        >
+          {HOUSE.floors.map((floor) => (
+            <ToggleGroupItem key={floor.id} value={floor.id}>
+              {floor.name}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
     </div>
   );
 }
