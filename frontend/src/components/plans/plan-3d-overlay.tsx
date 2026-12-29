@@ -6,6 +6,8 @@ import * as React from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { Plan3dDisplayMode } from "@/lib/plan-3d-scene";
 import type { PlanDrawingDocument } from "@/lib/plan-drawing";
 
 const Plan3dViewport = dynamic(
@@ -43,6 +45,7 @@ type Plan3dOverlayProps = {
 };
 
 export function Plan3dOverlay({ drawing, onClose }: Plan3dOverlayProps) {
+  const [mode, setMode] = React.useState<Plan3dDisplayMode>("filled");
   const [webglError, setWebglError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -61,7 +64,22 @@ export function Plan3dOverlay({ drawing, onClose }: Plan3dOverlayProps) {
       className="fixed inset-0 z-50 flex flex-col bg-background"
     >
       <div className="flex items-center justify-between border-b px-4 py-2">
-        <p className="text-sm font-medium">3D view</p>
+        <div className="flex items-center gap-3">
+          <p className="text-sm font-medium">3D view</p>
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            value={[mode]}
+            onValueChange={(values) => {
+              const next = values.at(-1);
+              if (next === "wireframe" || next === "filled") setMode(next);
+            }}
+            aria-label="3D display mode"
+          >
+            <ToggleGroupItem value="wireframe">Wireframe</ToggleGroupItem>
+            <ToggleGroupItem value="filled">Filled</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
         <Button
           type="button"
           variant="outline"
@@ -82,7 +100,11 @@ export function Plan3dOverlay({ drawing, onClose }: Plan3dOverlayProps) {
             </Alert>
           </div>
         ) : (
-          <Plan3dViewport drawing={drawing} onWebGLError={setWebglError} />
+          <Plan3dViewport
+            drawing={drawing}
+            mode={mode}
+            onWebGLError={setWebglError}
+          />
         )}
       </div>
     </div>
