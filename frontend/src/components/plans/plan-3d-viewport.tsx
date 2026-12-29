@@ -1,14 +1,23 @@
 "use client";
 
-import { OrbitControls } from "@react-three/drei";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Edges, OrbitControls, type EdgesRef } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as React from "react";
+import { DoubleSide, Material, type Mesh, type Object3D } from "three";
 
-import { drawingTo3dBoxes, type Plan3dBox } from "@/lib/plan-3d-scene";
+import {
+  closestDistanceToBoxM,
+  drawingTo3dBoxes,
+  PLAN_3D_COLORS,
+  type Plan3dBox,
+  type Plan3dDisplayMode,
+  wallOpacityFromDistanceM,
+} from "@/lib/plan-3d-scene";
 import type { PlanDrawingDocument } from "@/lib/plan-drawing";
 
 type Plan3dViewportProps = {
   drawing: PlanDrawingDocument;
+  mode: Plan3dDisplayMode;
   onWebGLError?: (message: string) => void;
 };
 
@@ -102,16 +111,98 @@ function CameraRig({ focus }: { focus: SceneFocus }) {
   return null;
 }
 
-function WireframeBox({ box }: { box: Plan3dBox }) {
-  const color = box.source === "wall" ? "#94a3b8" : "#cbd5e1";
+function applyWallFadeOpacity(
+  target: Object3D,
+  material: Material,
+  opacity: number,
+) {
+  if (opacity <= 0) {
+    target.visible = false;
+    return;
+  }
+  target.visible = true;
+  material.opacity = opacity;
+  if (opacity >= 1) {
+    material.transparent = false;
+    material.depthWrite = true;
+  } else {
+    material.transparent = true;
+    material.depthWrite = false;
+  }
+}
+
+function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
+  const isWall = box.source === "wall";
+  const fill = isWall ? PLAN_3D_COLORS.wallFill : PLAN_3D_COLORS.objectFill;
+  const edge = isWall ? PLAN_3D_COLORS.wallEdge : PLAN_3D_COLORS.objectEdge;
+  const meshRef = React.useRef<Mesh>(null);
+  const edgesRef = React.useRef<EdgesRef>(null);
+
+  useFrame(({ camera }) => {
+    if (mode !== "filled" || !isWall) {
+      return;
+    }
+    const mesh = meshRef.current;
+    if (!mesh || !(mesh.material instanceof Material)) {
+      return;
+    }
+    const opacity = wallOpacityFromDistanceM(
+      closestDistanceToBoxM(camera.position, box),
+    );
+    applyWallFadeOpacity(mesh, mesh.material, opacity);
+    const edges = edgesRef.current;
+    if (edges && edges.material instanceof Material) {
+      applyWallFadeOpacity(edges, edges.material, opacity);
+    }
+  });
+
+  if (mode === "wireframe") {
+    return (
+      <mesh
+        position={[box.position.x, box.position.y, box.position.z]}
+        rotation={[0, box.rotationY, 0]}
+      >
+        <boxGeometry args={[box.size.x, box.size.y, box.size.z]} />
+        <meshBasicMaterial color={fill} wireframe />
+      </mesh>
+    );
+  }
 
   return (
     <mesh
+      ref={meshRef}
       position={[box.position.x, box.position.y, box.position.z]}
       rotation={[0, box.rotationY, 0]}
+      renderOrder={isWall ? 2 : 1}
     >
       <boxGeometry args={[box.size.x, box.size.y, box.size.z]} />
-      <meshBasicMaterial color={color} wireframe />
+      <meshLambertMaterial
+        color={fill}
+        side={isWall ? DoubleSide : undefined}
+      />
+      <Edges ref={edgesRef} color={edge} />
+    </mesh>
+  );
+}
+
+function GroundPlane({
+  focus,
+  mode,
+}: {
+  focus: SceneFocus;
+  mode: Plan3dDisplayMode;
+}) {
+  return (
+    <mesh
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[focus.target[0], 0, focus.target[2]]}
+    >
+      <planeGeometry args={[focus.groundSize, focus.groundSize]} />
+      {mode === "wireframe" ? (
+        <meshBasicMaterial color={PLAN_3D_COLORS.groundWire} wireframe />
+      ) : (
+        <meshLambertMaterial color={PLAN_3D_COLORS.groundFill} />
+      )}
     </mesh>
   );
 }
@@ -119,38 +210,53 @@ function WireframeBox({ box }: { box: Plan3dBox }) {
 function Scene({
   boxes,
   focus,
+  mode,
   onWebGLError,
 }: {
   boxes: Plan3dBox[];
   focus: SceneFocus;
+  mode: Plan3dDisplayMode;
   onWebGLError?: (message: string) => void;
 }) {
   return (
     <>
       <WebGLContextGuard onWebGLError={onWebGLError} />
       <CameraRig focus={focus} />
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[focus.target[0], 0, focus.target[2]]}
-      >
-        <planeGeometry args={[focus.groundSize, focus.groundSize]} />
-        <meshBasicMaterial color="#475569" wireframe />
-      </mesh>
+      {mode === "filled" ? (
+        <>
+          <ambientLight intensity={0.55} />
+          <directionalLight position={[8, 12, 6]} intensity={0.85} />
+        </>
+      ) : null}
+      <GroundPlane focus={focus} mode={mode} />
       {boxes.map((box) => (
-        <WireframeBox key={box.id} box={box} />
+        <SceneBox key={box.id} box={box} mode={mode} />
       ))}
       <OrbitControls makeDefault target={focus.target} />
     </>
   );
 }
 
-export function Plan3dViewport({ drawing, onWebGLError }: Plan3dViewportProps) {
+export function Plan3dViewport({
+  drawing,
+  mode,
+  onWebGLError,
+}: Plan3dViewportProps) {
   const boxes = React.useMemo(() => drawingTo3dBoxes(drawing), [drawing]);
   const focus = React.useMemo(() => focusFromBoxes(boxes), [boxes]);
 
   return (
-    <Canvas className="h-full w-full" camera={{ fov: 50 }}>
-      <Scene boxes={boxes} focus={focus} onWebGLError={onWebGLError} />
+    <Canvas
+      className="h-full w-full"
+      gl={{ alpha: true, antialias: true }}
+      camera={{ fov: 50, near: 0.1, far: 500 }}
+    >
+      <Scene
+        boxes={boxes}
+        focus={focus}
+        mode={mode}
+        onWebGLError={onWebGLError}
+      />
     </Canvas>
   );
 }
