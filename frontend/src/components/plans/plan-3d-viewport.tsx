@@ -3,7 +3,14 @@
 import { Edges, OrbitControls, type EdgesRef } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as React from "react";
-import { DoubleSide, Material, type Mesh, type Object3D } from "three";
+import {
+  BufferGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  Material,
+  type Mesh,
+  type Object3D,
+} from "three";
 
 import {
   closestDistanceToBoxM,
@@ -11,6 +18,7 @@ import {
   PLAN_3D_COLORS,
   type Plan3dBox,
   type Plan3dDisplayMode,
+  type Plan3dWedgeHighZ,
   wallOpacityFromDistanceM,
 } from "@/lib/plan-3d-scene";
 import type { PlanDrawingDocument } from "@/lib/plan-drawing";
@@ -112,6 +120,51 @@ function CameraRig({ focus }: { focus: SceneFocus }) {
   return null;
 }
 
+function createWedgeGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  highZ: Plan3dWedgeHighZ,
+): BufferGeometry {
+  const hx = width / 2;
+  const hy = height / 2;
+  const hz = depth / 2;
+  const zHigh = highZ === "pos" ? hz : -hz;
+  const zLow = -zHigh;
+
+  const positions = new Float32Array([
+    -hx,
+    -hy,
+    zLow,
+    hx,
+    -hy,
+    zLow,
+    -hx,
+    -hy,
+    zHigh,
+    hx,
+    -hy,
+    zHigh,
+    -hx,
+    hy,
+    zHigh,
+    hx,
+    hy,
+    zHigh,
+  ]);
+
+  const highPos = highZ === "pos";
+  const indices = highPos
+    ? [0, 2, 3, 0, 3, 1, 2, 3, 5, 2, 5, 4, 0, 1, 5, 0, 5, 4, 0, 4, 2, 1, 3, 5]
+    : [0, 3, 2, 0, 1, 3, 3, 2, 4, 3, 4, 5, 1, 0, 4, 1, 4, 5, 0, 2, 4, 1, 5, 3];
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function applyWallFadeOpacity(
   target: Object3D,
   material: Material,
@@ -138,6 +191,24 @@ function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
   const edge = isWall ? PLAN_3D_COLORS.wallEdge : PLAN_3D_COLORS.objectEdge;
   const meshRef = React.useRef<Mesh>(null);
   const edgesRef = React.useRef<EdgesRef>(null);
+  const isWedge = box.shape === "wedge";
+  const wedgeGeometry = React.useMemo(() => {
+    if (!isWedge) {
+      return null;
+    }
+    return createWedgeGeometry(
+      box.size.x,
+      box.size.y,
+      box.size.z,
+      box.wedgeHighZ === "neg" ? "neg" : "pos",
+    );
+  }, [isWedge, box.size.x, box.size.y, box.size.z, box.wedgeHighZ]);
+
+  React.useEffect(() => {
+    return () => {
+      wedgeGeometry?.dispose();
+    };
+  }, [wedgeGeometry]);
 
   useFrame(({ camera }) => {
     if (mode !== "filled" || !isWall) {
@@ -157,13 +228,21 @@ function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
     }
   });
 
+  const geometry = isWedge ? (
+    wedgeGeometry ? (
+      <primitive object={wedgeGeometry} attach="geometry" />
+    ) : null
+  ) : (
+    <boxGeometry args={[box.size.x, box.size.y, box.size.z]} />
+  );
+
   if (mode === "wireframe") {
     return (
       <mesh
         position={[box.position.x, box.position.y, box.position.z]}
         rotation={[0, box.rotationY, 0]}
       >
-        <boxGeometry args={[box.size.x, box.size.y, box.size.z]} />
+        {geometry}
         <meshBasicMaterial color={fill} wireframe />
       </mesh>
     );
@@ -176,10 +255,10 @@ function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
       rotation={[0, box.rotationY, 0]}
       renderOrder={isWall ? 2 : 1}
     >
-      <boxGeometry args={[box.size.x, box.size.y, box.size.z]} />
+      {geometry}
       <meshLambertMaterial
         color={fill}
-        side={isWall ? DoubleSide : undefined}
+        side={isWall || isWedge ? DoubleSide : undefined}
       />
       <Edges ref={edgesRef} color={edge} />
     </mesh>
