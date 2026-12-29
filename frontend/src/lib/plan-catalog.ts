@@ -1149,7 +1149,7 @@ export function resizeObjectFromHandle(args: {
   };
 }
 
-function worldFromLocal(
+export function worldFromLocal(
   localX: number,
   localY: number,
   object: PlanObject,
@@ -1189,6 +1189,23 @@ export function objectCorners(object: PlanObject): { x: number; y: number }[] {
     worldFromLocal(halfW, halfD, object),
     worldFromLocal(-halfW, halfD, object),
   ];
+}
+
+/** Hinge X and open swing direction in object-local plan axes (+Y when `facing === 1`). */
+export function openingDoorLeafOpenPose(
+  object: Pick<PlanObject, "hand" | "facing" | "widthMm">,
+): {
+  hingeLocalX: number;
+  openLocalX: number;
+  openLocalY: number;
+} {
+  const hingeLocalX =
+    object.hand === "left" ? -object.widthMm / 2 : object.widthMm / 2;
+  return {
+    hingeLocalX,
+    openLocalX: 0,
+    openLocalY: object.facing === 1 ? 1 : -1,
+  };
 }
 
 function openingDoorArcLocalBounds(object: PlanObject): {
