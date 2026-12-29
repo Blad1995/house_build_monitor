@@ -111,6 +111,44 @@ async def test_put_upper_roundtrip(client: AsyncClient) -> None:
     assert upper["drawing"]["objects"] == []
 
 
+async def test_put_overhead_cupboard_roundtrip_depth_and_height(
+    client: AsyncClient,
+) -> None:
+    body = {
+        **SAMPLE_GROUND_BODY,
+        "objects": [
+            {
+                "id": "oh-1",
+                "kind": "cupboard-overhead",
+                "x": 3000,
+                "y": 200,
+                "width_mm": 600,
+                "depth_mm": 350,
+                "height_mm": 1400,
+                "rotation_deg": 0,
+                "facing": 1,
+                "hand": "left",
+            }
+        ],
+    }
+    put = await client.put("/plans/ground", json=body)
+    assert put.status_code == 200
+    obj = put.json()["objects"][0]
+    assert obj["kind"] == "cupboard-overhead"
+    assert obj["depth_mm"] == 350
+    assert obj["height_mm"] == 1400
+    assert obj["width_mm"] == 600
+
+    listed = await client.get("/plans")
+    assert listed.status_code == 200
+    ground = next(s for s in listed.json()["floors"] if s["floor_id"] == "ground")
+    assert ground["drawing"] is not None
+    listed_obj = ground["drawing"]["objects"][0]
+    assert listed_obj["width_mm"] == 600
+    assert listed_obj["depth_mm"] == 350
+    assert listed_obj["height_mm"] == 1400
+
+
 async def test_put_door_opening_with_thin_depth(client: AsyncClient) -> None:
     body = {
         **SAMPLE_GROUND_BODY,

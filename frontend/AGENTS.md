@@ -23,13 +23,15 @@ Next.js (App Router), TypeScript, Tailwind CSS v4, Bun. Browser entry is Caddy o
 
 ## Layout
 
-| Path                                          | Role                                                                          |
-| --------------------------------------------- | ----------------------------------------------------------------------------- |
-| `src/app/`                                    | Routes (`(app)/` for main shell; `/login` outside it)                         |
-| `src/components/`                             | UI components                                                                 |
-| `src/components/plans/`                       | Floor-plan editor; server persistence via `src/lib/plans.ts` and `/plans` API |
-| `src/lib/api.ts`                              | Shared fetch helpers to `/api`                                                |
-| `deploy/Caddyfile` / `deploy/Caddyfile.local` | Compose and local proxy config                                                |
+| Path                    | Role                                                                          |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `src/app/`              | Routes (`(app)/` for main shell; `/login` outside it)                         |
+| `src/components/`       | UI components                                                                 |
+| `src/components/plans/` | Floor-plan editor; server persistence via `src/lib/plans.ts` and `/plans` API |
+
+`cupboard-overhead` hangs on the wall face (`sitsOnWallFace` / `matchWallThickness: false`) with catalog depth. `heightMm` is elevation above the floor. Non-overlay objects paint low-to-high. An object that overlaps a lower object is dashed. View-only 3D is not in the app. See `.cursor/plans/3d-floor-view.md`.
+| `src/lib/api.ts` | Shared fetch helpers to `/api` |
+| `deploy/Caddyfile` / `deploy/Caddyfile.local` | Compose and local proxy config |
 
 The `(app)` shell wraps `TooltipProvider` so collapsed sidebar labels share one hover delay.
 

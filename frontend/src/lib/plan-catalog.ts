@@ -74,14 +74,16 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     category: "kitchen",
     placement: "wall",
     defaultWidthMm: 600,
-    defaultDepthMm: DEFAULT_WALL_THICKNESS_MM,
+    defaultDepthMm: 350,
     canRotate: false,
-    canFlip: false,
+    canFlip: true,
     rotationMode: "wall",
-    flipMode: "none",
+    flipMode: "facing",
     canResize: true,
-    canResizeDepth: false,
+    canResizeDepth: true,
     selectAfterPlace: true,
+    matchWallThickness: false,
+    defaultHeightMm: 1400,
   },
   {
     kind: "stove-induction",
@@ -680,6 +682,11 @@ export function wallSnapKeepsCatalogSize(kind: PlanCatalogKind): boolean {
   return catalogItem(kind).matchWallThickness === false;
 }
 
+/** True when a wall item sits on the wall face and keeps catalog depth (not in-wall). */
+export function sitsOnWallFace(kind: PlanCatalogKind): boolean {
+  return wallSnapKeepsCatalogSize(kind);
+}
+
 /** True when the object is drawn and hit-tested above other plan items. */
 export function isOverlayKind(kind: PlanCatalogKind): boolean {
   return catalogItem(kind).overlay === true;
@@ -705,6 +712,15 @@ export function objectHeightMm(object: PlanObject): number {
     return clampSocketHeightMm(object.heightMm);
   }
   return item.defaultHeightMm ?? DEFAULT_SOCKET_HEIGHT_MM;
+}
+
+/** Elevation of the object bottom above the finished floor, in millimetres. */
+export function objectElevationMm(object: PlanObject): number {
+  const item = catalogItem(object.kind);
+  if (object.heightMm !== undefined && Number.isFinite(object.heightMm)) {
+    return object.heightMm;
+  }
+  return item.defaultHeightMm ?? 0;
 }
 
 /** Place a new catalog object at a world centre with registry default size. */
@@ -1256,6 +1272,42 @@ export function findObjectIdsInRect(
   return ids;
 }
 
+function boundsOverlap(
+  a: ReturnType<typeof objectBounds>,
+  b: ReturnType<typeof objectBounds>,
+): boolean {
+  return !(
+    a.right < b.left ||
+    a.left > b.right ||
+    a.bottom < b.top ||
+    a.top > b.bottom
+  );
+}
+
+/** True when a non-overlay object overlaps a lower-elevation object in plan view. */
+export function objectDrawsDashedOverLowerStack(
+  object: PlanObject,
+  objects: readonly PlanObject[],
+): boolean {
+  if (isOverlayKind(object.kind)) {
+    return false;
+  }
+  const elevation = objectElevationMm(object);
+  const bounds = objectBounds(object);
+  for (const other of objects) {
+    if (other.id === object.id || isOverlayKind(other.kind)) {
+      continue;
+    }
+    if (objectElevationMm(other) >= elevation) {
+      continue;
+    }
+    if (boundsOverlap(objectBounds(other), bounds)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function findObjectAtPointInPass(
   worldX: number,
   worldY: number,
@@ -1263,20 +1315,39 @@ function findObjectAtPointInPass(
   extraMm: number,
   overlayPass: boolean,
 ): PlanObject | null {
-  for (let index = objects.length - 1; index >= 0; index -= 1) {
-    const object = objects[index];
-    if (object === undefined) {
+  const hitExtraMm = overlayPass ? extraMm * 1.6 : extraMm;
+  if (overlayPass) {
+    for (let index = objects.length - 1; index >= 0; index -= 1) {
+      const object = objects[index];
+      if (object === undefined) {
+        continue;
+      }
+      if (!isOverlayKind(object.kind)) {
+        continue;
+      }
+      if (hitTestObject(worldX, worldY, object, hitExtraMm)) {
+        return object;
+      }
+    }
+    return null;
+  }
+
+  let bestHit: PlanObject | null = null;
+  let bestElevation = Number.NEGATIVE_INFINITY;
+  for (const object of objects) {
+    if (isOverlayKind(object.kind)) {
       continue;
     }
-    if (isOverlayKind(object.kind) !== overlayPass) {
+    if (!hitTestObject(worldX, worldY, object, hitExtraMm)) {
       continue;
     }
-    const hitExtraMm = overlayPass ? extraMm * 1.6 : extraMm;
-    if (hitTestObject(worldX, worldY, object, hitExtraMm)) {
-      return object;
+    const elevation = objectElevationMm(object);
+    if (elevation > bestElevation) {
+      bestElevation = elevation;
+      bestHit = object;
     }
   }
-  return null;
+  return bestHit;
 }
 
 /** Return the topmost object under a world point, preferring overlay sockets. */
