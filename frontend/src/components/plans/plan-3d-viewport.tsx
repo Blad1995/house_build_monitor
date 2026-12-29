@@ -18,6 +18,7 @@ import type { PlanDrawingDocument } from "@/lib/plan-drawing";
 type Plan3dViewportProps = {
   drawing: PlanDrawingDocument;
   mode: Plan3dDisplayMode;
+  groundColor: string;
   onWebGLError?: (message: string) => void;
 };
 
@@ -188,9 +189,11 @@ function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
 function GroundPlane({
   focus,
   mode,
+  groundColor,
 }: {
   focus: SceneFocus;
   mode: Plan3dDisplayMode;
+  groundColor: string;
 }) {
   return (
     <mesh
@@ -201,7 +204,7 @@ function GroundPlane({
       {mode === "wireframe" ? (
         <meshBasicMaterial color={PLAN_3D_COLORS.groundWire} wireframe />
       ) : (
-        <meshLambertMaterial color={PLAN_3D_COLORS.groundFill} />
+        <meshLambertMaterial color={groundColor} />
       )}
     </mesh>
   );
@@ -211,11 +214,13 @@ function Scene({
   boxes,
   focus,
   mode,
+  groundColor,
   onWebGLError,
 }: {
   boxes: Plan3dBox[];
   focus: SceneFocus;
   mode: Plan3dDisplayMode;
+  groundColor: string;
   onWebGLError?: (message: string) => void;
 }) {
   return (
@@ -228,7 +233,7 @@ function Scene({
           <directionalLight position={[8, 12, 6]} intensity={0.85} />
         </>
       ) : null}
-      <GroundPlane focus={focus} mode={mode} />
+      <GroundPlane focus={focus} mode={mode} groundColor={groundColor} />
       {boxes.map((box) => (
         <SceneBox key={box.id} box={box} mode={mode} />
       ))}
@@ -237,12 +242,31 @@ function Scene({
   );
 }
 
+const SCENE_BUILD_FAILED_MESSAGE =
+  "Could not build the 3D scene from this floor plan.";
+
 export function Plan3dViewport({
   drawing,
   mode,
+  groundColor,
   onWebGLError,
 }: Plan3dViewportProps) {
-  const boxes = React.useMemo(() => drawingTo3dBoxes(drawing), [drawing]);
+  const sceneBuild = React.useMemo(() => {
+    try {
+      return { boxes: drawingTo3dBoxes(drawing), error: null };
+    } catch (error) {
+      console.error("plan3d:", error);
+      return { boxes: [] as Plan3dBox[], error: SCENE_BUILD_FAILED_MESSAGE };
+    }
+  }, [drawing]);
+
+  React.useEffect(() => {
+    if (sceneBuild.error !== null) {
+      onWebGLError?.(sceneBuild.error);
+    }
+  }, [onWebGLError, sceneBuild.error]);
+
+  const boxes = sceneBuild.boxes;
   const focus = React.useMemo(() => focusFromBoxes(boxes), [boxes]);
 
   return (
@@ -255,6 +279,7 @@ export function Plan3dViewport({
         boxes={boxes}
         focus={focus}
         mode={mode}
+        groundColor={groundColor}
         onWebGLError={onWebGLError}
       />
     </Canvas>
