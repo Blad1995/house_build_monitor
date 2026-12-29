@@ -19,8 +19,10 @@ import {
   rotateObjectBy,
   setObjectHeight,
   setObjectSize,
+  sitsOnWallFace,
   snapOpeningToWall,
   wallFixtureFaceCenter,
+  wallSnapKeepsCatalogSize,
 } from "@/lib/plan-catalog";
 import { ApiError } from "@/lib/api";
 import { fetchPlanDrawings, savePlanDrawing } from "@/lib/plans";
@@ -457,7 +459,7 @@ export function PlansPage() {
         if (next.facing !== object.facing) {
           previewFacingNext = next.facing;
         }
-        if (next.kind !== "light-wall") {
+        if (!sitsOnWallFace(next.kind)) {
           return next;
         }
         const snap = snapOpeningToWall({
@@ -472,12 +474,15 @@ export function PlansPage() {
         if (!snap.snapped) {
           return next;
         }
+        const depthMm = wallSnapKeepsCatalogSize(next.kind)
+          ? next.depthMm
+          : snap.depthMm;
         const center = wallFixtureFaceCenter({
           wallX: snap.x,
           wallY: snap.y,
           rotationDeg: snap.rotationDeg,
           wallThicknessMm: snap.depthMm,
-          fixtureDepthMm: next.depthMm,
+          fixtureDepthMm: depthMm,
           facing: next.facing,
         });
         return {
@@ -485,6 +490,7 @@ export function PlansPage() {
           x: center.x,
           y: center.y,
           rotationDeg: snap.rotationDeg,
+          depthMm,
         };
       });
       return {

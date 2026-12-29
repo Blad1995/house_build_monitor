@@ -18,6 +18,7 @@ import {
   resizeObjectFromHandle,
   rotationDegFromCenterToPoint,
   setObjectRotation,
+  sitsOnWallFace,
   snapOpeningToWall,
   wallFacingFromPoint,
   wallFixtureFaceCenter,
@@ -403,7 +404,7 @@ export function PlanCanvas({
         widthMm: defaults.widthMm,
       });
       const nextFacing =
-        kind === "light-wall" && snap.snapped
+        sitsOnWallFace(kind) && snap.snapped
           ? wallFacingFromPoint({
               x: worldX,
               y: worldY,
@@ -416,7 +417,7 @@ export function PlanCanvas({
         ? defaults.depthMm
         : snap.depthMm;
       const center =
-        kind === "light-wall" && snap.snapped
+        sitsOnWallFace(kind) && snap.snapped
           ? wallFixtureFaceCenter({
               wallX: snap.x,
               wallY: snap.y,
@@ -613,17 +614,16 @@ export function PlanCanvas({
           const depthMm = wallSnapKeepsCatalogSize(sole.kind)
             ? moved.depthMm
             : snap.depthMm;
-          const center =
-            sole.kind === "light-wall"
-              ? wallFixtureFaceCenter({
-                  wallX: snap.x,
-                  wallY: snap.y,
-                  rotationDeg: snap.rotationDeg,
-                  wallThicknessMm: snap.depthMm,
-                  fixtureDepthMm: depthMm,
-                  facing: moved.facing,
-                })
-              : { x: snap.x, y: snap.y };
+          const center = sitsOnWallFace(sole.kind)
+            ? wallFixtureFaceCenter({
+                wallX: snap.x,
+                wallY: snap.y,
+                rotationDeg: snap.rotationDeg,
+                wallThicknessMm: snap.depthMm,
+                fixtureDepthMm: depthMm,
+                facing: moved.facing,
+              })
+            : { x: snap.x, y: snap.y };
           nextObjects = currentDrawing.objects.map((object) =>
             object.id === sole.id
               ? {

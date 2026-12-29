@@ -5,6 +5,8 @@ import * as React from "react";
 import {
   catalogItem,
   isOverlayKind,
+  objectDrawsDashedOverLowerStack,
+  objectElevationMm,
   type PlanObjectResizeHandle,
 } from "@/lib/plan-catalog";
 import {
@@ -2135,10 +2137,25 @@ export function PlanObjectsLayer({
   lifting = false,
 }: PlanObjectsLayerProps) {
   const selectedSet = new Set(selectedIds);
-  const baseObjects = objects.filter((object) => !isOverlayKind(object.kind));
+  const baseObjects = objects
+    .map((object, index) => ({ object, index }))
+    .filter(({ object }) => !isOverlayKind(object.kind))
+    .sort((a, b) => {
+      const elevA = objectElevationMm(a.object);
+      const elevB = objectElevationMm(b.object);
+      if (elevA !== elevB) {
+        return elevA - elevB;
+      }
+      return a.index - b.index;
+    })
+    .map(({ object }) => object);
   const overlayObjects = objects.filter((object) => isOverlayKind(object.kind));
   const previewIsOverlay =
     previewObject !== null && isOverlayKind(previewObject.kind);
+  const previewDashedOverStack =
+    previewObject !== null &&
+    !previewIsOverlay &&
+    objectDrawsDashedOverLowerStack(previewObject, objects);
   return (
     <g data-slot="plan-objects">
       {baseObjects.map((object) => (
@@ -2146,6 +2163,7 @@ export function PlanObjectsLayer({
           key={object.id}
           object={object}
           selected={selectedSet.has(object.id)}
+          dashed={objectDrawsDashedOverLowerStack(object, objects)}
           planScale={planScale}
           lifting={lifting}
         />
@@ -2155,7 +2173,7 @@ export function PlanObjectsLayer({
           <PlanObjectGraphic
             object={previewObject}
             selected={false}
-            dashed
+            dashed={previewDashedOverStack}
             planScale={planScale}
           />
         </g>
