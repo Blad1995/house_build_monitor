@@ -32,8 +32,9 @@ from models.mortgage import (
     ScheduleRow,
     UnmatchedPaidMark,
 )
+from models.floor_covering import FloorCovering, FloorCoveringUpdate
 from models.photo import MediaKind, Photo
-from models.plan import PlanLine, PlanObject, SavePlanDrawing
+from models.plan import PlanLine, PlanObject, PlanRoom, SavePlanDrawing
 from services.invoices import invoice_paid_status, price_with_vat
 from services.mortgages import (
     current_monthly_payment,
@@ -344,12 +345,31 @@ class PlanObjectResponse(BaseModel):
         )
 
 
+class PlanRoomResponse(BaseModel):
+    id: str
+    name: str
+    seed_x: float
+    seed_y: float
+    covering_id: int | None = None
+
+    @classmethod
+    def from_room(cls, room: PlanRoom) -> PlanRoomResponse:
+        return cls(
+            id=room.id,
+            name=room.name,
+            seed_x=room.seed_x,
+            seed_y=room.seed_y,
+            covering_id=room.covering_id,
+        )
+
+
 class PlanDrawingResponse(BaseModel):
     floor_id: str
     unit: Literal["mm"]
     grid_mm: int
     lines: list[PlanLineResponse]
     objects: list[PlanObjectResponse]
+    rooms: list[PlanRoomResponse] = Field(default_factory=list)
     updated_at: datetime
 
     @classmethod
@@ -360,6 +380,7 @@ class PlanDrawingResponse(BaseModel):
             grid_mm=drawing.grid_mm,
             lines=[PlanLineResponse.from_line(line) for line in drawing.lines],
             objects=[PlanObjectResponse.from_object(obj) for obj in drawing.objects],
+            rooms=[PlanRoomResponse.from_room(room) for room in drawing.rooms],
             updated_at=drawing.updated_at,
         )
 
@@ -391,6 +412,34 @@ class PlanListResponse(BaseModel):
 
 class SavePlanDrawingRequest(SavePlanDrawing):
     """Request body for replacing the active plan snapshot on one floor."""
+
+
+class FloorCoveringResponse(BaseModel):
+    id: int
+    name: str
+    content_type: str
+    display_width: int
+    display_height: int
+    tile_width_mm: int
+    tile_height_mm: int
+    created_at: datetime
+
+    @classmethod
+    def from_covering(cls, covering: FloorCovering) -> FloorCoveringResponse:
+        return cls(
+            id=covering.id,
+            name=covering.name,
+            content_type=covering.content_type,
+            display_width=covering.display_width,
+            display_height=covering.display_height,
+            tile_width_mm=covering.tile_width_mm,
+            tile_height_mm=covering.tile_height_mm,
+            created_at=covering.created_at,
+        )
+
+
+class FloorCoveringUpdateRequest(FloorCoveringUpdate):
+    """Request body for renaming a covering or changing its tile size."""
 
 
 class PhotoResponse(BaseModel):

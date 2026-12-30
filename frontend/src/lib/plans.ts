@@ -1,4 +1,11 @@
-import { PLAN_UNIT, type PlanDrawingDocument, type PlanHand, type PlanLine, type PlanObject } from "@/lib/plan-drawing";
+import {
+  PLAN_UNIT,
+  type PlanDrawingDocument,
+  type PlanHand,
+  type PlanLine,
+  type PlanObject,
+  type PlanRoom,
+} from "@/lib/plan-drawing";
 
 import { apiGet, apiPut } from "@/lib/api";
 
@@ -26,12 +33,21 @@ type PlanObjectApi = {
   height_mm?: number;
 };
 
+type PlanRoomApi = {
+  id: string;
+  name: string;
+  seed_x: number;
+  seed_y: number;
+  covering_id: number | null;
+};
+
 type PlanDrawingApi = {
   floor_id: string;
   unit: "mm";
   grid_mm: number;
   lines: PlanLineApi[];
   objects: PlanObjectApi[];
+  rooms?: PlanRoomApi[];
 };
 
 type PlanFloorSlotApi = {
@@ -71,6 +87,16 @@ function objectFromApi(object: PlanObjectApi): PlanObject {
   };
 }
 
+function roomFromApi(room: PlanRoomApi): PlanRoom {
+  return {
+    id: room.id,
+    name: room.name,
+    seedX: room.seed_x,
+    seedY: room.seed_y,
+    coveringId: room.covering_id,
+  };
+}
+
 export function drawingFromApi(drawing: PlanDrawingApi): PlanDrawingDocument {
   return {
     floorId: drawing.floor_id,
@@ -78,6 +104,7 @@ export function drawingFromApi(drawing: PlanDrawingApi): PlanDrawingDocument {
     gridMm: drawing.grid_mm,
     lines: drawing.lines.map(lineFromApi),
     objects: drawing.objects.map(objectFromApi),
+    rooms: (drawing.rooms ?? []).map(roomFromApi),
   };
 }
 
@@ -109,6 +136,16 @@ function objectToApi(object: PlanObject): PlanObjectApi {
   };
 }
 
+function roomToApi(room: PlanRoom): PlanRoomApi {
+  return {
+    id: room.id,
+    name: room.name,
+    seed_x: room.seedX,
+    seed_y: room.seedY,
+    covering_id: room.coveringId,
+  };
+}
+
 export function drawingToApi(drawing: PlanDrawingDocument): PlanDrawingApi {
   return {
     floor_id: drawing.floorId,
@@ -116,6 +153,7 @@ export function drawingToApi(drawing: PlanDrawingDocument): PlanDrawingApi {
     grid_mm: drawing.gridMm,
     lines: drawing.lines.map(lineToApi),
     objects: drawing.objects.map(objectToApi),
+    rooms: (drawing.rooms ?? []).map(roomToApi),
   };
 }
 

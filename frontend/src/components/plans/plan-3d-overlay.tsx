@@ -6,6 +6,7 @@ import * as React from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { FloorCovering } from "@/lib/floor-coverings";
 import { PLAN_3D_COLORS, type Plan3dDisplayMode } from "@/lib/plan-3d-scene";
 import type { PlanDrawingDocument } from "@/lib/plan-drawing";
 
@@ -29,6 +30,7 @@ type Plan3dViewportComponent = React.ComponentType<{
   drawing: PlanDrawingDocument;
   mode: Plan3dDisplayMode;
   groundColor: string;
+  coverings?: readonly FloorCovering[];
   onWebGLError?: (message: string) => void;
 }>;
 
@@ -37,10 +39,15 @@ const VIEWPORT_IMPORT_FAILED_MESSAGE =
 
 type Plan3dOverlayProps = {
   drawing: PlanDrawingDocument;
+  coverings?: readonly FloorCovering[];
   onClose: () => void;
 };
 
-export function Plan3dOverlay({ drawing, onClose }: Plan3dOverlayProps) {
+export function Plan3dOverlay({
+  drawing,
+  coverings = [],
+  onClose,
+}: Plan3dOverlayProps) {
   const [mode, setMode] = React.useState<Plan3dDisplayMode>("filled");
   const [groundColor, setGroundColor] = React.useState<string>(
     PLAN_3D_COLORS.groundFill,
@@ -157,6 +164,7 @@ export function Plan3dOverlay({ drawing, onClose }: Plan3dOverlayProps) {
             drawing={drawing}
             mode={mode}
             groundColor={groundColor}
+            coverings={coverings}
             onWebGLError={reportOverlayError}
           />
         )}

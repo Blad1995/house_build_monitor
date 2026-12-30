@@ -5,7 +5,9 @@ import * as React from "react";
 import { PlanGrid } from "@/components/plans/plan-grid";
 import { PlanLinesLayer } from "@/components/plans/plan-lines-layer";
 import { PlanObjectsLayer } from "@/components/plans/plan-objects-layer";
+import { PlanRoomsLayer } from "@/components/plans/plan-rooms-layer";
 import type { PlanToolId } from "@/components/plans/plan-toolbar";
+import type { FloorCovering } from "@/lib/floor-coverings";
 import {
   canSetObjectHeight,
   catalogItem,
@@ -50,6 +52,13 @@ import {
   type PlanObject,
   type PlanViewState,
 } from "@/lib/plan-drawing";
+import {
+  createPlanRoom,
+  faceContainingPoint,
+  findRoomAtPoint,
+  pointInPolygon,
+  resolveRooms,
+} from "@/lib/plan-rooms";
 import { cn } from "cn";
 
 const WHEEL_ZOOM_FACTOR = 1.12;
@@ -73,6 +82,7 @@ type PlanCanvasProps = {
   onPreviewRotationDegChange: (rotationDeg: number) => void;
   rightAngle: boolean;
   wallThicknessMm: number;
+  coverings?: readonly FloorCovering[];
   onObjectPlaced?: (kind: PlanCatalogKind) => void;
   className?: string;
 };
@@ -127,6 +137,7 @@ export function PlanCanvas({
   onPreviewRotationDegChange,
   rightAngle,
   wallThicknessMm,
+  coverings = [],
   onObjectPlaced,
   className,
 }: PlanCanvasProps) {
@@ -170,6 +181,7 @@ export function PlanCanvas({
     screenX: number;
     screenY: number;
   } | null>(null);
+  const [roomHint, setRoomHint] = React.useState<string | null>(null);
 
   const drawingRef = React.useRef(drawing);
   drawingRef.current = drawing;
@@ -210,6 +222,12 @@ export function PlanCanvas({
       setPlaceCursor(null);
     }
   }, [placeKind]);
+
+  React.useEffect(() => {
+    if (activeTool !== "room") {
+      setRoomHint(null);
+    }
+  }, [activeTool]);
 
   React.useEffect(() => {
     const element = containerRef.current;
@@ -357,10 +375,11 @@ export function PlanCanvas({
 
   function findHitAtPoint(worldX: number, worldY: number) {
     const extraMm = hitExtraMm();
+    const currentDrawing = drawingRef.current;
     const objectHit = findObjectAtPoint(
       worldX,
       worldY,
-      drawingRef.current.objects,
+      currentDrawing.objects,
       extraMm,
     );
     if (objectHit !== null) {
@@ -369,11 +388,19 @@ export function PlanCanvas({
     const lineHit = findLineAtPoint(
       worldX,
       worldY,
-      drawingRef.current.lines,
+      currentDrawing.lines,
       extraMm,
     );
     if (lineHit !== null) {
       return { kind: "line" as const, line: lineHit };
+    }
+    const resolved = resolveRooms(
+      currentDrawing.rooms ?? [],
+      currentDrawing.lines,
+    );
+    const roomHit = findRoomAtPoint(worldX, worldY, resolved);
+    if (roomHit !== null) {
+      return { kind: "room" as const, room: roomHit };
     }
     return null;
   }
@@ -533,6 +560,47 @@ export function PlanCanvas({
         selectedIdsRef.current.filter((id) => id !== objectId),
       );
     }
+  }
+
+  function removeRoom(roomId: string) {
+    const current = drawingRef.current;
+    onDrawingChange({
+      ...current,
+      rooms: (current.rooms ?? []).filter((room) => room.id !== roomId),
+    });
+    if (selectedIdsRef.current.includes(roomId)) {
+      onSelectedIdsChange(
+        selectedIdsRef.current.filter((id) => id !== roomId),
+      );
+    }
+  }
+
+  function applyRoomToolAt(worldX: number, worldY: number) {
+    const current = drawingRef.current;
+    const face = faceContainingPoint(current.lines, worldX, worldY);
+    if (face === null) {
+      setRoomHint("No closed room here — walls must form a loop");
+      return;
+    }
+    const existingRoom = (current.rooms ?? []).find((room) =>
+      pointInPolygon({ x: room.seedX, y: room.seedY }, face.polygon),
+    );
+    if (existingRoom !== undefined) {
+      setRoomHint(null);
+      onSelectedIdsChange([existingRoom.id]);
+      return;
+    }
+    const created = createPlanRoom({
+      seedX: worldX,
+      seedY: worldY,
+      existing: current.rooms ?? [],
+    });
+    onDrawingChange({
+      ...current,
+      rooms: [...(current.rooms ?? []), created],
+    });
+    onSelectedIdsChange([created.id]);
+    setRoomHint(null);
   }
 
   function toggleSelection(id: string) {
@@ -949,7 +1017,13 @@ export function PlanCanvas({
       }
       const hit = findHitAtPoint(point.x, point.y);
       if (hit !== null && event.shiftKey) {
-        toggleSelection(hit.kind === "object" ? hit.object.id : hit.line.id);
+        const hitId =
+          hit.kind === "object"
+            ? hit.object.id
+            : hit.kind === "line"
+              ? hit.line.id
+              : hit.room.id;
+        toggleSelection(hitId);
         return;
       }
       if (hit?.kind === "object" && isObjectLocked(hit.object)) {
@@ -958,6 +1032,10 @@ export function PlanCanvas({
       }
       if (hit?.kind === "line" && isLineLocked(hit.line)) {
         onSelectedIdsChange([hit.line.id]);
+        return;
+      }
+      if (hit?.kind === "room") {
+        onSelectedIdsChange([hit.room.id]);
         return;
       }
       if (hit !== null) {
@@ -1070,6 +1148,34 @@ export function PlanCanvas({
       return;
     }
 
+    if (tool === "room") {
+      const point = worldPoint(event.clientX, event.clientY);
+      if (point === null) {
+        return;
+      }
+      const extraMm = hitExtraMm();
+      const objectHit = findObjectAtPoint(
+        point.x,
+        point.y,
+        drawingRef.current.objects,
+        extraMm,
+      );
+      if (objectHit !== null) {
+        return;
+      }
+      const lineHit = findLineAtPoint(
+        point.x,
+        point.y,
+        drawingRef.current.lines,
+        extraMm,
+      );
+      if (lineHit !== null) {
+        return;
+      }
+      applyRoomToolAt(point.x, point.y);
+      return;
+    }
+
     if (tool === "delete") {
       const point = worldPoint(event.clientX, event.clientY);
       if (point === null) {
@@ -1080,6 +1186,8 @@ export function PlanCanvas({
         removeObject(hit.object.id);
       } else if (hit?.kind === "line") {
         removeLine(hit.line.id);
+      } else if (hit?.kind === "room") {
+        removeRoom(hit.room.id);
       }
     }
   }
@@ -1406,11 +1514,18 @@ export function PlanCanvas({
 
   const gridMm = drawing.gridMm || DEFAULT_GRID_MM;
 
+  const resolvedRooms = React.useMemo(
+    () => resolveRooms(drawing.rooms ?? [], drawing.lines),
+    [drawing.rooms, drawing.lines],
+  );
   const selectedLines = drawing.lines.filter((line) =>
     selectedIds.includes(line.id),
   );
   const selectedObjects = drawing.objects.filter((object) =>
     selectedIds.includes(object.id),
+  );
+  const selectedRooms = (drawing.rooms ?? []).filter((room) =>
+    selectedIds.includes(room.id),
   );
   const singleUnlockedLine =
     selectedLines.length === 1 && selectedObjects.length === 0
@@ -1451,6 +1566,7 @@ export function PlanCanvas({
       : null;
   const selectedLocked =
     selectedIds.length > 0 &&
+    (selectedLines.length > 0 || selectedObjects.length > 0) &&
     selectedLines.every((line) => isLineLocked(line)) &&
     selectedObjects.every((object) => isObjectLocked(object));
   const placeCatalog = placeKind !== null ? catalogItem(placeKind) : null;
@@ -1482,7 +1598,7 @@ export function PlanCanvas({
       ? "cursor-crosshair"
       : activeTool === "pan"
         ? "cursor-grab active:cursor-grabbing"
-        : isDrawTool(activeTool)
+        : isDrawTool(activeTool) || activeTool === "room"
           ? "cursor-crosshair"
           : activeTool === "delete"
             ? "cursor-pointer"
@@ -1524,6 +1640,11 @@ export function PlanCanvas({
           transform={`translate(${view.panX} ${view.panY}) scale(${view.scale})`}
         >
           <PlanGrid width={size.width} height={size.height} view={view} />
+          <PlanRoomsLayer
+            rooms={resolvedRooms}
+            coverings={coverings}
+            selectedRoomIds={selectedIds}
+          />
           <PlanLinesLayer
             lines={drawing.lines}
             selectedLineIds={selectedIds}
@@ -1587,6 +1708,15 @@ export function PlanCanvas({
               {" · "}Ctrl snaps to other shapes
               {` · thickness ${wallThicknessMm} mm`}
             </span>
+          ) : activeTool === "room" ? (
+            <span className={roomHint !== null ? "text-destructive" : undefined}>
+              {roomHint ?? "Click inside a closed wall loop to add a room"}
+            </span>
+          ) : activeTool === "select" &&
+            selectedRooms.length > 0 &&
+            selectedLines.length === 0 &&
+            selectedObjects.length === 0 ? (
+            <span>Shift-click adds or removes</span>
           ) : activeTool === "select" &&
             (selectedLines.length > 0 || selectedObjects.length > 0) ? (
             <span>
@@ -1601,7 +1731,7 @@ export function PlanCanvas({
           ) : activeTool === "select" ? (
             <span>Shift-click or Shift-drag to select several shapes</span>
           ) : activeTool === "delete" ? (
-            <span>Click a shape to remove it</span>
+            <span>Click a shape or room to remove it</span>
           ) : (
             <span className="text-muted-foreground/80">
               Draw walls and place home items

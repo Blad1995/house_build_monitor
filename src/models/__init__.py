@@ -39,10 +39,12 @@ from .photo import (
     PhotoListFilters,
     PhotoUpdate,
 )
+from .floor_covering import FloorCovering, FloorCoveringUpdate, NewFloorCovering
 from .plan import (
     KNOWN_FLOOR_IDS,
     PlanDrawing,
     PlanFloorDocumentEnvelope,
+    PlanRoom,
     PlanSlotView,
     SavePlanDrawing,
 )
@@ -92,9 +94,13 @@ __all__ = [
     "Photo",
     "PhotoListFilters",
     "PhotoUpdate",
+    "FloorCovering",
+    "FloorCoveringUpdate",
+    "NewFloorCovering",
     "KNOWN_FLOOR_IDS",
     "PlanDrawing",
     "PlanFloorDocumentEnvelope",
+    "PlanRoom",
     "PlanSlotView",
     "SavePlanDrawing",
     "Room",

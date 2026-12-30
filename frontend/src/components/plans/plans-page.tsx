@@ -8,6 +8,13 @@ import { PlanToolbar, type PlanToolId } from "@/components/plans/plan-toolbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HOUSE } from "@/content/house";
@@ -26,6 +33,12 @@ import {
   wallSnapKeepsCatalogSize,
 } from "@/lib/plan-catalog";
 import { ApiError } from "@/lib/api";
+import {
+  fetchFloorCoverings,
+  patchFloorCovering,
+  uploadFloorCovering,
+  type FloorCovering,
+} from "@/lib/floor-coverings";
 import { fetchPlanDrawings, savePlanDrawing } from "@/lib/plans";
 import {
   createEmptyDrawing,
@@ -48,6 +61,7 @@ import {
   type PlanHand,
   type PlanLine,
   type PlanObject,
+  type PlanRoom,
   type PlanViewState,
 } from "@/lib/plan-drawing";
 
@@ -72,6 +86,7 @@ function drawingPersistenceKey(drawing: PlanDrawingDocument): string {
     gridMm: drawing.gridMm,
     lines: drawing.lines,
     objects: drawing.objects,
+    rooms: drawing.rooms ?? [],
   });
 }
 
@@ -130,6 +145,7 @@ export function PlansPage() {
   const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [plan3dOpen, setPlan3dOpen] = React.useState(false);
+  const [coverings, setCoverings] = React.useState<FloorCovering[]>([]);
 
   const loadPlans = React.useCallback(async () => {
     setPlansLoadState("loading");
@@ -163,6 +179,19 @@ export function PlansPage() {
     void loadPlans();
   }, [loadPlans]);
 
+  const loadCoverings = React.useCallback(async () => {
+    try {
+      const loaded = await fetchFloorCoverings();
+      setCoverings(loaded);
+    } catch {
+      setCoverings([]);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadCoverings();
+  }, [loadCoverings]);
+
   const view = viewsByFloor[floorId] ?? DEFAULT_PLAN_VIEW;
   const drawing = ensureDrawingForFloor(floorId, drawingsByFloor[floorId]);
   const selectedIds = React.useMemo(
@@ -175,19 +204,35 @@ export function PlansPage() {
   const selectedObjects = drawing.objects.filter((object) =>
     selectedIds.includes(object.id),
   );
+  const selectedRooms = (drawing.rooms ?? []).filter((room) =>
+    selectedIds.includes(room.id),
+  );
   const selectedLine =
-    selectedLines.length === 1 && selectedObjects.length === 0
+    selectedLines.length === 1 &&
+    selectedObjects.length === 0 &&
+    selectedRooms.length === 0
       ? selectedLines[0] ?? null
       : null;
   const selectedObject =
-    selectedObjects.length === 1 && selectedLines.length === 0
+    selectedObjects.length === 1 &&
+    selectedLines.length === 0 &&
+    selectedRooms.length === 0
       ? selectedObjects[0] ?? null
+      : null;
+  const selectedRoom =
+    selectedRooms.length === 1 &&
+    selectedLines.length === 0 &&
+    selectedObjects.length === 0
+      ? selectedRooms[0] ?? null
       : null;
   const mixedSelection =
     selectedIds.length > 1 ||
-    (selectedLines.length > 0 && selectedObjects.length > 0);
+    (selectedLines.length > 0 && selectedObjects.length > 0) ||
+    (selectedLines.length > 0 && selectedRooms.length > 0) ||
+    (selectedObjects.length > 0 && selectedRooms.length > 0);
   const selectedLocked =
     selectedIds.length > 0 &&
+    (selectedLines.length > 0 || selectedObjects.length > 0) &&
     selectedLines.every((line) => isLineLocked(line)) &&
     selectedObjects.every((object) => isObjectLocked(object));
   const placeCatalog = placeKind !== null ? catalogItem(placeKind) : null;
@@ -352,6 +397,9 @@ export function PlansPage() {
           lines: current.lines.filter((line) => !selectedIdSet.has(line.id)),
           objects: current.objects.filter(
             (object) => !selectedIdSet.has(object.id),
+          ),
+          rooms: (current.rooms ?? []).filter(
+            (room) => !selectedIdSet.has(room.id),
           ),
         },
       };
@@ -606,6 +654,12 @@ export function PlansPage() {
         setActiveTool("wall");
         return;
       }
+      if (key === "o") {
+        event.preventDefault();
+        setPlaceKind(null);
+        setActiveTool("room");
+        return;
+      }
       if (key === "s") {
         event.preventDefault();
         setPlaceKind(null);
@@ -705,6 +759,21 @@ export function PlansPage() {
           ...current,
           objects: current.objects.map((object) =>
             object.id === next.id ? next : object,
+          ),
+        },
+      };
+    });
+  }
+
+  function replaceSelectedRoom(next: PlanRoom) {
+    setDrawingsByFloor((drawings) => {
+      const current = ensureDrawingForFloor(floorId, drawings[floorId]);
+      return {
+        ...drawings,
+        [floorId]: {
+          ...current,
+          rooms: (current.rooms ?? []).map((room) =>
+            room.id === next.id ? next : room,
           ),
         },
       };
@@ -820,17 +889,28 @@ export function PlansPage() {
                 onCycleFlip={cycleFlipSelection}
                 onOpen3d={() => setPlan3dOpen(true)}
               />
-              <PlanSizeFields
-                selectedLine={selectedLine}
-                selectedObject={selectedObject}
-                mixedSelection={mixedSelection}
-                locked={selectedLocked}
-                gridMm={drawing.gridMm}
-                wallThicknessMm={wallThicknessMm}
-                onWallThicknessChange={onWallThicknessChange}
-                onReplaceSelected={replaceSelected}
-                onReplaceSelectedObject={replaceSelectedObject}
-                onAddWall={addWallByLength}
+              {selectedRoom === null ? (
+                <PlanSizeFields
+                  selectedLine={selectedLine}
+                  selectedObject={selectedObject}
+                  mixedSelection={mixedSelection}
+                  locked={selectedLocked}
+                  gridMm={drawing.gridMm}
+                  wallThicknessMm={wallThicknessMm}
+                  onWallThicknessChange={onWallThicknessChange}
+                  onReplaceSelected={replaceSelected}
+                  onReplaceSelectedObject={replaceSelectedObject}
+                  onAddWall={addWallByLength}
+                />
+              ) : null}
+              <PlanRoomFields
+                selectedRoom={selectedRoom}
+                rooms={drawing.rooms ?? []}
+                coverings={coverings}
+                showRoomList={activeTool === "room"}
+                onReplaceRoom={replaceSelectedRoom}
+                onSelectRoom={(roomId) => setSelectedForFloor([roomId])}
+                onCoveringsChange={setCoverings}
               />
             </CardHeader>
             <CardContent className="pt-4">
@@ -870,6 +950,7 @@ export function PlansPage() {
                   onPreviewRotationDegChange={setPreviewRotationDeg}
                   rightAngle={rightAngle}
                   wallThicknessMm={wallThicknessMm}
+                  coverings={coverings}
                   onObjectPlaced={onObjectPlaced}
                 />
               ) : null}
@@ -878,7 +959,11 @@ export function PlansPage() {
         </TooltipProvider>
       </div>
       {plan3dOpen ? (
-        <Plan3dOverlay drawing={drawing} onClose={() => setPlan3dOpen(false)} />
+        <Plan3dOverlay
+          drawing={drawing}
+          coverings={coverings}
+          onClose={() => setPlan3dOpen(false)}
+        />
       ) : null}
     </>
   );
@@ -1164,6 +1249,331 @@ function PlanSizeFields({
       >
         Add wall
       </Button>
+    </div>
+  );
+}
+
+const COVERING_NONE = "none";
+const MIN_TILE_MM = 10;
+const MAX_TILE_MM = 10_000;
+
+function PlanRoomFields({
+  selectedRoom,
+  rooms,
+  coverings,
+  showRoomList,
+  onReplaceRoom,
+  onSelectRoom,
+  onCoveringsChange,
+}: {
+  selectedRoom: PlanRoom | null;
+  rooms: readonly PlanRoom[];
+  coverings: readonly FloorCovering[];
+  showRoomList: boolean;
+  onReplaceRoom: (room: PlanRoom) => void;
+  onSelectRoom: (roomId: string) => void;
+  onCoveringsChange: (coverings: FloorCovering[]) => void;
+}) {
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [nameDraft, setNameDraft] = React.useState("");
+  const [tileWidthDraft, setTileWidthDraft] = React.useState("");
+  const [tileHeightDraft, setTileHeightDraft] = React.useState("");
+  const [uploadPending, setUploadPending] = React.useState(false);
+  const [coveringError, setCoveringError] = React.useState<string | null>(null);
+
+  const assignedCovering =
+    selectedRoom !== null && selectedRoom.coveringId !== null
+      ? (coverings.find((covering) => covering.id === selectedRoom.coveringId) ??
+        null)
+      : null;
+
+  const coveringSelectItems = React.useMemo(() => {
+    const items: Record<string, string> = { [COVERING_NONE]: "None" };
+    for (const covering of coverings) {
+      items[String(covering.id)] = covering.name;
+    }
+    return items;
+  }, [coverings]);
+
+  React.useEffect(() => {
+    if (selectedRoom !== null) {
+      setNameDraft(selectedRoom.name);
+    }
+  }, [selectedRoom]);
+
+  React.useEffect(() => {
+    if (assignedCovering !== null) {
+      setTileWidthDraft(String(assignedCovering.tileWidthMm));
+      setTileHeightDraft(String(assignedCovering.tileHeightMm));
+    }
+    // Only resync when the covering identity changes. A PATCH of one tile
+    // dimension must not reset the other field's in-progress draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- assignedCovering?.id
+  }, [assignedCovering?.id]);
+
+  if (selectedRoom === null && !showRoomList) {
+    return null;
+  }
+
+  function commitName() {
+    if (selectedRoom === null) {
+      return;
+    }
+    const name = nameDraft.trim();
+    if (name === "") {
+      setNameDraft(selectedRoom.name);
+      return;
+    }
+    if (name !== selectedRoom.name) {
+      onReplaceRoom({ ...selectedRoom, name });
+    }
+  }
+
+  async function commitTileDimension(
+    field: "width" | "height",
+    raw: string,
+  ) {
+    if (assignedCovering === null) {
+      return;
+    }
+    const value = Number(raw);
+    const currentMm =
+      field === "width"
+        ? assignedCovering.tileWidthMm
+        : assignedCovering.tileHeightMm;
+    const restore = () => {
+      if (field === "width") {
+        setTileWidthDraft(String(assignedCovering.tileWidthMm));
+      } else {
+        setTileHeightDraft(String(assignedCovering.tileHeightMm));
+      }
+    };
+    if (
+      !Number.isFinite(value) ||
+      value < MIN_TILE_MM ||
+      value > MAX_TILE_MM
+    ) {
+      restore();
+      return;
+    }
+    const rounded = Math.round(value);
+    if (rounded === currentMm) {
+      if (field === "width") {
+        setTileWidthDraft(String(currentMm));
+      } else {
+        setTileHeightDraft(String(currentMm));
+      }
+      return;
+    }
+    setCoveringError(null);
+    try {
+      const updated = await patchFloorCovering(
+        assignedCovering.id,
+        field === "width"
+          ? { tile_width_mm: rounded }
+          : { tile_height_mm: rounded },
+      );
+      onCoveringsChange(
+        coverings.map((covering) =>
+          covering.id === updated.id ? updated : covering,
+        ),
+      );
+      if (field === "width") {
+        setTileWidthDraft(String(updated.tileWidthMm));
+      } else {
+        setTileHeightDraft(String(updated.tileHeightMm));
+      }
+    } catch (error) {
+      setCoveringError(
+        error instanceof ApiError ? error.message : "Could not update tile size",
+      );
+      restore();
+    }
+  }
+
+  async function handleUpload(file: File) {
+    if (selectedRoom === null) {
+      return;
+    }
+    setUploadPending(true);
+    setCoveringError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const created = await uploadFloorCovering(formData);
+      onCoveringsChange([created, ...coverings]);
+      onReplaceRoom({ ...selectedRoom, coveringId: created.id });
+    } catch (error) {
+      setCoveringError(
+        error instanceof ApiError ? error.message : "Upload failed",
+      );
+    } finally {
+      setUploadPending(false);
+      if (fileInputRef.current !== null) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {selectedRoom !== null ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">Name</span>
+          <Input
+            aria-label="Room name"
+            className="h-7 w-36"
+            value={nameDraft}
+            onChange={(event) => setNameDraft(event.target.value)}
+            onBlur={commitName}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              }
+            }}
+          />
+          <span className="text-xs text-muted-foreground">Covering</span>
+          <Select
+            value={
+              selectedRoom.coveringId === null
+                ? COVERING_NONE
+                : String(selectedRoom.coveringId)
+            }
+            items={coveringSelectItems}
+            onValueChange={(value) => {
+              if (value === null) {
+                return;
+              }
+              if (value === COVERING_NONE) {
+                onReplaceRoom({ ...selectedRoom, coveringId: null });
+                return;
+              }
+              const coveringId = Number(value);
+              if (Number.isFinite(coveringId)) {
+                onReplaceRoom({ ...selectedRoom, coveringId });
+              }
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              className="h-7 min-w-36"
+              aria-label="Floor covering"
+            >
+              <SelectValue placeholder="None" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={COVERING_NONE}>None</SelectItem>
+              {coverings.map((covering) => (
+                <SelectItem key={covering.id} value={String(covering.id)}>
+                  {covering.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {assignedCovering !== null ? (
+            <>
+              <span className="text-xs text-muted-foreground">Tile</span>
+              <Input
+                type="number"
+                min={MIN_TILE_MM}
+                max={MAX_TILE_MM}
+                aria-label="Tile width in millimetres"
+                className="h-7 w-20"
+                value={tileWidthDraft}
+                onChange={(event) => setTileWidthDraft(event.target.value)}
+                onBlur={() => {
+                  void commitTileDimension("width", tileWidthDraft);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+              <span className="text-xs text-muted-foreground">×</span>
+              <Input
+                type="number"
+                min={MIN_TILE_MM}
+                max={MAX_TILE_MM}
+                aria-label="Tile height in millimetres"
+                className="h-7 w-20"
+                value={tileHeightDraft}
+                onChange={(event) => setTileHeightDraft(event.target.value)}
+                onBlur={() => {
+                  void commitTileDimension("height", tileHeightDraft);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+              <span className="text-xs text-muted-foreground">mm</span>
+            </>
+          ) : null}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file !== undefined) {
+                void handleUpload(file);
+              }
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={uploadPending}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {uploadPending ? "Uploading…" : "Upload image"}
+          </Button>
+          {selectedRoom.coveringId !== null ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                onReplaceRoom({ ...selectedRoom, coveringId: null })
+              }
+            >
+              Clear covering
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {coveringError !== null ? (
+        <p className="text-xs text-destructive">{coveringError}</p>
+      ) : null}
+      {showRoomList ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">Rooms</span>
+          {rooms.length === 0 ? (
+            <span className="text-xs text-muted-foreground">
+              None on this floor
+            </span>
+          ) : (
+            rooms.map((room) => (
+              <Button
+                key={room.id}
+                type="button"
+                size="sm"
+                variant={
+                  selectedRoom?.id === room.id ? "default" : "outline"
+                }
+                className="h-7"
+                onClick={() => onSelectRoom(room.id)}
+              >
+                {room.name}
+              </Button>
+            ))
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  BoxSelectIcon,
   ChevronDownIcon,
   FlipHorizontal2Icon,
   HandIcon,
@@ -38,7 +39,7 @@ import { HOUSE } from "@/content/house";
 import { catalogItem, type PlanCatalogItem } from "@/lib/plan-catalog";
 import { type PlanCatalogKind } from "@/lib/plan-drawing";
 
-export type PlanToolId = "pan" | "select" | "wall" | "delete";
+export type PlanToolId = "pan" | "select" | "wall" | "room" | "delete";
 
 type PlanToolbarProps = {
   activeTool: PlanToolId;
@@ -207,6 +208,11 @@ export function PlanToolbar({
             <RectangleHorizontalIcon />
             Wall
             <ShortcutKey>W</ShortcutKey>
+          </ToggleGroupItem>
+          <ToggleGroupItem value="room" aria-label="Room (O)">
+            <BoxSelectIcon />
+            Room
+            <ShortcutKey>O</ShortcutKey>
           </ToggleGroupItem>
           <ToggleGroupItem value="delete" aria-label="Delete">
             <Trash2Icon />

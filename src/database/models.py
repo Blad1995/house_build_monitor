@@ -448,6 +448,53 @@ class MortgageRatePeriod(Base):
     mortgage: Mapped[Mortgage] = relationship(back_populates="rate_periods")
 
 
+class FloorCovering(Base):
+    __tablename__ = "floor_coverings"
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(name)) > 0",
+            name="ck_floor_coverings_name_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(original_key)) > 0",
+            name="ck_floor_coverings_original_key_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(content_type)) > 0",
+            name="ck_floor_coverings_content_type_not_blank",
+        ),
+        CheckConstraint(
+            "display_width > 0",
+            name="ck_floor_coverings_display_width_positive",
+        ),
+        CheckConstraint(
+            "display_height > 0",
+            name="ck_floor_coverings_display_height_positive",
+        ),
+        CheckConstraint(
+            "tile_width_mm > 0",
+            name="ck_floor_coverings_tile_width_positive",
+        ),
+        CheckConstraint(
+            "tile_height_mm > 0",
+            name="ck_floor_coverings_tile_height_positive",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    original_key: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(100))
+    display_width: Mapped[int]
+    display_height: Mapped[int]
+    tile_width_mm: Mapped[int]
+    tile_height_mm: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=False),
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+
+
 class FloorPlan(Base):
     __tablename__ = "floor_plans"
     __table_args__ = (

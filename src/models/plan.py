@@ -98,6 +98,19 @@ class PlanLine(BaseModel):
         return self
 
 
+class PlanRoom(BaseModel):
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=100)
+    seed_x: float
+    seed_y: float
+    covering_id: int | None = Field(default=None, ge=1)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value: object) -> str:
+        return str(value).strip()
+
+
 class PlanObject(BaseModel):
     id: str = Field(min_length=1)
     kind: str = Field(min_length=1)
@@ -135,6 +148,7 @@ class PlanFloorSnapshot(BaseModel):
     grid_mm: int = Field(gt=0)
     lines: list[PlanLine]
     objects: list[PlanObject]
+    rooms: list[PlanRoom] = Field(default_factory=list)
 
 
 class PlanFloorDocumentEnvelope(BaseModel):
@@ -160,6 +174,7 @@ class SavePlanDrawing(BaseModel):
     grid_mm: int = Field(gt=0)
     lines: list[PlanLine]
     objects: list[PlanObject]
+    rooms: list[PlanRoom] = Field(default_factory=list)
 
     def to_snapshot(self) -> PlanFloorSnapshot:
         return PlanFloorSnapshot(
@@ -167,6 +182,7 @@ class SavePlanDrawing(BaseModel):
             grid_mm=self.grid_mm,
             lines=self.lines,
             objects=self.objects,
+            rooms=self.rooms,
         )
 
 
@@ -176,6 +192,7 @@ class PlanDrawing(BaseModel):
     grid_mm: int
     lines: list[PlanLine]
     objects: list[PlanObject]
+    rooms: list[PlanRoom] = Field(default_factory=list)
     updated_at: datetime
 
     @classmethod
@@ -191,6 +208,7 @@ class PlanDrawing(BaseModel):
             grid_mm=snapshot.grid_mm,
             lines=snapshot.lines,
             objects=snapshot.objects,
+            rooms=snapshot.rooms,
             updated_at=updated_at,
         )
 
