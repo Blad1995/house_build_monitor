@@ -27,6 +27,7 @@ from services.photos import (
     PhotoTooLargeError,
     create_photo,
     delete_photo,
+    encode_display_jpeg,
     get_photo,
     list_photos,
     update_photo,
@@ -160,21 +161,28 @@ async def get_photo_display(
     session: Annotated[AsyncSession, Depends(get_db_connection)],
     storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> Response:
-    """Return the derived display JPEG for a photo."""
+    """Return a JPEG derived from the stored original; it is not kept on disk."""
     log = logger.bind(photo_id=photo_id)
     try:
         photo = await get_photo(session, photo_id)
     except PhotoNotFoundError as exc:
         _raise_photo_service_error(exc, log, event_prefix="get_photo_display")
     try:
-        content = storage.read(photo.display_key)
+        original = storage.read(photo.original_key)
+        content = await encode_display_jpeg(original)
+    except PhotoInvalidTypeError as exc:
+        _raise_photo_service_error(exc, log, event_prefix="get_photo_display")
     except OSError as exc:
         log.warning("get_photo_display.storage_error", error_type=type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
             detail="media storage failed",
         ) from exc
-    return Response(content=content, media_type="image/jpeg")
+    return Response(
+        content=content,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400"},
+    )
 
 
 @router.get("/{photo_id}/file")
@@ -225,26 +233,24 @@ async def patch_photo_by_id(
         await session.commit()
     except Exception:
         if pending_move is not None:
-            for key in pending_move.new_keys:
-                try:
-                    storage.delete(key)
-                except OSError as cleanup_exc:
-                    log.warning(
-                        "update_photo.cleanup_failed",
-                        error_type=type(cleanup_exc).__name__,
-                    )
+            try:
+                storage.delete(pending_move.new_key)
+            except OSError as cleanup_exc:
+                log.warning(
+                    "update_photo.cleanup_failed",
+                    error_type=type(cleanup_exc).__name__,
+                )
         await session.rollback()
         raise
 
     if pending_move is not None:
-        for key in pending_move.old_keys:
-            try:
-                storage.delete(key)
-            except OSError as exc:
-                log.warning(
-                    "update_photo.old_key_delete_failed",
-                    error_type=type(exc).__name__,
-                )
+        try:
+            storage.delete(pending_move.old_key)
+        except OSError as exc:
+            log.warning(
+                "update_photo.old_key_delete_failed",
+                error_type=type(exc).__name__,
+            )
 
     return PhotoResponse.from_photo(saved)
 
@@ -255,7 +261,7 @@ async def delete_photo_by_id(
     session: Annotated[AsyncSession, Depends(get_db_transaction)],
     storage: Annotated[LocalFilesystemStorage, Depends(get_object_storage)],
 ) -> Response:
-    """Delete a photo and its stored files."""
+    """Delete a photo and its stored original."""
     log = logger.bind(photo_id=photo_id)
     try:
         await delete_photo(session, storage, photo_id)

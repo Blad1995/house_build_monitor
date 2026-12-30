@@ -19,7 +19,6 @@ class Photo(BaseModel):
     phase_name: str | None = Field(default=None, max_length=200)
     trade_name: str | None = Field(default=None, max_length=200)
     original_key: str
-    display_key: str
     content_type: str
     display_width: int = Field(gt=0)
     display_height: int = Field(gt=0)

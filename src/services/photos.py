@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+import atexit
+import os
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import PurePosixPath
 
@@ -33,6 +37,20 @@ _DISPLAY_JPEG_QUALITY = 82
 _WINDOWS_FORBIDDEN = re.compile(r'[\\/:*?"<>|]')
 
 
+def _photo_cpu_workers() -> int:
+    count = os.process_cpu_count()
+    if count is None or count < 1:
+        return 4
+    return count
+
+
+_DISPLAY_EXECUTOR = ThreadPoolExecutor(
+    max_workers=_photo_cpu_workers(),
+    thread_name_prefix="photo-display",
+)
+atexit.register(_DISPLAY_EXECUTOR.shutdown, wait=False)
+
+
 class PhotoNotFoundError(Exception):
     """The requested photo id does not exist in the database."""
 
@@ -52,11 +70,11 @@ class PhotoInvalidTypeError(Exception):
 class PendingPhotoMove:
     """Storage keys to reconcile after the database transaction commits."""
 
-    __slots__ = ("new_keys", "old_keys")
+    __slots__ = ("new_key", "old_key")
 
-    def __init__(self, *, new_keys: tuple[str, str], old_keys: tuple[str, str]) -> None:
-        self.new_keys = new_keys
-        self.old_keys = old_keys
+    def __init__(self, *, new_key: str, old_key: str) -> None:
+        self.new_key = new_key
+        self.old_key = old_key
 
 
 def storage_slug(value: str) -> str:
@@ -77,35 +95,23 @@ def normalize_place(place: str | None) -> str | None:
     return collapsed if collapsed else None
 
 
-def _photo_keys(
+def _photo_key(
     *,
     photo_id: int,
     phase_name: str | None,
     original_extension: str,
-) -> tuple[str, str]:
+) -> str:
     phase_slug = "~unassigned" if phase_name is None else storage_slug(phase_name)
     directory = PurePosixPath("photos") / phase_slug
-    original_key = str(directory / f"{photo_id}-original{original_extension}")
-    display_key = str(directory / f"{photo_id}-display.jpg")
-    return original_key, display_key
+    return str(directory / f"{photo_id}-original{original_extension}")
 
 
-def _incoming_keys(incoming_id: uuid.UUID, *, original_extension: str) -> tuple[str, str]:
+def _incoming_key(incoming_id: uuid.UUID, *, original_extension: str) -> str:
     directory = PurePosixPath("photos") / "incoming"
-    stem = str(incoming_id)
-    return (
-        str(directory / f"{stem}-original{original_extension}"),
-        str(directory / f"{stem}-display.jpg"),
-    )
+    return str(directory / f"{incoming_id}-original{original_extension}")
 
 
-def _process_image(body: bytes) -> tuple[bytes, bytes, str, str, int, int]:
-    """Validate image bytes and build original and display JPEG payloads."""
-    max_bytes = get_settings().media_max_bytes
-    if len(body) > max_bytes:
-        msg = f"upload exceeds maximum size of {max_bytes} bytes"
-        raise PhotoTooLargeError(msg)
-
+def _open_supported_image(body: bytes) -> tuple[Image.Image, str, str]:
     try:
         image = Image.open(BytesIO(body))
         image_format = image.format
@@ -115,32 +121,61 @@ def _process_image(body: bytes) -> tuple[bytes, bytes, str, str, int, int]:
     if image_format not in _ALLOWED_FORMATS:
         raise PhotoInvalidTypeError("unsupported image format")
 
+    image.load()
     content_type = _FORMAT_TO_CONTENT_TYPE[image_format]
     extension = _FORMAT_TO_EXTENSION[image_format]
-    original_bytes = body
+    return image, content_type, extension
 
+
+def _rgb_exif_image(image: Image.Image) -> Image.Image:
     display_image = ImageOps.exif_transpose(image)
     if display_image.mode not in ("RGB", "L"):
-        display_image = display_image.convert("RGB")
-    elif display_image.mode == "L":
-        display_image = display_image.convert("RGB")
+        return display_image.convert("RGB")
+    if display_image.mode == "L":
+        return display_image.convert("RGB")
+    return display_image
 
-    width, height = display_image.size
+
+def _resized_display_image(image: Image.Image) -> Image.Image:
+    width, height = image.size
     long_edge = max(width, height)
-    if long_edge > _DISPLAY_MAX_LONG_EDGE:
-        scale = _DISPLAY_MAX_LONG_EDGE / long_edge
-        new_width = max(1, int(width * scale))
-        new_height = max(1, int(height * scale))
-        display_image = display_image.resize(
-            (new_width, new_height),
-            resample=Image.Resampling.LANCZOS,
-        )
+    if long_edge <= _DISPLAY_MAX_LONG_EDGE:
+        return image
+    scale = _DISPLAY_MAX_LONG_EDGE / long_edge
+    new_width = max(1, int(width * scale))
+    new_height = max(1, int(height * scale))
+    return image.resize((new_width, new_height), resample=Image.Resampling.LANCZOS)
 
-    display_width, display_height = display_image.size
+
+def validate_photo_upload(body: bytes) -> tuple[str, str, int, int]:
+    """Validate upload bytes and return type, extension, and display size."""
+    max_bytes = get_settings().media_max_bytes
+    if len(body) > max_bytes:
+        msg = f"upload exceeds maximum size of {max_bytes} bytes"
+        raise PhotoTooLargeError(msg)
+
+    image, content_type, extension = _open_supported_image(body)
+    resized = _resized_display_image(_rgb_exif_image(image))
+    display_width, display_height = resized.size
+    return content_type, extension, display_width, display_height
+
+
+def build_display_jpeg(body: bytes) -> bytes:
+    """Encode the derived display JPEG from stored original bytes."""
+    image, _, _ = _open_supported_image(body)
+    resized = _resized_display_image(_rgb_exif_image(image))
     buffer = BytesIO()
-    display_image.save(buffer, format="JPEG", quality=_DISPLAY_JPEG_QUALITY, optimize=True)
-    display_bytes = buffer.getvalue()
-    return original_bytes, display_bytes, content_type, extension, display_width, display_height
+    resized.save(buffer, format="JPEG", quality=_DISPLAY_JPEG_QUALITY, optimize=True)
+    return buffer.getvalue()
+
+
+async def encode_display_jpeg(body: bytes) -> bytes:
+    """Encode the display JPEG off the event loop so concurrent requests overlap."""
+    return await asyncio.get_running_loop().run_in_executor(
+        _DISPLAY_EXECUTOR,
+        build_display_jpeg,
+        body,
+    )
 
 
 async def _validate_trade_link(
@@ -186,7 +221,7 @@ def rollback_pending_photo_move_new_keys(
 ) -> None:
     """Delete copied objects when a batch relocate or detach does not finish."""
     for pending_move in pending_moves:
-        _delete_storage_keys(storage, list(pending_move.new_keys))
+        storage.delete(pending_move.new_key)
 
 
 async def create_photo(
@@ -194,12 +229,19 @@ async def create_photo(
     storage: ObjectStorage,
     data: NewPhoto,
 ) -> Photo:
-    """Persist a new photo and its media objects."""
+    """Persist a new photo and its original media object."""
     log = logger.bind(phase_id=data.phase_id, trade_id=data.trade_id)
-    original_bytes, display_bytes, content_type, extension, display_width, display_height = (
-        _process_image(data.body)
+    (
+        content_type,
+        extension,
+        display_width,
+        display_height,
+    ) = await asyncio.get_running_loop().run_in_executor(
+        _DISPLAY_EXECUTOR,
+        validate_photo_upload,
+        data.body,
     )
-    log = log.bind(content_type=content_type, byte_size=len(original_bytes))
+    log = log.bind(content_type=content_type, byte_size=len(data.body))
 
     await _validate_trade_link(session, phase_id=data.phase_id, trade_id=data.trade_id)
 
@@ -217,17 +259,12 @@ async def create_photo(
         phase_name = phase_row.name
 
     incoming_id = uuid.uuid4()
-    incoming_original_key, incoming_display_key = _incoming_keys(
-        incoming_id,
-        original_extension=extension,
-    )
+    incoming_key = _incoming_key(incoming_id, original_extension=extension)
     created_keys: list[str] = []
 
     try:
-        storage.put(key=incoming_original_key, body=original_bytes)
-        created_keys.append(incoming_original_key)
-        storage.put(key=incoming_display_key, body=display_bytes)
-        created_keys.append(incoming_display_key)
+        storage.put(key=incoming_key, body=data.body)
+        created_keys.append(incoming_key)
 
         row = db.Photo(
             kind=data.kind.value,
@@ -236,8 +273,7 @@ async def create_photo(
             place=place,
             phase_id=data.phase_id,
             trade_id=data.trade_id,
-            original_key=incoming_original_key,
-            display_key=incoming_display_key,
+            original_key=incoming_key,
             content_type=content_type,
             display_width=display_width,
             display_height=display_height,
@@ -245,20 +281,16 @@ async def create_photo(
         session.add(row)
         await session.flush()
 
-        final_original_key, final_display_key = _photo_keys(
+        final_key = _photo_key(
             photo_id=row.id,
             phase_name=phase_name,
             original_extension=extension,
         )
-        storage.move(source_key=incoming_original_key, dest_key=final_original_key)
-        created_keys.remove(incoming_original_key)
-        created_keys.append(final_original_key)
-        storage.move(source_key=incoming_display_key, dest_key=final_display_key)
-        created_keys.remove(incoming_display_key)
-        created_keys.append(final_display_key)
+        storage.move(source_key=incoming_key, dest_key=final_key)
+        created_keys.remove(incoming_key)
+        created_keys.append(final_key)
 
-        row.original_key = final_original_key
-        row.display_key = final_display_key
+        row.original_key = final_key
         await session.flush()
 
         loaded = await _load_photo_row(session, row.id)
@@ -377,29 +409,22 @@ async def update_photo(
             row=row,
         )
         extension = _original_extension_from_key(row.original_key)
-        new_original_key, new_display_key = _photo_keys(
+        new_key = _photo_key(
             photo_id=row.id,
             phase_name=phase_name,
             original_extension=extension,
         )
-        old_original_key = row.original_key
-        old_display_key = row.display_key
-        if (new_original_key, new_display_key) != (old_original_key, old_display_key):
+        old_key = row.original_key
+        if new_key != old_key:
             created_keys: list[str] = []
             try:
-                storage.put(key=new_original_key, body=storage.read(old_original_key))
-                created_keys.append(new_original_key)
-                storage.put(key=new_display_key, body=storage.read(old_display_key))
-                created_keys.append(new_display_key)
+                storage.put(key=new_key, body=storage.read(old_key))
+                created_keys.append(new_key)
             except Exception:
                 _delete_storage_keys(storage, created_keys)
                 raise
-            pending_move = PendingPhotoMove(
-                new_keys=(new_original_key, new_display_key),
-                old_keys=(old_original_key, old_display_key),
-            )
-            row.original_key = new_original_key
-            row.display_key = new_display_key
+            pending_move = PendingPhotoMove(new_key=new_key, old_key=old_key)
+            row.original_key = new_key
 
     row.name = name
     row.description = data.description
@@ -418,29 +443,22 @@ async def _photos_linked_to_phase(session: AsyncSession, phase_id: int) -> list[
     return list((await session.scalars(stmt)).all())
 
 
-def _copy_photo_objects(
+def _copy_photo_object(
     storage: ObjectStorage,
     *,
-    old_original_key: str,
-    old_display_key: str,
-    new_original_key: str,
-    new_display_key: str,
+    old_key: str,
+    new_key: str,
 ) -> PendingPhotoMove | None:
-    if (new_original_key, new_display_key) == (old_original_key, old_display_key):
+    if new_key == old_key:
         return None
     created_keys: list[str] = []
     try:
-        storage.put(key=new_original_key, body=storage.read(old_original_key))
-        created_keys.append(new_original_key)
-        storage.put(key=new_display_key, body=storage.read(old_display_key))
-        created_keys.append(new_display_key)
+        storage.put(key=new_key, body=storage.read(old_key))
+        created_keys.append(new_key)
     except Exception:
         _delete_storage_keys(storage, created_keys)
         raise
-    return PendingPhotoMove(
-        new_keys=(new_original_key, new_display_key),
-        old_keys=(old_original_key, old_display_key),
-    )
+    return PendingPhotoMove(new_key=new_key, old_key=old_key)
 
 
 async def detach_phase_photos(
@@ -456,21 +474,18 @@ async def detach_phase_photos(
     try:
         for row in rows:
             extension = _original_extension_from_key(row.original_key)
-            new_original_key, new_display_key = _photo_keys(
+            new_key = _photo_key(
                 photo_id=row.id,
                 phase_name=None,
                 original_extension=extension,
             )
-            pending_move = _copy_photo_objects(
+            pending_move = _copy_photo_object(
                 storage,
-                old_original_key=row.original_key,
-                old_display_key=row.display_key,
-                new_original_key=new_original_key,
-                new_display_key=new_display_key,
+                old_key=row.original_key,
+                new_key=new_key,
             )
             if pending_move is not None:
-                row.original_key = new_original_key
-                row.display_key = new_display_key
+                row.original_key = new_key
                 pending_moves.append(pending_move)
             row.phase_id = None
             row.trade_id = None
@@ -496,21 +511,18 @@ async def relocate_phase_photos(
     try:
         for row in rows:
             extension = _original_extension_from_key(row.original_key)
-            new_original_key, new_display_key = _photo_keys(
+            new_key = _photo_key(
                 photo_id=row.id,
                 phase_name=new_phase_name,
                 original_extension=extension,
             )
-            pending_move = _copy_photo_objects(
+            pending_move = _copy_photo_object(
                 storage,
-                old_original_key=row.original_key,
-                old_display_key=row.display_key,
-                new_original_key=new_original_key,
-                new_display_key=new_display_key,
+                old_key=row.original_key,
+                new_key=new_key,
             )
             if pending_move is not None:
-                row.original_key = new_original_key
-                row.display_key = new_display_key
+                row.original_key = new_key
                 pending_moves.append(pending_move)
         await session.flush()
     except Exception:
@@ -525,13 +537,11 @@ async def delete_photo(
     storage: ObjectStorage,
     photo_id: int,
 ) -> None:
-    """Delete a photo row and its stored objects."""
+    """Delete a photo row and its stored original."""
     log = logger.bind(photo_id=photo_id)
     row = await _load_photo_row(session, photo_id)
     original_key = row.original_key
-    display_key = row.display_key
     await session.delete(row)
     await session.flush()
     storage.delete(original_key)
-    storage.delete(display_key)
     log.info("delete_photo.deleted")
