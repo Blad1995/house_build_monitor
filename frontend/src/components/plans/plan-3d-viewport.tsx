@@ -1,6 +1,6 @@
 "use client";
 
-import { Edges, OrbitControls, type EdgesRef } from "@react-three/drei";
+import { Edges, OrbitControls, useTexture, type EdgesRef } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as React from "react";
 import {
@@ -8,13 +8,22 @@ import {
   DoubleSide,
   Float32BufferAttribute,
   Material,
+  RepeatWrapping,
+  SRGBColorSpace,
+  Shape,
+  ShapeGeometry,
   type Mesh,
   type Object3D,
 } from "three";
 
 import {
+  coveringImageUrl,
+  type FloorCovering,
+} from "@/lib/floor-coverings";
+import {
   closestDistanceToBoxM,
   drawingTo3dBoxes,
+  MM_TO_M,
   PLAN_3D_COLORS,
   type Plan3dBox,
   type Plan3dDisplayMode,
@@ -22,13 +31,17 @@ import {
   wallOpacityFromDistanceM,
 } from "@/lib/plan-3d-scene";
 import type { PlanDrawingDocument } from "@/lib/plan-drawing";
+import { resolveRooms, type ResolvedPlanRoom } from "@/lib/plan-rooms";
 
 type Plan3dViewportProps = {
   drawing: PlanDrawingDocument;
   mode: Plan3dDisplayMode;
   groundColor: string;
+  coverings?: readonly FloorCovering[];
   onWebGLError?: (message: string) => void;
 };
+
+const ROOM_FLOOR_Y_M = 2 * MM_TO_M;
 
 type SceneFocus = {
   target: [number, number, number];
@@ -280,6 +293,209 @@ function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
   );
 }
 
+function flipIndexWinding(geometry: BufferGeometry) {
+  const index = geometry.getIndex();
+  if (index === null) {
+    return;
+  }
+  const next = Array.from(index.array);
+  for (let i = 0; i < next.length; i += 3) {
+    const b = next[i + 1];
+    const c = next[i + 2];
+    if (b === undefined || c === undefined) {
+      continue;
+    }
+    next[i + 1] = c;
+    next[i + 2] = b;
+  }
+  geometry.setIndex(next);
+}
+
+function createRoomFloorGeometry(
+  polygon: readonly { x: number; y: number }[],
+  tileWidthMm: number,
+  tileHeightMm: number,
+): BufferGeometry | null {
+  if (polygon.length < 3) {
+    return null;
+  }
+  const first = polygon[0];
+  if (first === undefined) {
+    return null;
+  }
+  const shape = new Shape();
+  shape.moveTo(first.x, first.y);
+  for (let index = 1; index < polygon.length; index += 1) {
+    const point = polygon[index];
+    if (point === undefined) {
+      continue;
+    }
+    shape.lineTo(point.x, point.y);
+  }
+  shape.closePath();
+  const geometry = new ShapeGeometry(shape);
+  const position = geometry.getAttribute("position");
+  const uv = geometry.getAttribute("uv");
+  if (position === undefined || uv === undefined) {
+    geometry.dispose();
+    return null;
+  }
+  const tileW = Math.max(tileWidthMm, 1);
+  const tileH = Math.max(tileHeightMm, 1);
+  for (let index = 0; index < position.count; index += 1) {
+    const px = position.getX(index);
+    const py = position.getY(index);
+    position.setXYZ(index, px * MM_TO_M, ROOM_FLOOR_Y_M, py * MM_TO_M);
+    uv.setXY(index, px / tileW, py / tileH);
+  }
+  position.needsUpdate = true;
+  uv.needsUpdate = true;
+  geometry.computeVertexNormals();
+  const normals = geometry.getAttribute("normal");
+  if (normals !== undefined) {
+    let sumY = 0;
+    for (let index = 0; index < normals.count; index += 1) {
+      sumY += normals.getY(index);
+    }
+    if (sumY < 0) {
+      flipIndexWinding(geometry);
+      geometry.computeVertexNormals();
+    }
+  }
+  return geometry;
+}
+
+function TexturedRoomFloorMesh({
+  geometry,
+  url,
+}: {
+  geometry: BufferGeometry;
+  url: string;
+}) {
+  const texture = useTexture(url);
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.colorSpace = SRGBColorSpace;
+  texture.flipY = false;
+  return (
+    <mesh geometry={geometry} renderOrder={0}>
+      <meshLambertMaterial
+        key={url}
+        color="#ffffff"
+        map={texture}
+        side={DoubleSide}
+      />
+    </mesh>
+  );
+}
+
+function RoomFloorMesh({
+  room,
+  covering,
+  mode,
+  groundColor,
+}: {
+  room: ResolvedPlanRoom;
+  covering: FloorCovering | null;
+  mode: Plan3dDisplayMode;
+  groundColor: string;
+}) {
+  const tileWidthMm = covering?.tileWidthMm ?? 1200;
+  const tileHeightMm = covering?.tileHeightMm ?? 200;
+  const geometry = React.useMemo(() => {
+    if (room.polygon === null) {
+      return null;
+    }
+    return createRoomFloorGeometry(room.polygon, tileWidthMm, tileHeightMm);
+  }, [room.polygon, tileWidthMm, tileHeightMm]);
+
+  React.useEffect(() => {
+    return () => {
+      geometry?.dispose();
+    };
+  }, [geometry]);
+
+  if (geometry === null) {
+    return null;
+  }
+
+  const fillColor = covering === null ? groundColor : PLAN_3D_COLORS.groundFill;
+
+  if (mode === "wireframe") {
+    return (
+      <mesh geometry={geometry} renderOrder={0}>
+        <meshBasicMaterial color={PLAN_3D_COLORS.groundWire} wireframe />
+      </mesh>
+    );
+  }
+
+  if (covering === null) {
+    return (
+      <mesh geometry={geometry} renderOrder={0}>
+        <meshLambertMaterial color={fillColor} side={DoubleSide} />
+      </mesh>
+    );
+  }
+
+  return (
+    <React.Suspense
+      fallback={
+        <mesh geometry={geometry} renderOrder={0}>
+          <meshLambertMaterial color={fillColor} side={DoubleSide} />
+        </mesh>
+      }
+    >
+      <TexturedRoomFloorMesh
+        geometry={geometry}
+        url={coveringImageUrl(covering.id)}
+      />
+    </React.Suspense>
+  );
+}
+
+function RoomFloors({
+  rooms,
+  coverings,
+  mode,
+  groundColor,
+}: {
+  rooms: readonly ResolvedPlanRoom[];
+  coverings: readonly FloorCovering[];
+  mode: Plan3dDisplayMode;
+  groundColor: string;
+}) {
+  const coveringById = React.useMemo(() => {
+    const map = new Map<number, FloorCovering>();
+    for (const covering of coverings) {
+      map.set(covering.id, covering);
+    }
+    return map;
+  }, [coverings]);
+
+  return (
+    <>
+      {rooms.map((room) => {
+        if (room.polygon === null) {
+          return null;
+        }
+        const covering =
+          room.coveringId !== null
+            ? (coveringById.get(room.coveringId) ?? null)
+            : null;
+        return (
+          <RoomFloorMesh
+            key={room.id}
+            room={room}
+            covering={covering}
+            mode={mode}
+            groundColor={groundColor}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 function GroundPlane({
   focus,
   mode,
@@ -309,12 +525,16 @@ function Scene({
   focus,
   mode,
   groundColor,
+  rooms,
+  coverings,
   onWebGLError,
 }: {
   boxes: Plan3dBox[];
   focus: SceneFocus;
   mode: Plan3dDisplayMode;
   groundColor: string;
+  rooms: readonly ResolvedPlanRoom[];
+  coverings: readonly FloorCovering[];
   onWebGLError?: (message: string) => void;
 }) {
   return (
@@ -328,6 +548,12 @@ function Scene({
         </>
       ) : null}
       <GroundPlane focus={focus} mode={mode} groundColor={groundColor} />
+      <RoomFloors
+        rooms={rooms}
+        coverings={coverings}
+        mode={mode}
+        groundColor={groundColor}
+      />
       {boxes.map((box) => (
         <SceneBox key={box.id} box={box} mode={mode} />
       ))}
@@ -348,6 +574,7 @@ export function Plan3dViewport({
   drawing,
   mode,
   groundColor,
+  coverings = [],
   onWebGLError,
 }: Plan3dViewportProps) {
   const sceneBuild = React.useMemo(() => {
@@ -367,6 +594,10 @@ export function Plan3dViewport({
 
   const boxes = sceneBuild.boxes;
   const focus = React.useMemo(() => focusFromBoxes(boxes), [boxes]);
+  const rooms = React.useMemo(
+    () => resolveRooms(drawing.rooms ?? [], drawing.lines),
+    [drawing.rooms, drawing.lines],
+  );
 
   return (
     <Canvas
@@ -379,6 +610,8 @@ export function Plan3dViewport({
         focus={focus}
         mode={mode}
         groundColor={groundColor}
+        rooms={rooms}
+        coverings={coverings}
         onWebGLError={onWebGLError}
       />
     </Canvas>

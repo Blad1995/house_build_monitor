@@ -123,12 +123,21 @@ export type PlanObject = {
   heightMm?: number;
 };
 
+export type PlanRoom = {
+  id: string;
+  name: string;
+  seedX: number;
+  seedY: number;
+  coveringId: number | null;
+};
+
 export type PlanDrawingDocument = {
   floorId: string;
   unit: typeof PLAN_UNIT;
   gridMm: number;
   lines: PlanLine[];
   objects: PlanObject[];
+  rooms: PlanRoom[];
 };
 
 export type PlanViewState = {
@@ -153,6 +162,7 @@ export function createEmptyDrawing(
     gridMm,
     lines: [],
     objects: [],
+    rooms: [],
   };
 }
 
@@ -161,7 +171,11 @@ export function ensureDrawingForFloor(
   existing: PlanDrawingDocument | undefined,
 ): PlanDrawingDocument {
   if (existing !== undefined && existing.floorId === floorId) {
-    return { ...existing, objects: existing.objects ?? [] };
+    return {
+      ...existing,
+      objects: existing.objects ?? [],
+      rooms: existing.rooms ?? [],
+    };
   }
   return createEmptyDrawing(floorId);
 }

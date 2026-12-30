@@ -36,6 +36,7 @@ Routers mount on the app in `api/app.py` with no global prefix. Swagger is at `/
 | `api/mortgages.py` | `/mortgages/*` |
 | `api/schedule.py` | `/schedule/*` |
 | `api/photos.py` | `/photos/*` |
+| `api/floor_coverings.py` | `/floor-coverings/*` |
 | `api/plans.py` | `/plans/*` |
 | `api/app.py` | `GET /health` (200 when `invoices` exists; 503 `Database schema is not ready` otherwise); `run()` runs Alembic `upgrade head` before uvicorn |
 

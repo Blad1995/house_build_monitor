@@ -19,6 +19,7 @@ from models.mortgage import (
     MortgagePaymentMark,
     MortgageRatePeriod,
 )
+from models.floor_covering import FloorCovering
 from models.photo import MediaKind, Photo
 from models.plan import PlanFloorDocumentEnvelope, StoredFloorPlan
 from models.schedule import ScheduleBudgetRef, SchedulePhase, ScheduleStatus, ScheduleTrade
@@ -225,6 +226,20 @@ def schedule_phase_from_row(row: db.SchedulePhase) -> SchedulePhase:
         status=ScheduleStatus(row.status),
         budget_links=phase_budget_refs,
         trades=[schedule_trade_from_row(trade) for trade in row.trades],
+    )
+
+
+def floor_covering_from_row(row: db.FloorCovering) -> FloorCovering:
+    return FloorCovering(
+        id=row.id,
+        name=row.name,
+        original_key=row.original_key,
+        content_type=row.content_type,
+        display_width=row.display_width,
+        display_height=row.display_height,
+        tile_width_mm=row.tile_width_mm,
+        tile_height_mm=row.tile_height_mm,
+        created_at=row.created_at,
     )
 
 

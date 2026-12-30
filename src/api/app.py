@@ -13,6 +13,7 @@ from api.auth import router as auth_router
 from api.budgets import router as budgets_router
 from api.deps import get_db_connection
 from api.equipment import router as equipment_router
+from api.floor_coverings import router as floor_coverings_router
 from api.invoices import router as invoices_router
 from api.lines import router as lines_router
 from api.mortgages import router as mortgages_router
@@ -34,6 +35,7 @@ app = FastAPI(title="House build monitor", docs_url="/ui", redoc_url=None)
 app.include_router(auth_router)
 app.include_router(budgets_router)
 app.include_router(equipment_router)
+app.include_router(floor_coverings_router)
 app.include_router(invoices_router)
 app.include_router(lines_router)
 app.include_router(mortgages_router)

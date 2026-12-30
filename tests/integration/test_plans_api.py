@@ -1,6 +1,15 @@
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
+from pathlib import Path
+
+import pytest
 from httpx import AsyncClient
+from test_photos_api import _image_bytes
+
+from api.app import app
+from api.deps import get_object_storage
+from services.object_storage import LocalFilesystemStorage
 
 SAMPLE_GROUND_BODY = {
     "floor_id": "ground",
@@ -39,6 +48,13 @@ SAMPLE_UPPER_BODY = {
     "lines": [],
     "objects": [],
 }
+
+
+@pytest.fixture()
+async def covering_client(client: AsyncClient, tmp_path: Path) -> AsyncGenerator[AsyncClient]:
+    """HTTP client with covering storage rooted in a temporary directory."""
+    app.dependency_overrides[get_object_storage] = lambda: LocalFilesystemStorage(root=tmp_path)
+    yield client
 
 
 async def test_get_plans_returns_ground_and_upper_with_null_drawings(
@@ -257,3 +273,103 @@ async def test_put_invalid_line_length_returns_422(client: AsyncClient) -> None:
     }
     response = await client.put("/plans/ground", json=body)
     assert response.status_code == 422
+
+
+async def test_put_ground_room_roundtrip(client: AsyncClient) -> None:
+    body = {
+        **SAMPLE_GROUND_BODY,
+        "rooms": [
+            {
+                "id": "room-living",
+                "name": "Living room",
+                "seed_x": 1200.5,
+                "seed_y": 800.25,
+                "covering_id": None,
+            }
+        ],
+    }
+    put = await client.put("/plans/ground", json=body)
+    assert put.status_code == 200
+    rooms = put.json()["rooms"]
+    assert len(rooms) == 1
+    room = rooms[0]
+    assert room["id"] == "room-living"
+    assert room["name"] == "Living room"
+    assert room["seed_x"] == 1200.5
+    assert room["seed_y"] == 800.25
+    assert room["covering_id"] is None
+
+    listed = await client.get("/plans")
+    assert listed.status_code == 200
+    ground = next(slot for slot in listed.json()["floors"] if slot["floor_id"] == "ground")
+    assert ground["drawing"] is not None
+    listed_rooms = ground["drawing"]["rooms"]
+    assert len(listed_rooms) == 1
+    assert listed_rooms[0]["id"] == "room-living"
+    assert listed_rooms[0]["covering_id"] is None
+
+
+async def test_put_room_with_uploaded_covering_id_roundtrip(
+    covering_client: AsyncClient,
+) -> None:
+    client = covering_client
+    image = _image_bytes()
+    files = {"file": ("oak.jpg", image, "image/jpeg")}
+    covering = await client.post(
+        "/floor-coverings",
+        data={"name": "Oak plank"},
+        files=files,
+    )
+    assert covering.status_code == 201
+    covering_id = covering.json()["id"]
+
+    body = {
+        **SAMPLE_GROUND_BODY,
+        "rooms": [
+            {
+                "id": "room-kitchen",
+                "name": "Kitchen",
+                "seed_x": 400.0,
+                "seed_y": 200.0,
+                "covering_id": covering_id,
+            }
+        ],
+    }
+    put = await client.put("/plans/ground", json=body)
+    assert put.status_code == 200
+    rooms = put.json()["rooms"]
+    assert len(rooms) == 1
+    assert rooms[0]["covering_id"] == covering_id
+
+    listed = await client.get("/plans")
+    ground = next(slot for slot in listed.json()["floors"] if slot["floor_id"] == "ground")
+    assert ground["drawing"]["rooms"][0]["covering_id"] == covering_id
+
+
+async def test_put_omitting_rooms_returns_empty_list(client: AsyncClient) -> None:
+    put = await client.put("/plans/ground", json=SAMPLE_GROUND_BODY)
+    assert put.status_code == 200
+    assert put.json()["rooms"] == []
+
+    listed = await client.get("/plans")
+    ground = next(slot for slot in listed.json()["floors"] if slot["floor_id"] == "ground")
+    assert ground["drawing"] is not None
+    assert ground["drawing"]["rooms"] == []
+
+
+async def test_put_invalid_covering_id_returns_422(client: AsyncClient) -> None:
+    for covering_id in (0, -1):
+        body = {
+            **SAMPLE_GROUND_BODY,
+            "rooms": [
+                {
+                    "id": "room-bad",
+                    "name": "Bad covering",
+                    "seed_x": 100.0,
+                    "seed_y": 100.0,
+                    "covering_id": covering_id,
+                }
+            ],
+        }
+        response = await client.put("/plans/ground", json=body)
+        assert response.status_code == 422
