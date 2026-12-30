@@ -9,6 +9,7 @@ import {
   wallPointsAttribute,
   type PlanLine,
 } from "@/lib/plan-drawing";
+import { wallLineWithJoins } from "@/lib/plan-snap";
 import { cn } from "cn";
 
 const SCREEN_STROKE_PX = 2;
@@ -180,14 +181,21 @@ export function PlanLinesLayer({
               lifting ? (selected ? "drop-shadow-md" : "opacity-45") : undefined
             }
           >
-            <PlanWallSegment line={line} selected={selected} />
+            <PlanWallSegment
+              line={wallLineWithJoins(line, lines)}
+              selected={selected}
+            />
             <LengthLabel line={line} planScale={planScale} />
           </g>
         );
       })}
       {previewLine !== null ? (
         <g aria-hidden="true">
-          <PlanWallSegment line={previewLine} selected={false} dashed />
+          <PlanWallSegment
+            line={wallLineWithJoins(previewLine, [...lines, previewLine])}
+            selected={false}
+            dashed
+          />
           <LengthLabel line={previewLine} planScale={planScale} />
         </g>
       ) : null}

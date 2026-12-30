@@ -59,6 +59,7 @@ import {
   pointInPolygon,
   resolveRooms,
 } from "@/lib/plan-rooms";
+import { snapFreeObjectToWalls, wallLineWithJoins } from "@/lib/plan-snap";
 import { cn } from "cn";
 
 const WHEEL_ZOOM_FACTOR = 1.12;
@@ -251,7 +252,7 @@ export function PlanCanvas({
   const refreshPreviewRef = React.useRef<
     (orthogonal: boolean, joinShapes?: boolean) => void
   >(() => {});
-  refreshPreviewRef.current = (orthogonal: boolean, joinShapes = false) => {
+  refreshPreviewRef.current = (orthogonal: boolean, joinShapes = true) => {
     if (!isDrawTool(activeToolRef.current)) {
       return;
     }
@@ -280,7 +281,7 @@ export function PlanCanvas({
       if (event.key !== "Control") {
         return;
       }
-      refreshPreviewRef.current(rightAngleRef.current, event.ctrlKey);
+      refreshPreviewRef.current(rightAngleRef.current, true);
     }
     window.addEventListener("keydown", onControl);
     window.addEventListener("keyup", onControl);
@@ -291,10 +292,7 @@ export function PlanCanvas({
   }, []);
 
   React.useEffect(() => {
-    refreshPreviewRef.current(
-      rightAngle,
-      pointerClientRef.current?.ctrl ?? false,
-    );
+    refreshPreviewRef.current(rightAngle, true);
   }, [rightAngle]);
 
   React.useEffect(() => {
@@ -385,11 +383,9 @@ export function PlanCanvas({
     if (objectHit !== null) {
       return { kind: "object" as const, object: objectHit };
     }
-    const lineHit = findLineAtPoint(
-      worldX,
-      worldY,
-      currentDrawing.lines,
-      extraMm,
+    const lines = currentDrawing.lines;
+    const lineHit = findLineAtPoint(worldX, worldY, lines, extraMm, (line) =>
+      wallLineWithJoins(line, lines),
     );
     if (lineHit !== null) {
       return { kind: "line" as const, line: lineHit };
@@ -477,7 +473,11 @@ export function PlanCanvas({
       facing,
       hand,
     };
-    return withStackedApplianceElevation(preview, currentDrawing.objects);
+    const wallSnapped = snapFreeObjectToWalls(preview, currentDrawing.lines, {
+      gridMm: currentDrawing.gridMm,
+      scale: currentView.scale,
+    });
+    return withStackedApplianceElevation(wallSnapped, currentDrawing.objects);
   }
 
   function previewFrom(
@@ -569,9 +569,7 @@ export function PlanCanvas({
       rooms: (current.rooms ?? []).filter((room) => room.id !== roomId),
     });
     if (selectedIdsRef.current.includes(roomId)) {
-      onSelectedIdsChange(
-        selectedIdsRef.current.filter((id) => id !== roomId),
-      );
+      onSelectedIdsChange(selectedIdsRef.current.filter((id) => id !== roomId));
     }
   }
 
@@ -721,6 +719,15 @@ export function PlanCanvas({
               : object,
           );
         }
+      } else if (sole !== undefined) {
+        const moved = translateObject(sole, dx, dy);
+        const snapped = snapFreeObjectToWalls(moved, currentDrawing.lines, {
+          gridMm: currentDrawing.gridMm,
+          scale: currentView.scale,
+        });
+        nextObjects = currentDrawing.objects.map((object) =>
+          object.id === sole.id ? snapped : object,
+        );
       }
     }
 
@@ -1107,7 +1114,7 @@ export function PlanCanvas({
 
     if (isDrawTool(tool)) {
       const orthogonal = rightAngleRef.current;
-      const joinShapes = event.ctrlKey;
+      const joinShapes = true;
       const anchor = lineAnchorRef.current;
 
       if (anchor !== null && linePointerRef.current === null) {
@@ -1248,15 +1255,21 @@ export function PlanCanvas({
       if (shapeDrag.anchorKind === "line" && shapeDrag.anchorLine !== null) {
         anchorX = shapeDrag.anchorLine.x1;
         anchorY = shapeDrag.anchorLine.y1;
-        joinShapes = event.ctrlKey;
+        joinShapes = true;
       } else if (
         shapeDrag.anchorKind === "object" &&
         shapeDrag.anchorObject !== null
       ) {
         anchorX = shapeDrag.anchorObject.x;
         anchorY = shapeDrag.anchorObject.y;
+        const soleFreeObject =
+          shapeDrag.lineOrigins.length === 0 &&
+          shapeDrag.objectOrigins.length === 1 &&
+          !isOpeningKind(shapeDrag.anchorObject.kind);
         joinShapes =
-          event.ctrlKey && !isOpeningKind(shapeDrag.anchorObject.kind);
+          event.ctrlKey &&
+          !isOpeningKind(shapeDrag.anchorObject.kind) &&
+          !soleFreeObject;
       }
       const rawX = anchorX + (point.x - shapeDrag.grabX);
       const rawY = anchorY + (point.y - shapeDrag.grabY);
@@ -1320,7 +1333,7 @@ export function PlanCanvas({
       const point = snappedPoint(event.clientX, event.clientY, {
         anchor,
         orthogonal: rightAngleRef.current,
-        joinShapes: event.ctrlKey,
+        joinShapes: true,
         exceptLineId: endpointDrag.lineId,
       });
       if (point === null) {
@@ -1349,7 +1362,7 @@ export function PlanCanvas({
       const end = snappedPoint(event.clientX, event.clientY, {
         anchor,
         orthogonal: rightAngleRef.current,
-        joinShapes: event.ctrlKey,
+        joinShapes: true,
       });
       if (end === null) {
         return;
@@ -1492,7 +1505,7 @@ export function PlanCanvas({
         const end = snappedPoint(event.clientX, event.clientY, {
           anchor,
           orthogonal: rightAngleRef.current,
-          joinShapes: event.ctrlKey,
+          joinShapes: true,
         });
         if (end !== null) {
           completeLineAt(end.x, end.y);
@@ -1696,20 +1709,20 @@ export function PlanCanvas({
                   ? " · F flips wall side"
                   : " · F flips"
                 : ""}
-              {placeCatalog?.placement === "wall"
-                ? " · Move near a wall to snap"
-                : ""}
+              {" · Move near a wall to snap"}
             </span>
           ) : isDrawTool(activeTool) ? (
             <span>
               {rightAngle
                 ? "Right angle is on"
                 : "Turn on Right angle for a right angle"}
-              {" · "}Ctrl snaps to other shapes
+              {" · "}Walls snap to other walls
               {` · thickness ${wallThicknessMm} mm`}
             </span>
           ) : activeTool === "room" ? (
-            <span className={roomHint !== null ? "text-destructive" : undefined}>
+            <span
+              className={roomHint !== null ? "text-destructive" : undefined}
+            >
               {roomHint ?? "Click inside a closed wall loop to add a room"}
             </span>
           ) : activeTool === "select" &&
