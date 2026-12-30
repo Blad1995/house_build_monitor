@@ -286,9 +286,12 @@ export function screenToWorld(
   };
 }
 
+/** Floor for world-space snap so zooming in does not shrink the snap zone. */
+export const MIN_SNAP_WORLD_MM = 150;
+
 /** Snap tolerance in world mm from a screen-pixel radius at the current zoom. */
 export function snapRadiusMm(scale: number, screenPx = 12): number {
-  return screenPx / scale;
+  return Math.max(screenPx / scale, MIN_SNAP_WORLD_MM);
 }
 
 function snapToGrid(value: number, gridMm: number): number {
@@ -344,7 +347,7 @@ export type SnapPointOptions = {
   endpoints?: readonly { x: number; y: number }[];
   anchor?: { x: number; y: number } | null;
   orthogonal?: boolean;
-  /** Hold Ctrl to snap onto corners and edges of other shapes. */
+  /** Snap onto corners and edges of other shapes. */
   joinShapes?: boolean;
   joinLines?: readonly PlanLine[];
   exceptLineId?: string;
@@ -414,7 +417,7 @@ function shapeOutline(line: PlanLine): { x: number; y: number }[] {
 }
 
 /**
- * Corners and edge points other shapes can snap to while Ctrl is held.
+ * Corners and edge points other shapes can snap to when joining.
  */
 export function collectJoinTargets(
   lines: readonly PlanLine[],
@@ -485,7 +488,7 @@ function findJoinSnap(
 
 /**
  * Snap a world point to the grid, to a right angle when that snap is on,
- * and onto other shapes when Ctrl is held.
+ * and onto other shapes when join is enabled.
  */
 export function snapWorldPoint(
   x: number,
@@ -644,13 +647,15 @@ export function findLineAtPoint(
   worldY: number,
   lines: readonly PlanLine[],
   toleranceMm: number,
+  hitGeometry?: (line: PlanLine) => PlanLine,
 ): PlanLine | null {
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const line = lines[index];
     if (line === undefined) {
       continue;
     }
-    if (hitTestLine(worldX, worldY, line, toleranceMm)) {
+    const geometry = hitGeometry !== undefined ? hitGeometry(line) : line;
+    if (hitTestLine(worldX, worldY, geometry, toleranceMm)) {
       return line;
     }
   }

@@ -46,3 +46,9 @@ repos:
         language: system
         files: ^frontend/
         pass_filenames: false
+      - id: frontend-snap-tests
+        name: snap tests (frontend)
+        entry: bun --cwd frontend run test:snap
+        language: system
+        files: ^frontend/src/lib/plan-(snap|drawing)
+        pass_filenames: false

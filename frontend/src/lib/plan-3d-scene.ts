@@ -25,6 +25,7 @@ import {
   type PlanLine,
   type PlanObject,
 } from "@/lib/plan-drawing";
+import { wallLineWithJoins } from "@/lib/plan-snap";
 
 export {
   MM_TO_M,
@@ -305,11 +306,22 @@ function wallSegmentToBox(
   };
 }
 
+function startPadAlong(joined: PlanLine, original: PlanLine): number {
+  const length = lineLengthMm(joined);
+  if (length < 0.001) {
+    return 0;
+  }
+  const ux = (joined.x2 - joined.x1) / length;
+  const uy = (joined.y2 - joined.y1) / length;
+  return (original.x1 - joined.x1) * ux + (original.y1 - joined.y1) * uy;
+}
+
 function splitWallAroundOpenings(
   line: PlanLine,
   wallBox: Plan3dBox,
   holeObjects: PlanObject[],
   objectBoxes: ReadonlyMap<string, Plan3dBox>,
+  holeLine: PlanLine = line,
 ): { boxes: Plan3dBox[]; cutObjectIds: string[] } {
   const overlapping = holeObjects.filter((object) => {
     const objectBox = objectBoxes.get(object.id);
@@ -320,11 +332,15 @@ function splitWallAroundOpenings(
     return { boxes: [wallBox], cutObjectIds: [] };
   }
 
+  const uOffset = startPadAlong(line, holeLine);
   const holes: { objectId: string; rect: WallPlaneRect }[] = [];
   for (const object of overlapping) {
-    const rect = holeRectOnWall(line, object);
+    const rect = holeRectOnWall(holeLine, object);
     if (rect !== null) {
-      holes.push({ objectId: object.id, rect });
+      holes.push({
+        objectId: object.id,
+        rect: { ...rect, u0: rect.u0 + uOffset, u1: rect.u1 + uOffset },
+      });
     }
   }
 
@@ -461,12 +477,14 @@ export function drawingTo3dBoxes(drawing: PlanDrawingDocument): Plan3dBox[] {
   const wallBoxes: Plan3dBox[] = [];
 
   for (const line of drawing.lines) {
-    const wallBox = wallToBox(line);
+    const joined = wallLineWithJoins(line, drawing.lines);
+    const wallBox = wallToBox(joined);
     const { boxes, cutObjectIds } = splitWallAroundOpenings(
-      line,
+      joined,
       wallBox,
       holeObjects,
       objectBoxes,
+      line,
     );
     wallBoxes.push(...boxes);
     for (const id of cutObjectIds) {
