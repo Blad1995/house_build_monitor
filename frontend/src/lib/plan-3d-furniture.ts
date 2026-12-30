@@ -1,14 +1,8 @@
+import { object3dBottomMm, objectBodyHeightMm } from "@/lib/plan-catalog";
 import {
-  object3dBottomMm,
-  objectBodyHeightMm,
-  worldFromLocal,
-} from "@/lib/plan-catalog";
-import {
-  MM_TO_M,
   PLAN_3D_COLORS,
+  plan3dBoxFromLocal,
   type Plan3dBox,
-  type Plan3dMaterial,
-  type Plan3dShape,
 } from "@/lib/plan-3d-model";
 import {
   MIN_LINE_LENGTH_MM,
@@ -44,53 +38,7 @@ export function isPlan3dFurnitureKind(
   return (PLAN_3D_FURNITURE_KINDS as readonly string[]).includes(kind);
 }
 
-type LocalPart = {
-  id: string;
-  localX: number;
-  localY: number;
-  centerYMm: number;
-  widthMm: number;
-  heightMm: number;
-  depthMm: number;
-  rotationYOffset?: number;
-  color?: string;
-  edgeColor?: string;
-  material?: Plan3dMaterial;
-  opacity?: number;
-  shape?: Plan3dShape;
-};
-
-function sizeMm(value: number): number {
-  return Math.max(MIN_LINE_LENGTH_MM, value);
-}
-
-function objectRotationY(object: PlanObject): number {
-  return (-object.rotationDeg * Math.PI) / 180;
-}
-
-function part(object: PlanObject, spec: LocalPart): Plan3dBox {
-  const centerPlan = worldFromLocal(spec.localX, spec.localY, object);
-  return {
-    id: spec.id,
-    source: "object",
-    position: {
-      x: centerPlan.x * MM_TO_M,
-      y: spec.centerYMm * MM_TO_M,
-      z: centerPlan.y * MM_TO_M,
-    },
-    size: {
-      x: sizeMm(spec.widthMm) * MM_TO_M,
-      y: sizeMm(spec.heightMm) * MM_TO_M,
-      z: sizeMm(spec.depthMm) * MM_TO_M,
-    },
-    rotationY: objectRotationY(object) + (spec.rotationYOffset ?? 0),
-    color: spec.color,
-    edgeColor: spec.edgeColor,
-    material: spec.material,
-    opacity: spec.opacity,
-    shape: spec.shape,
-  };
-}
+const part = plan3dBoxFromLocal;
 
 function chairToBoxes(object: PlanObject): Plan3dBox[] {
   const bottomMm = object3dBottomMm(object);
