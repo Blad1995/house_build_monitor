@@ -25,9 +25,9 @@ from services.photos import (
     PhotoLinkError,
     PhotoNotFoundError,
     PhotoTooLargeError,
-    build_display_jpeg,
     create_photo,
     delete_photo,
+    encode_display_jpeg,
     get_photo,
     list_photos,
     update_photo,
@@ -169,7 +169,7 @@ async def get_photo_display(
         _raise_photo_service_error(exc, log, event_prefix="get_photo_display")
     try:
         original = storage.read(photo.original_key)
-        content = build_display_jpeg(original)
+        content = await encode_display_jpeg(original)
     except PhotoInvalidTypeError as exc:
         _raise_photo_service_error(exc, log, event_prefix="get_photo_display")
     except OSError as exc:

@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+import atexit
+import os
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import PurePosixPath
 
@@ -31,6 +35,20 @@ _FORMAT_TO_EXTENSION: dict[str, str] = {
 _DISPLAY_MAX_LONG_EDGE = 1600
 _DISPLAY_JPEG_QUALITY = 82
 _WINDOWS_FORBIDDEN = re.compile(r'[\\/:*?"<>|]')
+
+
+def _photo_cpu_workers() -> int:
+    count = os.process_cpu_count()
+    if count is None or count < 1:
+        return 4
+    return count
+
+
+_DISPLAY_EXECUTOR = ThreadPoolExecutor(
+    max_workers=_photo_cpu_workers(),
+    thread_name_prefix="photo-display",
+)
+atexit.register(_DISPLAY_EXECUTOR.shutdown, wait=False)
 
 
 class PhotoNotFoundError(Exception):
@@ -151,6 +169,15 @@ def build_display_jpeg(body: bytes) -> bytes:
     return buffer.getvalue()
 
 
+async def encode_display_jpeg(body: bytes) -> bytes:
+    """Encode the display JPEG off the event loop so concurrent requests overlap."""
+    return await asyncio.get_running_loop().run_in_executor(
+        _DISPLAY_EXECUTOR,
+        build_display_jpeg,
+        body,
+    )
+
+
 async def _validate_trade_link(
     session: AsyncSession,
     *,
@@ -204,7 +231,16 @@ async def create_photo(
 ) -> Photo:
     """Persist a new photo and its original media object."""
     log = logger.bind(phase_id=data.phase_id, trade_id=data.trade_id)
-    content_type, extension, display_width, display_height = validate_photo_upload(data.body)
+    (
+        content_type,
+        extension,
+        display_width,
+        display_height,
+    ) = await asyncio.get_running_loop().run_in_executor(
+        _DISPLAY_EXECUTOR,
+        validate_photo_upload,
+        data.body,
+    )
     log = log.bind(content_type=content_type, byte_size=len(data.body))
 
     await _validate_trade_link(session, phase_id=data.phase_id, trade_id=data.trade_id)

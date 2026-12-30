@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import threading
 from collections.abc import AsyncGenerator
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -12,7 +14,7 @@ from test_schedule_api import _create_phase, _create_trade
 from api.app import app
 from api.deps import get_object_storage
 from services.object_storage import LocalFilesystemStorage
-from services.photos import _photo_key, storage_slug
+from services.photos import _photo_key, encode_display_jpeg, storage_slug
 from settings import get_settings
 
 
@@ -101,6 +103,50 @@ async def test_display_jpeg_is_derived_and_not_stored(
     assert rendered.format == "JPEG"
     assert rendered.size == (1600, 800)
     assert _stored_files(tmp_path) == stored
+
+
+async def test_encode_display_jpeg_runs_in_thread_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services import photos as photos_service
+
+    caller_id = threading.get_ident()
+    worker_ids: list[int] = []
+    real = photos_service.build_display_jpeg
+
+    def tracking(body: bytes) -> bytes:
+        worker_ids.append(threading.get_ident())
+        return real(body)
+
+    monkeypatch.setattr(photos_service, "build_display_jpeg", tracking)
+    encoded = await encode_display_jpeg(_image_bytes(size=(32, 24)))
+    assert worker_ids != []
+    assert worker_ids[0] != caller_id
+    assert Image.open(BytesIO(encoded)).format == "JPEG"
+
+
+async def test_parallel_display_requests(
+    photo_client: AsyncClient,
+    tmp_path: Path,
+) -> None:
+    client = photo_client
+    ids: list[int] = []
+    for index in range(4):
+        created = await _post_photo(
+            client,
+            _image_bytes(size=(2000, 1000)),
+            data={"name": f"Parallel {index}"},
+        )
+        assert created.status_code == 201
+        ids.append(created.json()["id"])
+
+    display_calls = [client.get(f"/photos/{photo_id}/display") for photo_id in ids]
+    responses = await asyncio.gather(*display_calls)
+    assert [response.status_code for response in responses] == [200, 200, 200, 200]
+    for response in responses:
+        assert response.headers["content-type"].startswith("image/jpeg")
+        assert Image.open(BytesIO(response.content)).size == (1600, 800)
+    assert len(_stored_files(tmp_path)) == 4
 
 
 async def test_png_and_webp_uploads(photo_client: AsyncClient, tmp_path: Path) -> None:
