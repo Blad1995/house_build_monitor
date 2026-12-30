@@ -1,12 +1,14 @@
 import {
+  isPlan3dKitchenKind,
+  kitchenToBoxes,
+  stairsToBoxes,
+  windowToBoxes,
+} from "@/lib/plan-3d-fixtures";
+import {
   furnitureToBoxes,
   isPlan3dFurnitureKind,
 } from "@/lib/plan-3d-furniture";
-import {
-  MM_TO_M,
-  type Plan3dBox,
-  type Plan3dWedgeHighZ,
-} from "@/lib/plan-3d-model";
+import { MM_TO_M, type Plan3dBox } from "@/lib/plan-3d-model";
 import {
   object3dBottomMm,
   objectBodyHeightMm,
@@ -51,38 +53,6 @@ export function isPlan3dHoleKind(
 }
 
 export const LEAF_THICKNESS_MM = 40;
-
-export const WORKTOP_THICKNESS_MM = 40;
-
-export const FRIDGE_PANEL_THICKNESS_MM = 20;
-
-export const STAIRS_LANDING_DEPTH_MM = 280;
-
-export const STAIRS_LANDING_SLAB_MM = 80;
-
-export const SINK_BASIN_INSET_MM = 40;
-
-export const SINK_BASIN_DEPTH_MM = 100;
-
-export const FAUCET_STEM_HEIGHT_MM = 160;
-
-export const FAUCET_STEM_SIZE_MM = 30;
-
-export const FAUCET_SPOUT_LENGTH_MM = 110;
-
-export const FAUCET_SPOUT_SIZE_MM = 22;
-
-const CLOSED_FRONT_PANEL_KINDS = [
-  "fridge",
-  "fridge-60",
-  "fridge-90",
-  "cupboard",
-  "cupboard-overhead",
-] as const satisfies readonly PlanCatalogKind[];
-
-function isClosedFrontPanelKind(kind: PlanCatalogKind): boolean {
-  return (CLOSED_FRONT_PANEL_KINDS as readonly string[]).includes(kind);
-}
 
 export const WALL_FADE_START_M = 5;
 export const WALL_FADE_END_M = 1.5;
@@ -476,275 +446,8 @@ function objectToBox(object: PlanObject): Plan3dBox {
   };
 }
 
-function cupboardWorktopToBox(object: PlanObject): Plan3dBox {
-  const bottomMm = object3dBottomMm(object);
-  const carcassTopMm = bottomMm + objectBodyHeightMm(object);
-
-  return {
-    id: `${object.id}:worktop`,
-    source: "object",
-    position: {
-      x: object.x * MM_TO_M,
-      y: (carcassTopMm + WORKTOP_THICKNESS_MM / 2) * MM_TO_M,
-      z: object.y * MM_TO_M,
-    },
-    size: {
-      x: object.widthMm * MM_TO_M,
-      y: WORKTOP_THICKNESS_MM * MM_TO_M,
-      z: object.depthMm * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function sinkBasinToBox(object: PlanObject): Plan3dBox {
-  const bottomMm = object3dBottomMm(object);
-  const heightMm = objectBodyHeightMm(object);
-  const topMm = bottomMm + heightMm;
-  const basinWidthMm = Math.max(
-    MIN_LINE_LENGTH_MM,
-    object.widthMm - 2 * SINK_BASIN_INSET_MM,
-  );
-  const basinDepthMm = Math.max(
-    MIN_LINE_LENGTH_MM,
-    object.depthMm - 2 * SINK_BASIN_INSET_MM,
-  );
-
-  return {
-    id: `${object.id}:basin`,
-    source: "object",
-    position: {
-      x: object.x * MM_TO_M,
-      y: (topMm - SINK_BASIN_DEPTH_MM / 2) * MM_TO_M,
-      z: object.y * MM_TO_M,
-    },
-    size: {
-      x: basinWidthMm * MM_TO_M,
-      y: SINK_BASIN_DEPTH_MM * MM_TO_M,
-      z: basinDepthMm * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function sinkFaucetStemToBox(object: PlanObject): Plan3dBox {
-  const bottomMm = object3dBottomMm(object);
-  const heightMm = objectBodyHeightMm(object);
-  const topMm = bottomMm + heightMm;
-  const stemLocalY = -object.depthMm / 2 + SINK_BASIN_INSET_MM;
-  const centerPlan = worldFromLocal(0, stemLocalY, object);
-
-  return {
-    id: `${object.id}:faucet-stem`,
-    source: "object",
-    position: {
-      x: centerPlan.x * MM_TO_M,
-      y: (topMm + FAUCET_STEM_HEIGHT_MM / 2) * MM_TO_M,
-      z: centerPlan.y * MM_TO_M,
-    },
-    size: {
-      x: FAUCET_STEM_SIZE_MM * MM_TO_M,
-      y: FAUCET_STEM_HEIGHT_MM * MM_TO_M,
-      z: FAUCET_STEM_SIZE_MM * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function sinkFaucetSpoutToBox(object: PlanObject): Plan3dBox {
-  const bottomMm = object3dBottomMm(object);
-  const heightMm = objectBodyHeightMm(object);
-  const topMm = bottomMm + heightMm;
-  const stemLocalY = -object.depthMm / 2 + SINK_BASIN_INSET_MM;
-  const spoutLocalY = stemLocalY + FAUCET_SPOUT_LENGTH_MM / 2;
-  const centerPlan = worldFromLocal(0, spoutLocalY, object);
-
-  return {
-    id: `${object.id}:faucet-spout`,
-    source: "object",
-    position: {
-      x: centerPlan.x * MM_TO_M,
-      y: (topMm + FAUCET_STEM_HEIGHT_MM - FAUCET_SPOUT_SIZE_MM / 2) * MM_TO_M,
-      z: centerPlan.y * MM_TO_M,
-    },
-    size: {
-      x: FAUCET_STEM_SIZE_MM * MM_TO_M,
-      y: FAUCET_SPOUT_SIZE_MM * MM_TO_M,
-      z: FAUCET_SPOUT_LENGTH_MM * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function fridgeDoorPanelToBox(object: PlanObject, side: "L" | "R"): Plan3dBox {
-  const bottomMm = object3dBottomMm(object);
-  const heightMm = objectBodyHeightMm(object);
-  const halfWidthMm = object.widthMm / 2;
-  const facing = object.facing === -1 ? -1 : 1;
-  const localX = side === "L" ? -object.widthMm / 4 : object.widthMm / 4;
-  const localY = facing * (object.depthMm / 2 + FRIDGE_PANEL_THICKNESS_MM / 2);
-  const centerPlan = worldFromLocal(localX, localY, object);
-
-  return {
-    id: `${object.id}:door-${side}`,
-    source: "object",
-    position: {
-      x: centerPlan.x * MM_TO_M,
-      y: (bottomMm + heightMm / 2) * MM_TO_M,
-      z: centerPlan.y * MM_TO_M,
-    },
-    size: {
-      x: halfWidthMm * MM_TO_M,
-      y: heightMm * MM_TO_M,
-      z: FRIDGE_PANEL_THICKNESS_MM * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function cabinetDoorLeafToBox(object: PlanObject, side: "L" | "R"): Plan3dBox {
-  const bottomMm = object3dBottomMm(object);
-  const heightMm = objectBodyHeightMm(object);
-  const leafWidthMm = object.widthMm / 2;
-  const facing = object.facing === -1 ? -1 : 1;
-  const hingeLocalX = side === "L" ? -object.widthMm / 2 : object.widthMm / 2;
-  const thicknessOffset = (side === "L" ? -1 : 1) * (LEAF_THICKNESS_MM / 2);
-  const centerPlan = worldFromLocal(
-    hingeLocalX + thicknessOffset,
-    facing * (object.depthMm / 2 + leafWidthMm / 2),
-    object,
-  );
-
-  return {
-    id: `${object.id}:leaf-${side}`,
-    source: "object",
-    position: {
-      x: centerPlan.x * MM_TO_M,
-      y: (bottomMm + heightMm / 2) * MM_TO_M,
-      z: centerPlan.y * MM_TO_M,
-    },
-    size: {
-      x: LEAF_THICKNESS_MM * MM_TO_M,
-      y: heightMm * MM_TO_M,
-      z: leafWidthMm * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function stairsUFlightPlanCenter(
-  object: PlanObject,
-  side: "L" | "R",
-): { x: number; y: number } {
-  const localX = side === "L" ? -object.widthMm / 4 : object.widthMm / 4;
-  return worldFromLocal(localX, 0, object);
-}
-
-function stairsUFlightToBox(
-  object: PlanObject,
-  side: "L" | "R",
-  highZ: Plan3dWedgeHighZ,
-  bottomMm: number,
-  heightMm: number,
-): Plan3dBox {
-  const flightWidthMm = object.widthMm / 2;
-  const centerPlan = stairsUFlightPlanCenter(object, side);
-
-  return {
-    id: `${object.id}:flight-${side}`,
-    source: "object",
-    shape: "wedge",
-    wedgeHighZ: highZ,
-    position: {
-      x: centerPlan.x * MM_TO_M,
-      y: (bottomMm + heightMm / 2) * MM_TO_M,
-      z: centerPlan.y * MM_TO_M,
-    },
-    size: {
-      x: flightWidthMm * MM_TO_M,
-      y: heightMm * MM_TO_M,
-      z: object.depthMm * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function stairsUFlightFillToBox(
-  object: PlanObject,
-  side: "L" | "R",
-  bottomMm: number,
-  heightMm: number,
-): Plan3dBox {
-  const flightWidthMm = object.widthMm / 2;
-  const centerPlan = stairsUFlightPlanCenter(object, side);
-
-  return {
-    id: `${object.id}:flight-${side}-fill`,
-    source: "object",
-    position: {
-      x: centerPlan.x * MM_TO_M,
-      y: (bottomMm + heightMm / 2) * MM_TO_M,
-      z: centerPlan.y * MM_TO_M,
-    },
-    size: {
-      x: flightWidthMm * MM_TO_M,
-      y: heightMm * MM_TO_M,
-      z: object.depthMm * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function stairsULandingToBox(object: PlanObject): Plan3dBox {
-  const bottomMm = object3dBottomMm(object);
-  const heightMm = objectBodyHeightMm(object);
-  const landingDepthMm = Math.min(
-    STAIRS_LANDING_DEPTH_MM,
-    Math.max(MIN_LINE_LENGTH_MM, object.depthMm / 6),
-  );
-  const centerPlan = worldFromLocal(
-    0,
-    -object.depthMm / 2 + landingDepthMm / 2,
-    object,
-  );
-
-  return {
-    id: `${object.id}:landing`,
-    source: "object",
-    position: {
-      x: centerPlan.x * MM_TO_M,
-      y: (bottomMm + heightMm / 2 + STAIRS_LANDING_SLAB_MM / 2) * MM_TO_M,
-      z: centerPlan.y * MM_TO_M,
-    },
-    size: {
-      x: object.widthMm * MM_TO_M,
-      y: STAIRS_LANDING_SLAB_MM * MM_TO_M,
-      z: landingDepthMm * MM_TO_M,
-    },
-    rotationY: (-object.rotationDeg * Math.PI) / 180,
-  };
-}
-
-function stairsUToBoxes(object: PlanObject): Plan3dBox[] {
-  const bottomMm = object3dBottomMm(object);
-  const heightMm = objectBodyHeightMm(object);
-  const halfHeightMm = heightMm / 2;
-  const mirrored = object.hand === "right";
-  const lowerSide: "L" | "R" = mirrored ? "R" : "L";
-  const upperSide: "L" | "R" = mirrored ? "L" : "R";
-
-  return [
-    stairsUFlightToBox(object, lowerSide, "neg", bottomMm, halfHeightMm),
-    stairsUFlightFillToBox(object, upperSide, bottomMm, halfHeightMm),
-    stairsUFlightToBox(
-      object,
-      upperSide,
-      "pos",
-      bottomMm + halfHeightMm,
-      halfHeightMm,
-    ),
-    stairsULandingToBox(object),
-  ];
+function isWindowKind(kind: PlanCatalogKind): boolean {
+  return kind === "window-opening" || kind === "window-sliding";
 }
 
 export function drawingTo3dBoxes(drawing: PlanDrawingDocument): Plan3dBox[] {
@@ -776,6 +479,8 @@ export function drawingTo3dBoxes(drawing: PlanDrawingDocument): Plan3dBox[] {
       (object) =>
         object.kind !== "stairs-u" &&
         !isPlan3dFurnitureKind(object.kind) &&
+        !isPlan3dKitchenKind(object.kind) &&
+        !isWindowKind(object.kind) &&
         !(isPlan3dHoleKind(object.kind) && cutOpeningIds.has(object.id)),
     )
     .map(objectToBox);
@@ -784,6 +489,14 @@ export function drawingTo3dBoxes(drawing: PlanDrawingDocument): Plan3dBox[] {
     .filter((object) => isPlan3dFurnitureKind(object.kind))
     .flatMap(furnitureToBoxes);
 
+  const kitchenBoxes = drawing.objects
+    .filter((object) => isPlan3dKitchenKind(object.kind))
+    .flatMap(kitchenToBoxes);
+
+  const windowBoxes = drawing.objects
+    .filter((object) => isWindowKind(object.kind))
+    .flatMap(windowToBoxes);
+
   const doorLeafBoxes = drawing.objects
     .filter(
       (object) =>
@@ -791,45 +504,17 @@ export function drawingTo3dBoxes(drawing: PlanDrawingDocument): Plan3dBox[] {
     )
     .map(doorOpeningLeafToBox);
 
-  const cupboardWorktopBoxes = drawing.objects
-    .filter((object) => object.kind === "cupboard")
-    .map(cupboardWorktopToBox);
-
-  const fridgeDoorPanelBoxes = drawing.objects
-    .filter((object) => isClosedFrontPanelKind(object.kind))
-    .flatMap((object) => [
-      fridgeDoorPanelToBox(object, "L"),
-      fridgeDoorPanelToBox(object, "R"),
-    ]);
-
-  const cabinetDoorLeafBoxes = drawing.objects
-    .filter((object) => object.kind === "bookshelf")
-    .flatMap((object) => [
-      cabinetDoorLeafToBox(object, "L"),
-      cabinetDoorLeafToBox(object, "R"),
-    ]);
-
-  const sinkExtraBoxes = drawing.objects
-    .filter((object) => object.kind === "sink")
-    .flatMap((object) => [
-      sinkBasinToBox(object),
-      sinkFaucetStemToBox(object),
-      sinkFaucetSpoutToBox(object),
-    ]);
-
   const stairsBoxes = drawing.objects
     .filter((object) => object.kind === "stairs-u")
-    .flatMap(stairsUToBoxes);
+    .flatMap(stairsToBoxes);
 
   return [
     ...wallBoxes,
     ...objectBoxesOut,
     ...furnitureBoxes,
+    ...kitchenBoxes,
+    ...windowBoxes,
     ...doorLeafBoxes,
-    ...cupboardWorktopBoxes,
-    ...fridgeDoorPanelBoxes,
-    ...cabinetDoorLeafBoxes,
-    ...sinkExtraBoxes,
     ...stairsBoxes,
   ];
 }

@@ -1,3 +1,6 @@
+import { worldFromLocal } from "@/lib/plan-catalog";
+import { MIN_LINE_LENGTH_MM, type PlanObject } from "@/lib/plan-drawing";
+
 export const MM_TO_M = 0.001;
 
 export type Plan3dWedgeHighZ = "pos" | "neg";
@@ -47,4 +50,59 @@ export const PLAN_3D_COLORS = {
   plantFill: "#7d9a78",
   plantEdge: "#4a5f46",
   screenFill: "#3a4146",
+  applianceFill: "#d5dbe0",
+  applianceEdge: "#5c656b",
+  hobFill: "#2f3438",
+  stairFill: "#c4b49a",
+  stairEdge: "#6a5c48",
+  worktopFill: "#ece4d8",
+  worktopEdge: "#8a7d6e",
 } as const;
+
+export type Plan3dLocalPart = {
+  id: string;
+  localX: number;
+  localY: number;
+  centerYMm: number;
+  widthMm: number;
+  heightMm: number;
+  depthMm: number;
+  rotationYOffset?: number;
+  color?: string;
+  edgeColor?: string;
+  material?: Plan3dMaterial;
+  opacity?: number;
+  shape?: Plan3dShape;
+};
+
+function sizeMm(value: number): number {
+  return Math.max(MIN_LINE_LENGTH_MM, value);
+}
+
+export function plan3dBoxFromLocal(
+  object: PlanObject,
+  spec: Plan3dLocalPart,
+): Plan3dBox {
+  const centerPlan = worldFromLocal(spec.localX, spec.localY, object);
+  return {
+    id: spec.id,
+    source: "object",
+    position: {
+      x: centerPlan.x * MM_TO_M,
+      y: spec.centerYMm * MM_TO_M,
+      z: centerPlan.y * MM_TO_M,
+    },
+    size: {
+      x: sizeMm(spec.widthMm) * MM_TO_M,
+      y: sizeMm(spec.heightMm) * MM_TO_M,
+      z: sizeMm(spec.depthMm) * MM_TO_M,
+    },
+    rotationY:
+      (-object.rotationDeg * Math.PI) / 180 + (spec.rotationYOffset ?? 0),
+    color: spec.color,
+    edgeColor: spec.edgeColor,
+    material: spec.material,
+    opacity: spec.opacity,
+    shape: spec.shape,
+  };
+}
