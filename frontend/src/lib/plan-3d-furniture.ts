@@ -13,14 +13,20 @@ import {
 export const PLAN_3D_FURNITURE_KINDS = [
   "chair",
   "office-chair",
+  "chair-child",
   "couch",
   "couch-loveseat",
   "couch-corner",
   "table",
   "coffee-table",
+  "table-child",
+  "desk-child",
   "bed",
   "bed-double",
+  "bed-child",
+  "bunk-bed",
   "night-stand",
+  "toy-chest",
   "shower",
   "bathtub",
   "toilet",
@@ -39,6 +45,10 @@ export function isPlan3dFurnitureKind(
 }
 
 const part = plan3dBoxFromLocal;
+
+function facingSign(object: PlanObject): 1 | -1 {
+  return object.facing === -1 ? -1 : 1;
+}
 
 function chairToBoxes(object: PlanObject): Plan3dBox[] {
   const bottomMm = object3dBottomMm(object);
@@ -81,6 +91,28 @@ function chairToBoxes(object: PlanObject): Plan3dBox[] {
       widthMm: object.widthMm - inset * 2,
       heightMm: 22,
       depthMm: 22,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:rail-side-l`,
+      localX: -(object.widthMm / 2 - inset),
+      localY: 0,
+      centerYMm: bottomMm + seatH * 0.32,
+      widthMm: 18,
+      heightMm: 18,
+      depthMm: object.depthMm - inset * 2,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:rail-side-r`,
+      localX: object.widthMm / 2 - inset,
+      localY: 0,
+      centerYMm: bottomMm + seatH * 0.32,
+      widthMm: 18,
+      heightMm: 18,
+      depthMm: object.depthMm - inset * 2,
       color: colors.woodFill,
       edgeColor: colors.woodEdge,
     }),
@@ -459,6 +491,7 @@ function tableToBoxes(object: PlanObject): Plan3dBox[] {
   const topT = Math.min(50, heightMm * 0.12);
   const leg = Math.min(70, object.widthMm * 0.06, object.depthMm * 0.08);
   const inset = Math.min(80, object.widthMm * 0.08, object.depthMm * 0.1);
+  const apronH = Math.min(70, heightMm * 0.12);
   const boxes: Plan3dBox[] = [
     part(object, {
       id: `${object.id}:top`,
@@ -468,6 +501,17 @@ function tableToBoxes(object: PlanObject): Plan3dBox[] {
       widthMm: object.widthMm,
       heightMm: topT,
       depthMm: object.depthMm,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:apron-w`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + heightMm - topT - apronH / 2,
+      widthMm: object.widthMm - inset,
+      heightMm: apronH,
+      depthMm: Math.max(24, object.depthMm - inset * 2),
       color: colors.woodFill,
       edgeColor: colors.woodEdge,
     }),
@@ -496,13 +540,21 @@ function bedToBoxes(object: PlanObject): Plan3dBox[] {
   const bottomMm = object3dBottomMm(object);
   const heightMm = objectBodyHeightMm(object);
   const colors = PLAN_3D_COLORS;
+  const child = object.kind === "bed-child";
+  const double = object.kind === "bed-double";
   const frameH = Math.min(220, heightMm * 0.45);
   const mattressT = Math.max(MIN_LINE_LENGTH_MM, heightMm - frameH);
   const headT = Math.min(90, object.depthMm * 0.08);
-  const headH = Math.min(900, heightMm * 1.55);
+  const footT = Math.min(50, object.depthMm * 0.05);
+  const headH = Math.min(child ? 700 : 900, heightMm * (child ? 1.35 : 1.55));
+  const footH = Math.min(headH * 0.55, heightMm * 0.95);
   const pillowD = Math.min(280, object.depthMm * 0.16);
-  const pillowW = object.widthMm * 0.38;
-  return [
+  const pillowW = double ? object.widthMm * 0.38 : object.widthMm * 0.62;
+  const woodFill = child ? colors.kidsWoodFill : colors.woodFill;
+  const woodEdge = child ? colors.kidsWoodEdge : colors.woodEdge;
+  const linenFill = child ? colors.kidsFabricFill : colors.linenFill;
+  const linenEdge = child ? colors.kidsFabricEdge : colors.linenEdge;
+  const boxes: Plan3dBox[] = [
     part(object, {
       id: `${object.id}:frame`,
       localX: 0,
@@ -511,19 +563,30 @@ function bedToBoxes(object: PlanObject): Plan3dBox[] {
       widthMm: object.widthMm,
       heightMm: frameH,
       depthMm: object.depthMm,
-      color: colors.woodFill,
-      edgeColor: colors.woodEdge,
+      color: woodFill,
+      edgeColor: woodEdge,
     }),
     part(object, {
       id: `${object.id}:mattress`,
       localX: 0,
-      localY: headT / 2,
+      localY: (headT - footT) / 2,
       centerYMm: bottomMm + frameH + mattressT / 2,
       widthMm: object.widthMm - 40,
       heightMm: mattressT,
-      depthMm: object.depthMm - headT - 20,
-      color: colors.linenFill,
-      edgeColor: colors.linenEdge,
+      depthMm: object.depthMm - headT - footT - 16,
+      color: linenFill,
+      edgeColor: linenEdge,
+    }),
+    part(object, {
+      id: `${object.id}:duvet`,
+      localX: 0,
+      localY: headT / 2 + pillowD * 0.35,
+      centerYMm: bottomMm + frameH + mattressT + 18,
+      widthMm: object.widthMm - 60,
+      heightMm: 36,
+      depthMm: Math.max(MIN_LINE_LENGTH_MM, object.depthMm - headT - pillowD - 80),
+      color: child ? colors.kidsAccentFill : colors.linenFill,
+      edgeColor: child ? colors.kidsAccentEdge : colors.linenEdge,
     }),
     part(object, {
       id: `${object.id}:head`,
@@ -533,32 +596,81 @@ function bedToBoxes(object: PlanObject): Plan3dBox[] {
       widthMm: object.widthMm,
       heightMm: headH,
       depthMm: headT,
-      color: colors.woodFill,
-      edgeColor: colors.woodEdge,
+      color: woodFill,
+      edgeColor: woodEdge,
     }),
     part(object, {
-      id: `${object.id}:pillow-l`,
-      localX: -object.widthMm * 0.22,
-      localY: -object.depthMm / 2 + headT + pillowD / 2 + 20,
-      centerYMm: bottomMm + frameH + mattressT + 40,
-      widthMm: pillowW,
-      heightMm: 80,
-      depthMm: pillowD,
-      color: colors.linenFill,
-      edgeColor: colors.linenEdge,
-    }),
-    part(object, {
-      id: `${object.id}:pillow-r`,
-      localX: object.widthMm * 0.22,
-      localY: -object.depthMm / 2 + headT + pillowD / 2 + 20,
-      centerYMm: bottomMm + frameH + mattressT + 40,
-      widthMm: pillowW,
-      heightMm: 80,
-      depthMm: pillowD,
-      color: colors.linenFill,
-      edgeColor: colors.linenEdge,
+      id: `${object.id}:foot`,
+      localX: 0,
+      localY: object.depthMm / 2 - footT / 2,
+      centerYMm: bottomMm + footH / 2,
+      widthMm: object.widthMm,
+      heightMm: footH,
+      depthMm: footT,
+      color: woodFill,
+      edgeColor: woodEdge,
     }),
   ];
+  if (double) {
+    boxes.push(
+      part(object, {
+        id: `${object.id}:pillow-l`,
+        localX: -object.widthMm * 0.22,
+        localY: -object.depthMm / 2 + headT + pillowD / 2 + 20,
+        centerYMm: bottomMm + frameH + mattressT + 40,
+        widthMm: pillowW,
+        heightMm: 80,
+        depthMm: pillowD,
+        color: colors.linenFill,
+        edgeColor: colors.linenEdge,
+      }),
+      part(object, {
+        id: `${object.id}:pillow-r`,
+        localX: object.widthMm * 0.22,
+        localY: -object.depthMm / 2 + headT + pillowD / 2 + 20,
+        centerYMm: bottomMm + frameH + mattressT + 40,
+        widthMm: pillowW,
+        heightMm: 80,
+        depthMm: pillowD,
+        color: colors.linenFill,
+        edgeColor: colors.linenEdge,
+      }),
+    );
+  } else {
+    boxes.push(
+      part(object, {
+        id: `${object.id}:pillow`,
+        localX: 0,
+        localY: -object.depthMm / 2 + headT + pillowD / 2 + 16,
+        centerYMm: bottomMm + frameH + mattressT + 40,
+        widthMm: pillowW,
+        heightMm: child ? 70 : 80,
+        depthMm: pillowD,
+        color: linenFill,
+        edgeColor: linenEdge,
+      }),
+    );
+  }
+  if (child) {
+    const railH = Math.min(180, heightMm * 0.55);
+    const railT = 28;
+    for (const sx of [-1, 1] as const) {
+      boxes.push(
+        part(object, {
+          id: `${object.id}:rail-${sx}`,
+          localX: sx * (object.widthMm / 2 - railT / 2),
+          localY: headT / 2,
+          centerYMm: bottomMm + frameH + mattressT + railH / 2,
+          widthMm: railT,
+          heightMm: railH,
+          depthMm: object.depthMm * 0.55,
+          color: colors.kidsAccentFill,
+          edgeColor: colors.kidsAccentEdge,
+        }),
+      );
+    }
+  }
+  return boxes;
 }
 
 function showerToBoxes(object: PlanObject): Plan3dBox[] {
@@ -750,8 +862,9 @@ function bathtubToBoxes(object: PlanObject): Plan3dBox[] {
   const bottomMm = object3dBottomMm(object);
   const heightMm = objectBodyHeightMm(object);
   const colors = PLAN_3D_COLORS;
-  const wallT = Math.min(70, object.depthMm * 0.12);
-  const floorH = 40;
+  const wallT = Math.min(48, object.depthMm * 0.08);
+  const rimT = 28;
+  const floorH = 36;
   const innerW = object.widthMm - 2 * wallT;
   const innerD = object.depthMm - 2 * wallT;
   return [
@@ -762,6 +875,63 @@ function bathtubToBoxes(object: PlanObject): Plan3dBox[] {
       centerYMm: bottomMm + floorH / 2,
       widthMm: innerW,
       heightMm: floorH,
+      depthMm: innerD,
+      color: "#c5d0d6",
+      edgeColor: colors.ceramicEdge,
+    }),
+    part(object, {
+      id: `${object.id}:water`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + heightMm * 0.38,
+      widthMm: innerW - 24,
+      heightMm: 20,
+      depthMm: innerD - 24,
+      color: colors.glassFill,
+      edgeColor: colors.glassEdge,
+      material: "glass",
+      opacity: 0.4,
+    }),
+    part(object, {
+      id: `${object.id}:rim-n`,
+      localX: 0,
+      localY: -object.depthMm / 2 + wallT / 2,
+      centerYMm: bottomMm + heightMm - rimT / 2,
+      widthMm: object.widthMm,
+      heightMm: rimT,
+      depthMm: wallT,
+      color: colors.ceramicFill,
+      edgeColor: colors.ceramicEdge,
+    }),
+    part(object, {
+      id: `${object.id}:rim-s`,
+      localX: 0,
+      localY: object.depthMm / 2 - wallT / 2,
+      centerYMm: bottomMm + heightMm - rimT / 2,
+      widthMm: object.widthMm,
+      heightMm: rimT,
+      depthMm: wallT,
+      color: colors.ceramicFill,
+      edgeColor: colors.ceramicEdge,
+    }),
+    part(object, {
+      id: `${object.id}:rim-w`,
+      localX: -object.widthMm / 2 + wallT / 2,
+      localY: 0,
+      centerYMm: bottomMm + heightMm - rimT / 2,
+      widthMm: wallT,
+      heightMm: rimT,
+      depthMm: innerD,
+      color: colors.ceramicFill,
+      edgeColor: colors.ceramicEdge,
+    }),
+    part(object, {
+      id: `${object.id}:rim-e`,
+      localX: object.widthMm / 2 - wallT / 2,
+      localY: 0,
+      centerYMm: bottomMm + heightMm - rimT / 2,
+      widthMm: wallT,
+      heightMm: rimT,
       depthMm: innerD,
       color: colors.ceramicFill,
       edgeColor: colors.ceramicEdge,
@@ -789,26 +959,28 @@ function bathtubToBoxes(object: PlanObject): Plan3dBox[] {
       edgeColor: colors.ceramicEdge,
     }),
     part(object, {
-      id: `${object.id}:wall-w`,
-      localX: -object.widthMm / 2 + wallT / 2,
+      id: `${object.id}:faucet`,
+      localX: -object.widthMm / 2 + 80,
       localY: 0,
-      centerYMm: bottomMm + heightMm / 2,
-      widthMm: wallT,
-      heightMm: heightMm,
-      depthMm: innerD,
-      color: colors.ceramicFill,
-      edgeColor: colors.ceramicEdge,
+      centerYMm: bottomMm + heightMm + 70,
+      widthMm: 32,
+      heightMm: 140,
+      depthMm: 32,
+      color: colors.metalFill,
+      edgeColor: colors.metalEdge,
+      material: "metal",
     }),
     part(object, {
-      id: `${object.id}:wall-e`,
-      localX: object.widthMm / 2 - wallT / 2,
+      id: `${object.id}:spout`,
+      localX: -object.widthMm / 2 + 140,
       localY: 0,
-      centerYMm: bottomMm + heightMm / 2,
-      widthMm: wallT,
-      heightMm: heightMm,
-      depthMm: innerD,
-      color: colors.ceramicFill,
-      edgeColor: colors.ceramicEdge,
+      centerYMm: bottomMm + heightMm + 120,
+      widthMm: 90,
+      heightMm: 22,
+      depthMm: 22,
+      color: colors.metalFill,
+      edgeColor: colors.metalEdge,
+      material: "metal",
     }),
   ];
 }
@@ -862,9 +1034,10 @@ function plantToBoxes(object: PlanObject): Plan3dBox[] {
   const bottomMm = object3dBottomMm(object);
   const heightMm = objectBodyHeightMm(object);
   const colors = PLAN_3D_COLORS;
-  const potH = heightMm * 0.38;
-  const potD = Math.min(object.widthMm, object.depthMm) * 0.58;
+  const potH = heightMm * 0.28;
+  const potD = Math.min(object.widthMm, object.depthMm) * 0.5;
   const canopyD = Math.min(object.widthMm, object.depthMm);
+  const foliageH = heightMm - potH;
   return [
     part(object, {
       id: `${object.id}:pot`,
@@ -882,10 +1055,22 @@ function plantToBoxes(object: PlanObject): Plan3dBox[] {
       id: `${object.id}:canopy`,
       localX: 0,
       localY: 0,
-      centerYMm: bottomMm + potH + (heightMm - potH) / 2,
-      widthMm: canopyD,
-      heightMm: heightMm - potH,
-      depthMm: canopyD,
+      centerYMm: bottomMm + potH + foliageH * 0.45,
+      widthMm: canopyD * 0.92,
+      heightMm: foliageH * 0.7,
+      depthMm: canopyD * 0.92,
+      shape: "cylinder",
+      color: colors.plantFill,
+      edgeColor: colors.plantEdge,
+    }),
+    part(object, {
+      id: `${object.id}:canopy-top`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + potH + foliageH * 0.82,
+      widthMm: canopyD * 0.62,
+      heightMm: foliageH * 0.36,
+      depthMm: canopyD * 0.62,
       shape: "cylinder",
       color: colors.plantFill,
       edgeColor: colors.plantEdge,
@@ -902,6 +1087,7 @@ function tvToBoxes(object: PlanObject): Plan3dBox[] {
   const boxes: Plan3dBox[] = [];
   if (stand) {
     const standH = Math.min(380, heightMm * 0.4);
+    const screenH = heightMm - standH - 20;
     boxes.push(
       part(object, {
         id: `${object.id}:stand`,
@@ -914,16 +1100,26 @@ function tvToBoxes(object: PlanObject): Plan3dBox[] {
         color: colors.woodFill,
         edgeColor: colors.woodEdge,
       }),
-    );
-    boxes.push(
+      part(object, {
+        id: `${object.id}:bezel`,
+        localX: 0,
+        localY: -object.depthMm / 2 + screenT / 2 + 16,
+        centerYMm: bottomMm + standH + 20 + screenH / 2,
+        widthMm: object.widthMm * 0.92,
+        heightMm: screenH,
+        depthMm: screenT,
+        color: colors.appliancePanel,
+        edgeColor: colors.metalEdge,
+        material: "metal",
+      }),
       part(object, {
         id: `${object.id}:screen`,
         localX: 0,
-        localY: -object.depthMm / 2 + screenT / 2 + 16,
-        centerYMm: bottomMm + standH + 20 + (heightMm - standH) / 2,
-        widthMm: object.widthMm * 0.88,
-        heightMm: heightMm - standH - 20,
-        depthMm: screenT,
+        localY: -object.depthMm / 2 + screenT / 2 + 6,
+        centerYMm: bottomMm + standH + 20 + screenH / 2,
+        widthMm: object.widthMm * 0.84,
+        heightMm: screenH * 0.86,
+        depthMm: screenT * 0.5,
         color: colors.screenFill,
         edgeColor: colors.metalEdge,
         material: "metal",
@@ -932,18 +1128,465 @@ function tvToBoxes(object: PlanObject): Plan3dBox[] {
   } else {
     boxes.push(
       part(object, {
-        id: `${object.id}:screen`,
+        id: `${object.id}:bezel`,
         localX: 0,
         localY: 0,
         centerYMm: bottomMm + heightMm / 2,
         widthMm: object.widthMm,
         heightMm: heightMm,
         depthMm: Math.min(80, object.depthMm),
+        color: colors.appliancePanel,
+        edgeColor: colors.metalEdge,
+        material: "metal",
+      }),
+      part(object, {
+        id: `${object.id}:screen`,
+        localX: 0,
+        localY: -6,
+        centerYMm: bottomMm + heightMm / 2,
+        widthMm: object.widthMm * 0.9,
+        heightMm: heightMm * 0.86,
+        depthMm: Math.min(40, object.depthMm * 0.5),
         color: colors.screenFill,
         edgeColor: colors.metalEdge,
         material: "metal",
       }),
     );
+  }
+  return boxes;
+}
+
+function nightStandToBoxes(object: PlanObject): Plan3dBox[] {
+  const bottomMm = object3dBottomMm(object);
+  const heightMm = objectBodyHeightMm(object);
+  const colors = PLAN_3D_COLORS;
+  const topT = 30;
+  const boxes: Plan3dBox[] = [
+    part(object, {
+      id: `${object.id}:body`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + (heightMm - topT) / 2,
+      widthMm: object.widthMm,
+      heightMm: heightMm - topT,
+      depthMm: object.depthMm,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:top`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + heightMm - topT / 2,
+      widthMm: object.widthMm + 16,
+      heightMm: topT,
+      depthMm: object.depthMm + 12,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+  ];
+  for (const row of [0.32, 0.62] as const) {
+    boxes.push(
+      part(object, {
+        id: `${object.id}:drawer-${row}`,
+        localX: 0,
+        localY: object.depthMm / 2 + 8,
+        centerYMm: bottomMm + heightMm * row,
+        widthMm: object.widthMm - 28,
+        heightMm: heightMm * 0.22,
+        depthMm: 16,
+        color: colors.woodFill,
+        edgeColor: colors.woodEdge,
+      }),
+      part(object, {
+        id: `${object.id}:knob-${row}`,
+        localX: 0,
+        localY: object.depthMm / 2 + 22,
+        centerYMm: bottomMm + heightMm * row,
+        widthMm: 22,
+        heightMm: 22,
+        depthMm: 18,
+        shape: "cylinder",
+        color: colors.metalFill,
+        edgeColor: colors.metalEdge,
+        material: "metal",
+      }),
+    );
+  }
+  return boxes;
+}
+
+function bunkBedToBoxes(object: PlanObject): Plan3dBox[] {
+  const bottomMm = object3dBottomMm(object);
+  const heightMm = objectBodyHeightMm(object);
+  const colors = PLAN_3D_COLORS;
+  const post = 50;
+  const mattressT = 140;
+  const frameH = 80;
+  const lowerY = bottomMm + 80;
+  const upperY = bottomMm + heightMm - mattressT - 40;
+  const pillowD = Math.min(240, object.depthMm * 0.14);
+  const boxes: Plan3dBox[] = [];
+  for (const sx of [-1, 1] as const) {
+    for (const sy of [-1, 1] as const) {
+      boxes.push(
+        part(object, {
+          id: `${object.id}:post-${sx}-${sy}`,
+          localX: sx * (object.widthMm / 2 - post / 2),
+          localY: sy * (object.depthMm / 2 - post / 2),
+          centerYMm: bottomMm + heightMm / 2,
+          widthMm: post,
+          heightMm: heightMm,
+          depthMm: post,
+          color: colors.kidsWoodFill,
+          edgeColor: colors.kidsWoodEdge,
+        }),
+      );
+    }
+  }
+  for (const [tag, deckY] of [
+    ["lower", lowerY],
+    ["upper", upperY],
+  ] as const) {
+    boxes.push(
+      part(object, {
+        id: `${object.id}:${tag}-frame`,
+        localX: 0,
+        localY: 0,
+        centerYMm: deckY + frameH / 2,
+        widthMm: object.widthMm - 8,
+        heightMm: frameH,
+        depthMm: object.depthMm - 8,
+        color: colors.kidsWoodFill,
+        edgeColor: colors.kidsWoodEdge,
+      }),
+      part(object, {
+        id: `${object.id}:${tag}-mattress`,
+        localX: 0,
+        localY: 0,
+        centerYMm: deckY + frameH + mattressT / 2,
+        widthMm: object.widthMm - 40,
+        heightMm: mattressT,
+        depthMm: object.depthMm - 40,
+        color: colors.kidsFabricFill,
+        edgeColor: colors.kidsFabricEdge,
+      }),
+      part(object, {
+        id: `${object.id}:${tag}-pillow`,
+        localX: 0,
+        localY: -object.depthMm / 2 + pillowD / 2 + 40,
+        centerYMm: deckY + frameH + mattressT + 36,
+        widthMm: object.widthMm * 0.55,
+        heightMm: 70,
+        depthMm: pillowD,
+        color: colors.linenFill,
+        edgeColor: colors.linenEdge,
+      }),
+    );
+  }
+  boxes.push(
+    part(object, {
+      id: `${object.id}:rail`,
+      localX: 0,
+      localY: object.depthMm / 2 - 24,
+      centerYMm: upperY + frameH + mattressT + 70,
+      widthMm: object.widthMm - post * 2,
+      heightMm: 140,
+      depthMm: 24,
+      color: colors.kidsAccentFill,
+      edgeColor: colors.kidsAccentEdge,
+    }),
+  );
+  const ladderX = object.widthMm / 2 - 70;
+  const ladderY = facingSign(object) * (object.depthMm / 2 + 20);
+  boxes.push(
+    part(object, {
+      id: `${object.id}:ladder-a`,
+      localX: ladderX - 40,
+      localY: ladderY,
+      centerYMm: bottomMm + heightMm * 0.52,
+      widthMm: 28,
+      heightMm: heightMm * 0.95,
+      depthMm: 28,
+      color: colors.kidsWoodFill,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:ladder-b`,
+      localX: ladderX + 40,
+      localY: ladderY,
+      centerYMm: bottomMm + heightMm * 0.52,
+      widthMm: 28,
+      heightMm: heightMm * 0.95,
+      depthMm: 28,
+      color: colors.kidsWoodFill,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+  );
+  for (let i = 0; i < 5; i += 1) {
+    boxes.push(
+      part(object, {
+        id: `${object.id}:rung-${i}`,
+        localX: ladderX,
+        localY: ladderY,
+        centerYMm: bottomMm + 180 + i * 240,
+        widthMm: 90,
+        heightMm: 22,
+        depthMm: 28,
+        color: colors.kidsWoodFill,
+        edgeColor: colors.kidsWoodEdge,
+      }),
+    );
+  }
+  return boxes;
+}
+
+function tableChildToBoxes(object: PlanObject): Plan3dBox[] {
+  const bottomMm = object3dBottomMm(object);
+  const heightMm = objectBodyHeightMm(object);
+  const colors = PLAN_3D_COLORS;
+  const topT = 36;
+  const span = Math.min(object.widthMm, object.depthMm);
+  return [
+    part(object, {
+      id: `${object.id}:pedestal`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + (heightMm - topT) / 2,
+      widthMm: span * 0.28,
+      heightMm: heightMm - topT,
+      depthMm: span * 0.28,
+      shape: "cylinder",
+      color: colors.kidsWoodFill,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:top`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + heightMm - topT / 2,
+      widthMm: span,
+      heightMm: topT,
+      depthMm: span,
+      shape: "cylinder",
+      color: colors.kidsAccentFill,
+      edgeColor: colors.kidsAccentEdge,
+    }),
+  ];
+}
+
+function chairChildToBoxes(object: PlanObject): Plan3dBox[] {
+  const bottomMm = object3dBottomMm(object);
+  const heightMm = objectBodyHeightMm(object);
+  const colors = PLAN_3D_COLORS;
+  const seatT = 36;
+  const seatH = Math.min(280, heightMm * 0.42);
+  const backT = 42;
+  const backH = Math.max(220, heightMm - seatH);
+  const leg = 26;
+  const inset = 20;
+  const boxes: Plan3dBox[] = [];
+  for (const sx of [-1, 1] as const) {
+    for (const sy of [-1, 1] as const) {
+      boxes.push(
+        part(object, {
+          id: `${object.id}:leg-${sx}-${sy}`,
+          localX: sx * (object.widthMm / 2 - inset),
+          localY: sy * (object.depthMm / 2 - inset),
+          centerYMm: bottomMm + seatH / 2,
+          widthMm: leg,
+          heightMm: seatH,
+          depthMm: leg,
+          color: colors.kidsWoodFill,
+          edgeColor: colors.kidsWoodEdge,
+        }),
+      );
+    }
+  }
+  boxes.push(
+    part(object, {
+      id: `${object.id}:seat`,
+      localX: 0,
+      localY: backT * 0.35,
+      centerYMm: bottomMm + seatH + seatT / 2,
+      widthMm: object.widthMm * 0.86,
+      heightMm: seatT,
+      depthMm: object.depthMm * 0.62,
+      color: colors.kidsFabricFill,
+      edgeColor: colors.kidsFabricEdge,
+    }),
+    part(object, {
+      id: `${object.id}:back`,
+      localX: 0,
+      localY: -object.depthMm / 2 + backT / 2,
+      centerYMm: bottomMm + seatH + backH / 2,
+      widthMm: object.widthMm * 0.78,
+      heightMm: backH,
+      depthMm: backT,
+      color: colors.kidsAccentFill,
+      edgeColor: colors.kidsAccentEdge,
+    }),
+  );
+  return boxes;
+}
+
+function deskChildToBoxes(object: PlanObject): Plan3dBox[] {
+  const bottomMm = object3dBottomMm(object);
+  const heightMm = objectBodyHeightMm(object);
+  const colors = PLAN_3D_COLORS;
+  const topT = 36;
+  const hutchH = Math.min(280, heightMm * 0.4);
+  const hutchD = Math.min(120, object.depthMm * 0.22);
+  const leg = Math.min(50, object.widthMm * 0.06, object.depthMm * 0.08);
+  const inset = Math.min(70, object.widthMm * 0.08, object.depthMm * 0.1);
+  const boxes: Plan3dBox[] = [
+    part(object, {
+      id: `${object.id}:top`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + heightMm - topT / 2,
+      widthMm: object.widthMm,
+      heightMm: topT,
+      depthMm: object.depthMm,
+      color: colors.kidsWoodFill,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:hutch`,
+      localX: 0,
+      localY: -object.depthMm / 2 + hutchD / 2,
+      centerYMm: bottomMm + heightMm + hutchH / 2,
+      widthMm: object.widthMm,
+      heightMm: hutchH,
+      depthMm: hutchD,
+      color: colors.kidsWoodFill,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:hutch-div`,
+      localX: 0,
+      localY: -object.depthMm / 2 + hutchD / 2,
+      centerYMm: bottomMm + heightMm + hutchH / 2,
+      widthMm: 16,
+      heightMm: hutchH - 16,
+      depthMm: hutchD - 8,
+      color: colors.kidsAccentFill,
+      edgeColor: colors.kidsAccentEdge,
+    }),
+    part(object, {
+      id: `${object.id}:cubby-l`,
+      localX: -object.widthMm * 0.22,
+      localY: -object.depthMm / 2 + hutchD + 6,
+      centerYMm: bottomMm + heightMm + hutchH * 0.48,
+      widthMm: object.widthMm * 0.36,
+      heightMm: hutchH * 0.62,
+      depthMm: 12,
+      color: colors.appliancePanel,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:cubby-r`,
+      localX: object.widthMm * 0.22,
+      localY: -object.depthMm / 2 + hutchD + 6,
+      centerYMm: bottomMm + heightMm + hutchH * 0.48,
+      widthMm: object.widthMm * 0.36,
+      heightMm: hutchH * 0.62,
+      depthMm: 12,
+      color: colors.appliancePanel,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+  ];
+  for (const sx of [-1, 1] as const) {
+    for (const sy of [-1, 1] as const) {
+      boxes.push(
+        part(object, {
+          id: `${object.id}:leg-${sx}-${sy}`,
+          localX: sx * (object.widthMm / 2 - inset),
+          localY: sy * (object.depthMm / 2 - inset),
+          centerYMm: bottomMm + (heightMm - topT) / 2,
+          widthMm: leg,
+          heightMm: heightMm - topT,
+          depthMm: leg,
+          color: colors.kidsWoodFill,
+          edgeColor: colors.kidsWoodEdge,
+        }),
+      );
+    }
+  }
+  return boxes;
+}
+
+function toyChestToBoxes(object: PlanObject): Plan3dBox[] {
+  const bottomMm = object3dBottomMm(object);
+  const heightMm = objectBodyHeightMm(object);
+  const colors = PLAN_3D_COLORS;
+  const lidT = 28;
+  const foot = 40;
+  const bodyH = heightMm - lidT - foot;
+  const boxes: Plan3dBox[] = [
+    part(object, {
+      id: `${object.id}:body`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + foot + bodyH / 2,
+      widthMm: object.widthMm,
+      heightMm: bodyH,
+      depthMm: object.depthMm,
+      color: colors.kidsWoodFill,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:lid`,
+      localX: 0,
+      localY: -object.depthMm * 0.18,
+      centerYMm: bottomMm + foot + bodyH + lidT / 2 + 24,
+      widthMm: object.widthMm + 16,
+      heightMm: lidT,
+      depthMm: object.depthMm + 20,
+      rotationYOffset: 0.42,
+      color: colors.kidsLidFill,
+      edgeColor: colors.kidsWoodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:handle`,
+      localX: 0,
+      localY: object.depthMm / 2 + 12,
+      centerYMm: bottomMm + foot + bodyH * 0.55,
+      widthMm: 90,
+      heightMm: 18,
+      depthMm: 18,
+      color: colors.metalFill,
+      edgeColor: colors.metalEdge,
+      material: "metal",
+    }),
+    part(object, {
+      id: `${object.id}:toy`,
+      localX: -object.widthMm * 0.12,
+      localY: 0,
+      centerYMm: bottomMm + foot + bodyH + 50,
+      widthMm: 90,
+      heightMm: 90,
+      depthMm: 90,
+      color: colors.kidsAccentFill,
+      edgeColor: colors.kidsAccentEdge,
+    }),
+  ];
+  for (const sx of [-1, 1] as const) {
+    for (const sy of [-1, 1] as const) {
+      boxes.push(
+        part(object, {
+          id: `${object.id}:foot-${sx}-${sy}`,
+          localX: sx * (object.widthMm / 2 - 30),
+          localY: sy * (object.depthMm / 2 - 30),
+          centerYMm: bottomMm + foot / 2,
+          widthMm: 36,
+          heightMm: foot,
+          depthMm: 36,
+          color: colors.kidsWoodFill,
+          edgeColor: colors.kidsWoodEdge,
+        }),
+      );
+    }
   }
   return boxes;
 }
@@ -954,6 +1597,8 @@ export function furnitureToBoxes(object: PlanObject): Plan3dBox[] {
       return chairToBoxes(object);
     case "office-chair":
       return officeChairToBoxes(object);
+    case "chair-child":
+      return chairChildToBoxes(object);
     case "couch":
     case "couch-loveseat":
       return straightCouchToBoxes(object);
@@ -961,11 +1606,21 @@ export function furnitureToBoxes(object: PlanObject): Plan3dBox[] {
       return cornerCouchToBoxes(object);
     case "table":
     case "coffee-table":
-    case "night-stand":
       return tableToBoxes(object);
+    case "table-child":
+      return tableChildToBoxes(object);
+    case "desk-child":
+      return deskChildToBoxes(object);
+    case "night-stand":
+      return nightStandToBoxes(object);
+    case "toy-chest":
+      return toyChestToBoxes(object);
     case "bed":
     case "bed-double":
+    case "bed-child":
       return bedToBoxes(object);
+    case "bunk-bed":
+      return bunkBedToBoxes(object);
     case "shower":
       return showerToBoxes(object);
     case "bathtub":

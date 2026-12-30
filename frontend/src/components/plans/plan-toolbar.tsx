@@ -73,18 +73,32 @@ const CATALOG_MENU_CATEGORIES: {
     kindOrder: [
       "cupboard",
       "cupboard-overhead",
+      "cupboard-tall",
       "stove-induction",
       "fridge-60",
       "fridge-90",
       "fridge",
       "dishwasher",
       "oven",
+      "microwave",
     ],
   },
   {
     category: "bedroom",
     label: "Bedroom",
     kindOrder: ["bed", "bed-double", "night-stand", "wardrobe"],
+  },
+  {
+    category: "children",
+    label: "Children",
+    kindOrder: [
+      "bed-child",
+      "bunk-bed",
+      "table-child",
+      "chair-child",
+      "desk-child",
+      "toy-chest",
+    ],
   },
   {
     category: "office",

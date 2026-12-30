@@ -30,12 +30,14 @@ const FAUCET_SPOUT = 22;
 export const PLAN_3D_KITCHEN_KINDS = [
   "cupboard",
   "cupboard-overhead",
+  "cupboard-tall",
   "stove-induction",
   "fridge",
   "fridge-60",
   "fridge-90",
   "dishwasher",
   "oven",
+  "microwave",
   "sink",
   "wardrobe",
   "bookshelf",
@@ -315,12 +317,121 @@ function ovenToBoxes(object: PlanObject): Plan3dBox[] {
   const bottomMm = object3dBottomMm(object);
   const heightMm = objectBodyHeightMm(object);
   const colors = PLAN_3D_COLORS;
-  const glassH = heightMm * 0.55;
+  const raised = bottomMm > 80;
+  const kick = raised ? 0 : Math.min(80, heightMm * 0.12);
+  const panelH = Math.min(90, heightMm * 0.16);
+  const doorH = Math.max(MIN_LINE_LENGTH_MM, heightMm - kick - panelH - 16);
+  const glassH = doorH * 0.72;
+  const glassW = object.widthMm * 0.7;
+  const boxes: Plan3dBox[] = [];
+  if (kick > 0) {
+    boxes.push(
+      part(object, {
+        id: `${object.id}:kick`,
+        localX: 0,
+        localY: backLocalY(object, object.depthMm * 0.08),
+        centerYMm: bottomMm + kick / 2,
+        widthMm: object.widthMm - 20,
+        heightMm: kick,
+        depthMm: object.depthMm - 40,
+        color: colors.appliancePanel,
+        edgeColor: colors.applianceEdge,
+      }),
+    );
+  }
+  boxes.push(
+    part(object, {
+      id: `${object.id}:body`,
+      localX: 0,
+      localY: facingSign(object) * (raised ? 18 : 0),
+      centerYMm: bottomMm + kick + (heightMm - kick) / 2,
+      widthMm: object.widthMm,
+      heightMm: heightMm - kick,
+      depthMm: object.depthMm,
+      color: colors.applianceFill,
+      edgeColor: colors.applianceEdge,
+    }),
+    part(object, {
+      id: `${object.id}:door`,
+      localX: 0,
+      localY: frontLocalY(object, DOOR_T / 2),
+      centerYMm: bottomMm + kick + 8 + doorH / 2,
+      widthMm: object.widthMm - 20,
+      heightMm: doorH,
+      depthMm: DOOR_T,
+      color: colors.applianceFill,
+      edgeColor: colors.applianceEdge,
+    }),
+    part(object, {
+      id: `${object.id}:glass`,
+      localX: 0,
+      localY: frontLocalY(object, DOOR_T + 2),
+      centerYMm: bottomMm + kick + 8 + doorH * 0.46,
+      widthMm: glassW,
+      heightMm: glassH,
+      depthMm: GLASS_T,
+      color: colors.glassFill,
+      edgeColor: colors.glassEdge,
+      material: "glass",
+      opacity: 0.32,
+    }),
+    part(object, {
+      id: `${object.id}:handle`,
+      localX: 0,
+      localY: frontLocalY(object, DOOR_T + 20),
+      centerYMm: bottomMm + kick + 8 + doorH - 18,
+      widthMm: object.widthMm * 0.58,
+      heightMm: 18,
+      depthMm: 22,
+      color: colors.metalFill,
+      edgeColor: colors.metalEdge,
+      material: "metal",
+    }),
+    part(object, {
+      id: `${object.id}:panel`,
+      localX: 0,
+      localY: frontLocalY(object, 8),
+      centerYMm: bottomMm + heightMm - panelH / 2,
+      widthMm: object.widthMm - 16,
+      heightMm: panelH,
+      depthMm: 16,
+      color: colors.appliancePanel,
+      edgeColor: colors.applianceEdge,
+    }),
+  );
+  const knobY = bottomMm + heightMm - panelH / 2;
+  for (const sx of [-0.28, -0.1, 0.1, 0.28] as const) {
+    boxes.push(
+      part(object, {
+        id: `${object.id}:knob-${sx}`,
+        localX: sx * object.widthMm,
+        localY: frontLocalY(object, 22),
+        centerYMm: knobY,
+        widthMm: 28,
+        heightMm: 28,
+        depthMm: 22,
+        shape: "cylinder",
+        color: colors.metalFill,
+        edgeColor: colors.metalEdge,
+        material: "metal",
+      }),
+    );
+  }
+  return boxes;
+}
+
+function microwaveToBoxes(object: PlanObject): Plan3dBox[] {
+  const bottomMm = object3dBottomMm(object);
+  const heightMm = objectBodyHeightMm(object);
+  const colors = PLAN_3D_COLORS;
+  const panelW = Math.min(90, object.widthMm * 0.22);
+  const windowW = object.widthMm - panelW - 36;
+  const windowH = heightMm * 0.58;
   return [
     part(object, {
       id: `${object.id}:body`,
       localX: 0,
-      localY: 0,
+      localY: facingSign(object) * 16,
       centerYMm: bottomMm + heightMm / 2,
       widthMm: object.widthMm,
       heightMm: heightMm,
@@ -329,43 +440,182 @@ function ovenToBoxes(object: PlanObject): Plan3dBox[] {
       edgeColor: colors.applianceEdge,
     }),
     part(object, {
-      id: `${object.id}:glass`,
-      localX: 0,
+      id: `${object.id}:window`,
+      localX: -panelW / 2 - 4,
       localY: frontLocalY(object, DOOR_T / 2),
-      centerYMm: bottomMm + heightMm * 0.42,
-      widthMm: object.widthMm * 0.72,
-      heightMm: glassH,
+      centerYMm: bottomMm + heightMm * 0.5,
+      widthMm: windowW,
+      heightMm: windowH,
       depthMm: DOOR_T,
       color: colors.glassFill,
       edgeColor: colors.glassEdge,
       material: "glass",
-      opacity: 0.35,
+      opacity: 0.28,
+    }),
+    part(object, {
+      id: `${object.id}:panel`,
+      localX: object.widthMm / 2 - panelW / 2 - 10,
+      localY: frontLocalY(object, 8),
+      centerYMm: bottomMm + heightMm * 0.5,
+      widthMm: panelW,
+      heightMm: heightMm * 0.72,
+      depthMm: 16,
+      color: colors.appliancePanel,
+      edgeColor: colors.applianceEdge,
     }),
     part(object, {
       id: `${object.id}:handle`,
-      localX: 0,
-      localY: frontLocalY(object, DOOR_T + 16),
-      centerYMm: bottomMm + heightMm * 0.72,
-      widthMm: object.widthMm * 0.62,
-      heightMm: 22,
-      depthMm: 22,
+      localX: object.widthMm / 2 - panelW - 18,
+      localY: frontLocalY(object, DOOR_T + 14),
+      centerYMm: bottomMm + heightMm * 0.5,
+      widthMm: 16,
+      heightMm: heightMm * 0.42,
+      depthMm: 18,
       color: colors.metalFill,
       edgeColor: colors.metalEdge,
       material: "metal",
     }),
     part(object, {
-      id: `${object.id}:knobs`,
-      localX: 0,
-      localY: frontLocalY(object, 10),
-      centerYMm: bottomMm + heightMm - 50,
-      widthMm: object.widthMm * 0.7,
-      heightMm: 40,
+      id: `${object.id}:dial`,
+      localX: object.widthMm / 2 - panelW / 2 - 10,
+      localY: frontLocalY(object, 22),
+      centerYMm: bottomMm + heightMm * 0.68,
+      widthMm: 36,
+      heightMm: 36,
       depthMm: 20,
+      shape: "cylinder",
       color: colors.metalFill,
       edgeColor: colors.metalEdge,
       material: "metal",
     }),
   ];
+}
+
+function tallCupboardToBoxes(object: PlanObject): Plan3dBox[] {
+  const bottomMm = object3dBottomMm(object);
+  const heightMm = objectBodyHeightMm(object);
+  const colors = PLAN_3D_COLORS;
+  const doorW = object.widthMm / 2 - 6;
+  const rows = 4;
+  const rowH = (heightMm - KICK_H - 12) / rows;
+  const sideT = 28;
+  const backT = 36;
+  const boxes: Plan3dBox[] = [
+    part(object, {
+      id: `${object.id}:kick`,
+      localX: 0,
+      localY: backLocalY(object, object.depthMm * 0.08),
+      centerYMm: bottomMm + KICK_H / 2,
+      widthMm: object.widthMm,
+      heightMm: KICK_H,
+      depthMm: object.depthMm - 40,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:back`,
+      localX: 0,
+      localY: backLocalY(object, backT / 2),
+      centerYMm: bottomMm + KICK_H + (heightMm - KICK_H) / 2,
+      widthMm: object.widthMm,
+      heightMm: heightMm - KICK_H,
+      depthMm: backT,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:side-l`,
+      localX: -object.widthMm / 2 + sideT / 2,
+      localY: 0,
+      centerYMm: bottomMm + KICK_H + (heightMm - KICK_H) / 2,
+      widthMm: sideT,
+      heightMm: heightMm - KICK_H,
+      depthMm: object.depthMm,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:side-r`,
+      localX: object.widthMm / 2 - sideT / 2,
+      localY: 0,
+      centerYMm: bottomMm + KICK_H + (heightMm - KICK_H) / 2,
+      widthMm: sideT,
+      heightMm: heightMm - KICK_H,
+      depthMm: object.depthMm,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+    part(object, {
+      id: `${object.id}:top`,
+      localX: 0,
+      localY: 0,
+      centerYMm: bottomMm + heightMm - 16,
+      widthMm: object.widthMm,
+      heightMm: 32,
+      depthMm: object.depthMm,
+      color: colors.woodFill,
+      edgeColor: colors.woodEdge,
+    }),
+  ];
+  for (let row = 0; row < rows; row += 1) {
+    const rowCenter = bottomMm + KICK_H + 8 + row * rowH + rowH / 2;
+    const applianceNiche = row === 1 || row === 2;
+    if (applianceNiche) {
+      boxes.push(
+        part(object, {
+          id: `${object.id}:niche-${row}`,
+          localX: 0,
+          localY: backLocalY(object, backT + 10),
+          centerYMm: rowCenter,
+          widthMm: object.widthMm - sideT * 2 - 8,
+          heightMm: rowH - 16,
+          depthMm: 16,
+          color: colors.appliancePanel,
+          edgeColor: colors.woodEdge,
+        }),
+        part(object, {
+          id: `${object.id}:shelf-${row}`,
+          localX: 0,
+          localY: 0,
+          centerYMm: bottomMm + KICK_H + 8 + row * rowH,
+          widthMm: object.widthMm - sideT * 2,
+          heightMm: 24,
+          depthMm: object.depthMm - backT,
+          color: colors.woodFill,
+          edgeColor: colors.woodEdge,
+        }),
+      );
+      continue;
+    }
+    for (const side of [-1, 1] as const) {
+      boxes.push(
+        part(object, {
+          id: `${object.id}:door-${row}-${side}`,
+          localX: side * (object.widthMm / 4),
+          localY: frontLocalY(object, DOOR_T / 2),
+          centerYMm: rowCenter,
+          widthMm: doorW,
+          heightMm: rowH - 10,
+          depthMm: DOOR_T,
+          color: colors.woodFill,
+          edgeColor: colors.woodEdge,
+        }),
+        part(object, {
+          id: `${object.id}:handle-${row}-${side}`,
+          localX: side * 22,
+          localY: frontLocalY(object, DOOR_T + HANDLE_T / 2),
+          centerYMm: rowCenter,
+          widthMm: HANDLE_T,
+          heightMm: Math.min(90, rowH * 0.45),
+          depthMm: HANDLE_T,
+          color: colors.metalFill,
+          edgeColor: colors.metalEdge,
+          material: "metal",
+        }),
+      );
+    }
+  }
+  return boxes;
 }
 
 function dishwasherToBoxes(object: PlanObject): Plan3dBox[] {
@@ -680,6 +930,8 @@ export function kitchenToBoxes(object: PlanObject): Plan3dBox[] {
       return cupboardToBoxes(object);
     case "cupboard-overhead":
       return overheadCupboardToBoxes(object);
+    case "cupboard-tall":
+      return tallCupboardToBoxes(object);
     case "fridge":
     case "fridge-60":
     case "fridge-90":
@@ -688,6 +940,8 @@ export function kitchenToBoxes(object: PlanObject): Plan3dBox[] {
       return stoveToBoxes(object);
     case "oven":
       return ovenToBoxes(object);
+    case "microwave":
+      return microwaveToBoxes(object);
     case "dishwasher":
       return dishwasherToBoxes(object);
     case "sink":

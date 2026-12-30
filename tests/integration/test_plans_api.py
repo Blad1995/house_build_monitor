@@ -171,6 +171,57 @@ async def test_put_door_opening_with_thin_depth(client: AsyncClient) -> None:
     assert response.json()["objects"][0]["depth_mm"] == 50
 
 
+async def test_put_tall_cupboard_and_stacked_microwave_roundtrip(
+    client: AsyncClient,
+) -> None:
+    body = {
+        **SAMPLE_GROUND_BODY,
+        "objects": [
+            {
+                "id": "tall-1",
+                "kind": "cupboard-tall",
+                "x": 2000,
+                "y": 800,
+                "width_mm": 600,
+                "depth_mm": 600,
+                "rotation_deg": 0,
+                "facing": 1,
+                "hand": "left",
+            },
+            {
+                "id": "mw-1",
+                "kind": "microwave",
+                "x": 2000,
+                "y": 800,
+                "width_mm": 500,
+                "depth_mm": 400,
+                "height_mm": 1400,
+                "rotation_deg": 0,
+                "facing": 1,
+                "hand": "left",
+            },
+            {
+                "id": "bunk-1",
+                "kind": "bunk-bed",
+                "x": 4500,
+                "y": 1800,
+                "width_mm": 900,
+                "depth_mm": 2000,
+                "rotation_deg": 0,
+                "facing": 1,
+                "hand": "left",
+            },
+        ],
+    }
+    put = await client.put("/plans/ground", json=body)
+    assert put.status_code == 200
+    kinds = [obj["kind"] for obj in put.json()["objects"]]
+    assert kinds == ["cupboard-tall", "microwave", "bunk-bed"]
+    microwave = put.json()["objects"][1]
+    assert microwave["height_mm"] == 1400
+    assert microwave["width_mm"] == 500
+
+
 async def test_put_unknown_floor_returns_404(client: AsyncClient) -> None:
     response = await client.put("/plans/attic", json=SAMPLE_GROUND_BODY)
     assert response.status_code == 404
