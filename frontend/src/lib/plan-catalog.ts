@@ -30,6 +30,7 @@ export type PlanCatalogItem = {
   category:
     | "kitchen"
     | "bedroom"
+    | "children"
     | "office"
     | "living-room"
     | "bathroom"
@@ -89,6 +90,22 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     selectAfterPlace: true,
     matchWallThickness: false,
     defaultHeightMm: 1400,
+  },
+  {
+    kind: "cupboard-tall",
+    label: "Tall cupboard",
+    category: "kitchen",
+    placement: "free",
+    defaultWidthMm: 600,
+    defaultDepthMm: 600,
+    defaultBodyHeightMm: DEFAULT_WALL_HEIGHT_MM,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
   },
   {
     kind: "stove-induction",
@@ -177,7 +194,7 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     placement: "free",
     defaultWidthMm: 600,
     defaultDepthMm: 600,
-    defaultBodyHeightMm: 850,
+    defaultBodyHeightMm: 720,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -185,6 +202,23 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     canResize: true,
     canResizeDepth: true,
     selectAfterPlace: true,
+  },
+  {
+    kind: "microwave",
+    label: "Microwave",
+    category: "kitchen",
+    placement: "free",
+    defaultWidthMm: 500,
+    defaultDepthMm: 400,
+    defaultBodyHeightMm: 380,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+    defaultHeightMm: 900,
   },
   {
     kind: "bed",
@@ -210,6 +244,102 @@ export const CATALOG_ITEMS: readonly PlanCatalogItem[] = [
     defaultWidthMm: 1800,
     defaultDepthMm: 2000,
     defaultBodyHeightMm: 550,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "bed-child",
+    label: "Children's bed",
+    category: "children",
+    placement: "free",
+    defaultWidthMm: 800,
+    defaultDepthMm: 1600,
+    defaultBodyHeightMm: 500,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "bunk-bed",
+    label: "Bunk bed",
+    category: "children",
+    placement: "free",
+    defaultWidthMm: 900,
+    defaultDepthMm: 2000,
+    defaultBodyHeightMm: 1650,
+    canRotate: true,
+    canFlip: true,
+    rotationMode: "free",
+    flipMode: "facing",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "table-child",
+    label: "Children's table",
+    category: "children",
+    placement: "free",
+    defaultWidthMm: 800,
+    defaultDepthMm: 800,
+    defaultBodyHeightMm: 550,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "chair-child",
+    label: "Children's chair",
+    category: "children",
+    placement: "free",
+    defaultWidthMm: 340,
+    defaultDepthMm: 380,
+    defaultBodyHeightMm: 680,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: false,
+  },
+  {
+    kind: "desk-child",
+    label: "Children's desk",
+    category: "children",
+    placement: "free",
+    defaultWidthMm: 1100,
+    defaultDepthMm: 550,
+    defaultBodyHeightMm: 720,
+    canRotate: true,
+    canFlip: false,
+    rotationMode: "free",
+    flipMode: "none",
+    canResize: true,
+    canResizeDepth: true,
+    selectAfterPlace: true,
+  },
+  {
+    kind: "toy-chest",
+    label: "Toy chest",
+    category: "children",
+    placement: "free",
+    defaultWidthMm: 800,
+    defaultDepthMm: 450,
+    defaultBodyHeightMm: 450,
     canRotate: true,
     canFlip: false,
     rotationMode: "free",
@@ -727,6 +857,103 @@ export function wallSnapKeepsCatalogSize(kind: PlanCatalogKind): boolean {
 /** True when a wall item sits on the wall face and keeps catalog depth (not in-wall). */
 export function sitsOnWallFace(kind: PlanCatalogKind): boolean {
   return wallSnapKeepsCatalogSize(kind);
+}
+
+const CUPBOARD_STACK_KINDS: ReadonlySet<PlanCatalogKind> = new Set([
+  "cupboard",
+  "cupboard-overhead",
+  "cupboard-tall",
+]);
+
+const STACKABLE_APPLIANCE_KINDS: ReadonlySet<PlanCatalogKind> = new Set([
+  "oven",
+  "microwave",
+]);
+
+/** Worktop height of a base cupboard, in millimetres. */
+export const BASE_CUPBOARD_WORKTOP_MM = 900;
+/** Built-in oven bottom inside a tall cupboard, in millimetres. */
+export const BUILT_IN_OVEN_BOTTOM_MM = 720;
+/** Microwave bottom inside an overhead or tall cupboard, in millimetres. */
+export const MICROWAVE_CUPBOARD_BOTTOM_MM = 1400;
+
+/** True when the kind is a cupboard that appliances can stack into. */
+export function isCupboardStackHost(kind: PlanCatalogKind): boolean {
+  return CUPBOARD_STACK_KINDS.has(kind);
+}
+
+/** True when the kind sits in or on a cupboard at a stacked elevation. */
+export function isStackableApplianceKind(kind: PlanCatalogKind): boolean {
+  return STACKABLE_APPLIANCE_KINDS.has(kind);
+}
+
+function overlappingCupboardHost(
+  candidate: PlanObject,
+  objects: readonly PlanObject[],
+): PlanObject | null {
+  const candidateBounds = objectBounds(candidate);
+  let host: PlanObject | null = null;
+  let hostRank = -1;
+  for (const other of objects) {
+    if (other.id === candidate.id || !isCupboardStackHost(other.kind)) {
+      continue;
+    }
+    if (!boundsOverlap(objectBounds(other), candidateBounds)) {
+      continue;
+    }
+    const rank =
+      other.kind === "cupboard-tall"
+        ? 3
+        : other.kind === "cupboard-overhead"
+          ? 2
+          : 1;
+    if (rank > hostRank) {
+      host = other;
+      hostRank = rank;
+    }
+  }
+  return host;
+}
+
+/**
+ * Elevation for an oven or microwave, snapping into overlapping cupboards.
+ *
+ * Tall cupboard: oven at 720 mm, microwave at 1400 mm. Overhead: microwave at
+ * 1400 mm. Base cupboard: microwave on the worktop, oven on the floor.
+ */
+export function stackedApplianceElevationMm(
+  object: PlanObject,
+  objects: readonly PlanObject[],
+): number {
+  const fallback = catalogItem(object.kind).defaultHeightMm ?? 0;
+  if (!isStackableApplianceKind(object.kind)) {
+    return fallback;
+  }
+  const host = overlappingCupboardHost(object, objects);
+  if (host === null) {
+    return fallback;
+  }
+  if (object.kind === "oven") {
+    return host.kind === "cupboard-tall" ? BUILT_IN_OVEN_BOTTOM_MM : 0;
+  }
+  if (host.kind === "cupboard-overhead" || host.kind === "cupboard-tall") {
+    return MICROWAVE_CUPBOARD_BOTTOM_MM;
+  }
+  return BASE_CUPBOARD_WORKTOP_MM;
+}
+
+/** Copy of an object with cupboard-stack elevation applied when it is stackable. */
+export function withStackedApplianceElevation(
+  object: PlanObject,
+  objects: readonly PlanObject[],
+): PlanObject {
+  if (!isStackableApplianceKind(object.kind)) {
+    return object;
+  }
+  return {
+    ...object,
+    heightMm: stackedApplianceElevationMm(object, objects),
+  };
 }
 
 /** True when the object is drawn and hit-tested above other plan items. */

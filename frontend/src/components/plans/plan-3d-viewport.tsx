@@ -331,7 +331,12 @@ function Scene({
       {boxes.map((box) => (
         <SceneBox key={box.id} box={box} mode={mode} />
       ))}
-      <OrbitControls makeDefault target={focus.target} />
+      <OrbitControls
+        makeDefault
+        target={focus.target}
+        minPolarAngle={0.12}
+        maxPolarAngle={Math.PI / 2 - 0.04}
+      />
     </>
   );
 }

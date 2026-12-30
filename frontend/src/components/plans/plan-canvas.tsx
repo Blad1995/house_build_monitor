@@ -23,6 +23,7 @@ import {
   wallFacingFromPoint,
   wallFixtureFaceCenter,
   wallSnapKeepsCatalogSize,
+  withStackedApplianceElevation,
   type PlanObjectResizeHandle,
 } from "@/lib/plan-catalog";
 import {
@@ -443,12 +444,13 @@ export function PlanCanvas({
       scale: currentView.scale,
     });
     const base = createPlanObject(kind, snapped.x, snapped.y);
-    return {
+    const preview = {
       ...base,
       rotationDeg,
       facing,
       hand,
     };
+    return withStackedApplianceElevation(preview, currentDrawing.objects);
   }
 
   function previewFrom(
@@ -654,13 +656,19 @@ export function PlanCanvas({
       }
     }
 
+    const stackedObjects = nextObjects.map((object) =>
+      objectOriginById.has(object.id)
+        ? withStackedApplianceElevation(object, nextObjects)
+        : object,
+    );
+
     onDrawingChange({
       ...currentDrawing,
       lines: currentDrawing.lines.map((line) => {
         const origin = lineOriginById.get(line.id);
         return origin === undefined ? line : translateShape(origin, dx, dy);
       }),
-      objects: nextObjects,
+      objects: stackedObjects,
     });
   }
 
