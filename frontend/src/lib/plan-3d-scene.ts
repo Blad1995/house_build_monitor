@@ -1,4 +1,13 @@
 import {
+  furnitureToBoxes,
+  isPlan3dFurnitureKind,
+} from "@/lib/plan-3d-furniture";
+import {
+  MM_TO_M,
+  type Plan3dBox,
+  type Plan3dWedgeHighZ,
+} from "@/lib/plan-3d-model";
+import {
   object3dBottomMm,
   objectBodyHeightMm,
   openingDoorLeafOpenPose,
@@ -15,6 +24,16 @@ import {
   type PlanObject,
 } from "@/lib/plan-drawing";
 
+export {
+  MM_TO_M,
+  PLAN_3D_COLORS,
+  type Plan3dBox,
+  type Plan3dDisplayMode,
+  type Plan3dMaterial,
+  type Plan3dShape,
+  type Plan3dWedgeHighZ,
+} from "@/lib/plan-3d-model";
+
 /** Opening kinds that cut wall boxes in the 3D viewer (not `isOpeningKind`). */
 export const PLAN_3D_HOLE_KINDS = [
   "door-opening",
@@ -30,8 +49,6 @@ export function isPlan3dHoleKind(
 ): kind is Plan3dHoleKind {
   return (PLAN_3D_HOLE_KINDS as readonly string[]).includes(kind);
 }
-
-export const MM_TO_M = 0.001;
 
 export const LEAF_THICKNESS_MM = 40;
 
@@ -67,31 +84,8 @@ function isClosedFrontPanelKind(kind: PlanCatalogKind): boolean {
   return (CLOSED_FRONT_PANEL_KINDS as readonly string[]).includes(kind);
 }
 
-export type Plan3dWedgeHighZ = "pos" | "neg";
-
-export type Plan3dBox = {
-  id: string;
-  source: "wall" | "object";
-  position: { x: number; y: number; z: number };
-  size: { x: number; y: number; z: number };
-  rotationY: number;
-  shape?: "box" | "wedge";
-  wedgeHighZ?: Plan3dWedgeHighZ;
-};
-
-export type Plan3dDisplayMode = "wireframe" | "filled";
-
 export const WALL_FADE_START_M = 5;
 export const WALL_FADE_END_M = 1.5;
-
-export const PLAN_3D_COLORS = {
-  wallFill: "#8a9e93",
-  wallEdge: "#3f5349",
-  objectFill: "#c5d1c9",
-  objectEdge: "#5a6b62",
-  groundFill: "#d5ddd6",
-  groundWire: "#475569",
-} as const;
 
 export function closestDistanceToBoxM(
   camera: { x: number; y: number; z: number },
@@ -781,9 +775,14 @@ export function drawingTo3dBoxes(drawing: PlanDrawingDocument): Plan3dBox[] {
     .filter(
       (object) =>
         object.kind !== "stairs-u" &&
+        !isPlan3dFurnitureKind(object.kind) &&
         !(isPlan3dHoleKind(object.kind) && cutOpeningIds.has(object.id)),
     )
     .map(objectToBox);
+
+  const furnitureBoxes = drawing.objects
+    .filter((object) => isPlan3dFurnitureKind(object.kind))
+    .flatMap(furnitureToBoxes);
 
   const doorLeafBoxes = drawing.objects
     .filter(
@@ -825,6 +824,7 @@ export function drawingTo3dBoxes(drawing: PlanDrawingDocument): Plan3dBox[] {
   return [
     ...wallBoxes,
     ...objectBoxesOut,
+    ...furnitureBoxes,
     ...doorLeafBoxes,
     ...cupboardWorktopBoxes,
     ...fridgeDoorPanelBoxes,

@@ -187,11 +187,17 @@ function applyWallFadeOpacity(
 
 function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
   const isWall = box.source === "wall";
-  const fill = isWall ? PLAN_3D_COLORS.wallFill : PLAN_3D_COLORS.objectFill;
-  const edge = isWall ? PLAN_3D_COLORS.wallEdge : PLAN_3D_COLORS.objectEdge;
+  const isGlass = box.material === "glass";
+  const fill =
+    box.color ??
+    (isWall ? PLAN_3D_COLORS.wallFill : PLAN_3D_COLORS.objectFill);
+  const edge =
+    box.edgeColor ??
+    (isWall ? PLAN_3D_COLORS.wallEdge : PLAN_3D_COLORS.objectEdge);
   const meshRef = React.useRef<Mesh>(null);
   const edgesRef = React.useRef<EdgesRef>(null);
   const isWedge = box.shape === "wedge";
+  const isCylinder = box.shape === "cylinder";
   const wedgeGeometry = React.useMemo(() => {
     if (!isWedge) {
       return null;
@@ -232,9 +238,15 @@ function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
     wedgeGeometry ? (
       <primitive object={wedgeGeometry} attach="geometry" />
     ) : null
+  ) : isCylinder ? (
+    <cylinderGeometry
+      args={[box.size.x / 2, box.size.x / 2, box.size.y, 16]}
+    />
   ) : (
     <boxGeometry args={[box.size.x, box.size.y, box.size.z]} />
   );
+
+  const glassOpacity = box.opacity ?? 0.28;
 
   if (mode === "wireframe") {
     return (
@@ -253,12 +265,15 @@ function SceneBox({ box, mode }: { box: Plan3dBox; mode: Plan3dDisplayMode }) {
       ref={meshRef}
       position={[box.position.x, box.position.y, box.position.z]}
       rotation={[0, box.rotationY, 0]}
-      renderOrder={isWall ? 2 : 1}
+      renderOrder={isGlass ? 4 : isWall ? 2 : 1}
     >
       {geometry}
       <meshLambertMaterial
         color={fill}
-        side={isWall || isWedge ? DoubleSide : undefined}
+        transparent={isGlass}
+        opacity={isGlass ? glassOpacity : 1}
+        depthWrite={!isGlass}
+        side={isWall || isWedge || isGlass ? DoubleSide : undefined}
       />
       <Edges ref={edgesRef} color={edge} />
     </mesh>

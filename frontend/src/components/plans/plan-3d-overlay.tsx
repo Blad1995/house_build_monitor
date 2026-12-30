@@ -56,6 +56,14 @@ export function Plan3dOverlay({ drawing, onClose }: Plan3dOverlayProps) {
   }, []);
 
   React.useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  React.useEffect(() => {
     if (!detectWebGL()) {
       reportOverlayError(
         "WebGL is not available in this browser. The 3D view cannot start.",
@@ -94,7 +102,7 @@ export function Plan3dOverlay({ drawing, onClose }: Plan3dOverlayProps) {
       role="dialog"
       aria-modal="true"
       aria-label="3D floor view"
-      className="fixed inset-0 z-50 flex flex-col bg-background"
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background"
     >
       <div className="flex items-center justify-between border-b px-4 py-2">
         <div className="flex items-center gap-3">
