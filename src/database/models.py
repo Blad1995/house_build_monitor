@@ -283,10 +283,6 @@ class Photo(Base):
             name="ck_photos_original_key_not_blank",
         ),
         CheckConstraint(
-            "length(trim(display_key)) > 0",
-            name="ck_photos_display_key_not_blank",
-        ),
-        CheckConstraint(
             "length(trim(content_type)) > 0",
             name="ck_photos_content_type_not_blank",
         ),
@@ -313,7 +309,6 @@ class Photo(Base):
         ForeignKey("schedule_trades.id", ondelete="SET NULL"),
     )
     original_key: Mapped[str] = mapped_column(Text)
-    display_key: Mapped[str] = mapped_column(Text)
     content_type: Mapped[str] = mapped_column(String(100))
     display_width: Mapped[int]
     display_height: Mapped[int]

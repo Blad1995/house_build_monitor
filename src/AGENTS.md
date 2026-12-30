@@ -13,6 +13,7 @@
 ## Invariants
 
 - Map database rows to domain models only in `database/converter.py`.
+- Photo media stores one object per photo (`original_key`). `GET /photos/{id}/display` encodes a JPEG from that object and does not write a second file.
 - `GET` handlers use `get_db_connection` in `api/deps.py` (no commit). `POST`, `PUT`, `PATCH`, and `DELETE` use `get_db_transaction` (one commit per request).
 - Routes and services are `async def` with `AsyncSession`.
 - `price_with_vat` is computed in API response mapping. It is not stored.

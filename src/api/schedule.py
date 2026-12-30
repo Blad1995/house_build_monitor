@@ -94,14 +94,13 @@ def _rollback_pending_photo_moves(
     event_prefix: str,
 ) -> None:
     for pending_move in pending_moves:
-        for key in pending_move.new_keys:
-            try:
-                storage.delete(key)
-            except OSError as cleanup_exc:
-                log.warning(
-                    f"{event_prefix}.cleanup_failed",
-                    error_type=type(cleanup_exc).__name__,
-                )
+        try:
+            storage.delete(pending_move.new_key)
+        except OSError as cleanup_exc:
+            log.warning(
+                f"{event_prefix}.cleanup_failed",
+                error_type=type(cleanup_exc).__name__,
+            )
 
 
 def _delete_old_photo_keys_after_commit(
@@ -112,14 +111,13 @@ def _delete_old_photo_keys_after_commit(
     event_prefix: str,
 ) -> None:
     for pending_move in pending_moves:
-        for key in pending_move.old_keys:
-            try:
-                storage.delete(key)
-            except OSError as exc:
-                log.warning(
-                    f"{event_prefix}.old_key_delete_failed",
-                    error_type=type(exc).__name__,
-                )
+        try:
+            storage.delete(pending_move.old_key)
+        except OSError as exc:
+            log.warning(
+                f"{event_prefix}.old_key_delete_failed",
+                error_type=type(exc).__name__,
+            )
 
 
 @router.get("", response_model=ScheduleResponse)

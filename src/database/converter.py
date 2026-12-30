@@ -185,7 +185,6 @@ def photo_from_row(row: db.Photo) -> Photo:
         phase_name=phase_name,
         trade_name=trade_name,
         original_key=row.original_key,
-        display_key=row.display_key,
         content_type=row.content_type,
         display_width=row.display_width,
         display_height=row.display_height,
